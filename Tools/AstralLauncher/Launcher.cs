@@ -16,18 +16,32 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("Astral Launcher")]
 [assembly: AssemblyProduct("Astral Launcher")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace AstralLauncher
 {
     static class Program
     {
+        public const string InstanceMutex = @"Local\AstralTestLauncher";
+        public static readonly Version LauncherVersion = Assembly.GetExecutingAssembly().GetName().Version;
+
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == LauncherUpdate.ApplyArgument)
+            {
+                try { LauncherUpdate.ApplyAndRestart(); }
+                catch (Exception exception)
+                {
+                    MessageBox.Show("Не удалось заменить лаунчер.\n" + exception.Message +
+                        "\n\nАктуальную версию можно скачать на GitHub.", "Astral Launcher", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                return;
+            }
+
             bool firstInstance;
-            using (var instance = new Mutex(true, @"Local\AstralTestLauncher", out firstInstance))
+            using (var instance = new Mutex(true, InstanceMutex, out firstInstance))
             {
                 if (!firstInstance)
                 {
@@ -36,9 +50,10 @@ namespace AstralLauncher
                 }
 
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                LauncherUpdate.CleanOldDownloads();
                 using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) })
                 {
-                    http.DefaultRequestHeaders.UserAgent.ParseAdd("AstralLauncher/1.3");
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("AstralLauncher/" + LauncherVersion.ToString(3));
                     var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
                     var location = InstallLocation.ForCurrentUser();
                     app.Run(new Launcher(new GameUpdate(http, location.Read()), location));
@@ -57,6 +72,7 @@ namespace AstralLauncher
         readonly DispatcherTimer animation = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(40) };
         GameVersion installed;
         GamePackage update;
+        LauncherPackage launcherUpdate;
         CancellationTokenSource operation;
         bool closeWhenFinished;
 
@@ -88,6 +104,7 @@ namespace AstralLauncher
             view.Exit.Click += (sender, args) => Close();
             view.ChooseFolder.Click += async (sender, args) => await ChooseFolder();
             view.OpenFolder.Click += (sender, args) => OpenGameFolder();
+            view.UpgradeLauncher.Click += async (sender, args) => await UpgradeLauncher();
             view.Releases.Click += (sender, args) => {
                 try { Process.Start(new ProcessStartInfo(GameUpdate.Repository + "/releases") { UseShellExecute = true }).Dispose(); }
                 catch (Win32Exception) { SetStatus("Не удалось открыть браузер.", true); }
@@ -140,7 +157,9 @@ namespace AstralLauncher
             if (operation != null) return;
             update = null;
             await RunOperation("Проверка обновлений на GitHub…", false, async cancellation => {
-                var available = await updater.Latest(cancellation);
+                var releases = await updater.ReadReleases(cancellation);
+                launcherUpdate = LauncherUpdate.Find(releases, Program.LauncherVersion);
+                var available = GameUpdate.LatestGame(releases);
                 if (available == null)
                 {
                     SetStatus("На GitHub пока нет сборки для Windows.");
@@ -153,6 +172,26 @@ namespace AstralLauncher
                     SetStatus(string.Format("Доступна {0} · {1:N0} МБ", available.Version.Tag, megabytes));
                 }
                 else SetStatus("Установлена актуальная версия.");
+            });
+        }
+
+        async Task UpgradeLauncher()
+        {
+            var package = launcherUpdate;
+            if (package == null) return;
+            await RunOperation("Загрузка новой версии лаунчера…", true, async cancellation => {
+                var status = new Progress<string>(message => SetStatus(message));
+                var percent = new Progress<int>(value => view.Progress.Value = value);
+                try { await LauncherUpdate.Start(updater, package, status, percent, cancellation); }
+                catch (UnauthorizedAccessException)
+                {
+                    throw new IOException("Нет доступа к папке с лаунчером. Скачайте новый EXE из релизов GitHub.");
+                }
+                catch (Win32Exception)
+                {
+                    throw new IOException("Не удалось запустить замену лаунчера. Скачайте новый EXE из релизов GitHub.");
+                }
+                closeWhenFinished = true;
             });
         }
 
@@ -293,6 +332,7 @@ namespace AstralLauncher
         {
             view.SetVersion(installed == null ? "Игра не установлена" : "Установлена " + installed.Tag);
             view.SetLocation(updater.Root, installed != null, operation != null);
+            view.SetLauncherVersion(Program.LauncherVersion, launcherUpdate == null ? null : launcherUpdate.Version, operation != null);
             view.Primary.IsEnabled = operation == null;
             view.Primary.Content = update != null ? (installed == null ? "Установить" : "Обновить") :
                 (installed == null ? "Проверить" : "Играть");

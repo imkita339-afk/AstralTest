@@ -17,10 +17,10 @@ namespace AstralLauncher
         static readonly Brush Violet = Brush(203, 170, 245);
         static readonly FontFamily Display = new FontFamily(new Uri("pack://application:,,,/"), "./fonts/#Lora");
 
-        public readonly Button Primary, Secondary, ChooseFolder, OpenFolder, Releases, Minimize, Exit;
+        public readonly Button Primary, Secondary, ChooseFolder, OpenFolder, Releases, UpgradeLauncher, Minimize, Exit;
         public readonly Border DragArea;
         public readonly ProgressBar Progress;
-        readonly TextBlock current, detail, folderPath;
+        readonly TextBlock current, detail, folderPath, launcherVersion;
         readonly Rectangle rule;
 
         public LauncherView(BitmapSource frame)
@@ -95,10 +95,17 @@ namespace AstralLauncher
             AutomationProperties.SetName(Releases, "Релизы на GitHub");
             Place(Releases, 660, 422, 154, 34);
 
+            launcherVersion = Text("", 12, Muted, FontWeights.Normal);
+            launcherVersion.TextAlignment = TextAlignment.Right;
+            Place(launcherVersion, 645, 454, 154, 20);
+            UpgradeLauncher = CreateButton("Обновить лаунчер", 5);
+            UpgradeLauncher.FontSize = 12;
+            Place(UpgradeLauncher, 653, 452, 161, 29);
+
             DragArea = new Border { Background = Brushes.Transparent };
             Place(DragArea, 57, 29, 669, 78);
-            Minimize = Caption("Свернуть", "M 2,7 L 12,7", 5);
-            Exit = Caption("Закрыть", "M 3,3 L 11,11 M 3,11 L 11,3", 6);
+            Minimize = Caption("Свернуть", "M 2,7 L 12,7", 6);
+            Exit = Caption("Закрыть", "M 3,3 L 11,11 M 3,11 L 11,3", 7);
             Place(Minimize, 742, 39, 34, 32);
             Place(Exit, 781, 39, 34, 32);
         }
@@ -110,6 +117,15 @@ namespace AstralLauncher
         }
 
         public void SetVersion(string text) { current.Text = text; }
+
+        public void SetLauncherVersion(Version running, Version available, bool busy)
+        {
+            launcherVersion.Text = "Лаунчер " + running.ToString(3);
+            launcherVersion.Visibility = available == null ? Visibility.Visible : Visibility.Collapsed;
+            UpgradeLauncher.Visibility = available == null ? Visibility.Collapsed : Visibility.Visible;
+            UpgradeLauncher.IsEnabled = !busy;
+            UpgradeLauncher.ToolTip = available == null ? null : "Доступна версия " + available.ToString(3);
+        }
 
         public void SetLocation(string path, bool installed, bool busy)
         {

@@ -22,6 +22,7 @@ namespace AstralLauncher
         public string tag_name { get; set; }
         public string published_at { get; set; }
         public bool draft { get; set; }
+        public bool prerelease { get; set; }
         public ReleaseAsset[] assets { get; set; }
     }
 
@@ -115,6 +116,11 @@ namespace AstralLauncher
 
         public async Task<GamePackage> Latest(CancellationToken cancellation)
         {
+            return LatestGame(await ReadReleases(cancellation).ConfigureAwait(false));
+        }
+
+        public async Task<Release[]> ReadReleases(CancellationToken cancellation)
+        {
             using (var response = await http.GetAsync(ReleaseApi, cancellation).ConfigureAwait(false))
             {
                 if ((int)response.StatusCode == 403 || (int)response.StatusCode == 429)
@@ -123,12 +129,16 @@ namespace AstralLauncher
                     throw new IOException("GitHub недоступен (HTTP " + (int)response.StatusCode + ").");
 
                 var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                var releases = new JavaScriptSerializer().Deserialize<Release[]>(json);
-                return releases.Where(release => !release.draft).Select(GetPackage)
-                    .Where(package => package != null)
-                    .OrderByDescending(package => package.Version.PublishedTicks)
-                    .ThenByDescending(package => package.Version.ReleaseId).FirstOrDefault();
+                return new JavaScriptSerializer().Deserialize<Release[]>(json);
             }
+        }
+
+        public static GamePackage LatestGame(Release[] releases)
+        {
+            return releases.Where(release => !release.draft).Select(GetPackage)
+                .Where(package => package != null)
+                .OrderByDescending(package => package.Version.PublishedTicks)
+                .ThenByDescending(package => package.Version.ReleaseId).FirstOrDefault();
         }
 
         static GamePackage GetPackage(Release release)
@@ -140,13 +150,8 @@ namespace AstralLauncher
 
             var asset = (release.assets ?? new ReleaseAsset[0]).FirstOrDefault(item =>
                 item.name == ArchiveName && item.state == "uploaded" && item.size > 0 && item.size < MaxArchive);
-            Uri download;
-            if (asset == null || !Regex.IsMatch(asset.digest ?? "", @"\Asha256:[0-9a-fA-F]{64}\z") ||
-                !Uri.TryCreate(asset.browser_download_url, UriKind.Absolute, out download) ||
-                download.Scheme != Uri.UriSchemeHttps || download.Host != "github.com" || !download.IsDefaultPort ||
-                !download.AbsoluteUri.StartsWith(Repository + "/releases/download/", StringComparison.OrdinalIgnoreCase) ||
-                !download.AbsolutePath.EndsWith("/" + ArchiveName, StringComparison.Ordinal))
-                return null;
+            Uri download = PublishedAssetUri(asset, ArchiveName);
+            if (download == null) return null;
 
             return new GamePackage {
                 Version = new GameVersion {
@@ -158,6 +163,18 @@ namespace AstralLauncher
                 Download = download,
                 Size = asset.size
             };
+        }
+
+        public static Uri PublishedAssetUri(ReleaseAsset asset, string name)
+        {
+            Uri download;
+            if (asset == null || asset.name != name || asset.state != "uploaded" || asset.size <= 0 ||
+                !Regex.IsMatch(asset.digest ?? "", @"\Asha256:[0-9a-fA-F]{64}\z") ||
+                !Uri.TryCreate(asset.browser_download_url, UriKind.Absolute, out download) ||
+                download.Scheme != Uri.UriSchemeHttps || download.Host != "github.com" || !download.IsDefaultPort ||
+                !download.AbsoluteUri.StartsWith(Repository + "/releases/download/", StringComparison.OrdinalIgnoreCase) ||
+                !download.AbsolutePath.EndsWith("/" + name, StringComparison.Ordinal)) return null;
+            return download;
         }
 
         public async Task Install(GamePackage package, IProgress<string> status, IProgress<int> progress,
@@ -173,10 +190,10 @@ namespace AstralLauncher
                 if (FreeBytes() < package.Size)
                     throw new IOException("На диске мало места для загрузки архива.");
 
-                await Download(package, archive, status, progress, cancellation).ConfigureAwait(false);
+                await Download(package.Download, package.Size, archive, status, progress, cancellation).ConfigureAwait(false);
                 await Task.Run(() => {
                     status.Report("Проверка архива…");
-                    VerifyArchive(archive, package.Version.Digest, cancellation);
+                    VerifyDownload(archive, package.Version.Digest, cancellation);
                     status.Report("Установка игры…");
                     InstallArchive(package.Version, archive, unpacked, stage, cancellation);
                 }, cancellation).ConfigureAwait(false);
@@ -184,10 +201,10 @@ namespace AstralLauncher
             finally { DeleteFolder(stage); }
         }
 
-        async Task Download(GamePackage package, string file, IProgress<string> status, IProgress<int> progress,
-                            CancellationToken cancellation)
+        public async Task Download(Uri download, long expectedSize, string file, IProgress<string> status,
+                                   IProgress<int> progress, CancellationToken cancellation)
         {
-            using (var request = new HttpRequestMessage(HttpMethod.Get, package.Download))
+            using (var request = new HttpRequestMessage(HttpMethod.Get, download))
             using (var reply = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false))
             {
                 if (!reply.IsSuccessStatusCode)
@@ -205,22 +222,28 @@ namespace AstralLauncher
                     {
                         idle.CancelAfter(TimeSpan.FromSeconds(45));
                         received += read;
-                        if (received > package.Size) throw new IOException("Размер архива отличается от указанного на GitHub.");
+                        if (received > expectedSize) throw new IOException("Размер файла отличается от указанного на GitHub.");
                         await output.WriteAsync(buffer, 0, read, cancellation).ConfigureAwait(false);
-                        int percent = (int)(100 * received / package.Size);
+                        int percent = (int)(100 * received / expectedSize);
                         if (percent == lastPercent) continue;
                         lastPercent = percent;
                         progress.Report(percent);
-                        status.Report(string.Format("Загрузка с GitHub · {0:N1} / {1:N1} МБ", received / (double)MiB, package.Size / (double)MiB));
+                        status.Report(string.Format("Загрузка с GitHub · {0:N1} / {1:N1} МБ", received / (double)MiB, expectedSize / (double)MiB));
                     }
-                    if (received != package.Size) throw new IOException("Загрузка прервалась. Попробуйте ещё раз.");
+                    if (received != expectedSize) throw new IOException("Загрузка прервалась. Попробуйте ещё раз.");
                 }
             }
         }
 
-        static void VerifyArchive(string archive, string expected, CancellationToken cancellation)
+        public static void VerifyDownload(string file, string expected, CancellationToken cancellation)
         {
-            using (var stream = File.OpenRead(archive))
+            if (!string.Equals(FileDigest(file, cancellation), expected, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Контрольная сумма не совпала. Повторите загрузку.");
+        }
+
+        public static string FileDigest(string file, CancellationToken cancellation)
+        {
+            using (var stream = File.OpenRead(file))
             using (var sha = SHA256.Create())
             {
                 var buffer = new byte[131072];
@@ -231,8 +254,7 @@ namespace AstralLauncher
                     sha.TransformBlock(buffer, 0, read, null, 0);
                 }
                 sha.TransformFinalBlock(buffer, 0, 0);
-                string actual = "sha256:" + BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant();
-                if (expected != actual) throw new IOException("Контрольная сумма не совпала. Скачайте сборку ещё раз.");
+                return "sha256:" + BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant();
             }
         }
 
