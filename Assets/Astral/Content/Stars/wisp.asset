@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 246dcc9408b9f1548b6581cf2a8069f6, type: 3}
+  m_Name: wisp
+  m_EditorClassIdentifier: Astral.Runtime::Astral.StarAsset
+  Spec:
+    Id: wisp
+    Name: "\u0411\u043B\u0443\u0436\u0434\u0430\u044E\u0449\u0438\u0439 \u043E\u0433\u043E\u043D\u044C"
+    Attribute: 2
+    Kind: 0
+    Rarity: 1
+    Radius: 0.18
+    FieldExpansion: 0
+    Planet:
+      GravisRequired: 2
+      TotalRequired: 3
+      Spears: 7
+      Delay: 1
+      AreaRadius: 1.8
+      Damage: 20
+      Slow: 0.2
+      SlowDuration: 1.5
+    Affinities: 12
+    Ports: 3
+    Reach: 1.6
+    Power: 9
+    SupportPower: 0.18
+    IsSupport: 0
+  Tint: {r: 0.46, g: 0.9, b: 0.83, a: 1}
+  Description: "Reson +9. \u0421\u0432\u044F\u0437\u0435\u0439 \u2014 3."

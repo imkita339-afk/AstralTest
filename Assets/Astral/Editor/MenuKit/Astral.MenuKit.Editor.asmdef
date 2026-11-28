@@ -1,0 +1,6 @@
+{
+  "name": "Astral.MenuKit.Editor",
+  "rootNamespace": "Astral.Editor.MenuKit",
+  "references": ["Astral.MenuKit", "Unity.ugui"],
+  "includePlatforms": ["Editor"]
+}

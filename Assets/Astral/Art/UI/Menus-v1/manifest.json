@@ -1,0 +1,1649 @@
+﻿{
+    "version":  1,
+    "pixelFormat":  "RGBA8, straight alpha",
+    "panelComposition":  "body -\u003e rim -\u003e decoration -\u003e controls -\u003e localized text; or full instead of body+rim",
+    "borderOrder":  "left,bottom,right,top; pixels; Unity spriteBorder",
+    "coordinates":  "PNG origin top-left; pivot normalized bottom-left",
+    "sprites":  [
+                    {
+                        "id":  "panel-esc-full",
+                        "file":  "panels/panel-esc-full.png",
+                        "category":  "panels",
+                        "usage":  "Simple image, preserve aspect. Do not nine-slice organic shells.",
+                        "width":  1114,
+                        "height":  1411,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  345957,
+                        "partialAlphaPixels":  1225888
+                    },
+                    {
+                        "id":  "panel-esc-body",
+                        "file":  "panels/panel-esc-body.png",
+                        "category":  "panels",
+                        "usage":  "Bottom layer. Same canvas and pivot as rim. Source-over body then rim reproduces full.",
+                        "width":  1114,
+                        "height":  1411,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  366981,
+                        "partialAlphaPixels":  1204864
+                    },
+                    {
+                        "id":  "panel-esc-rim",
+                        "file":  "panels/panel-esc-rim.png",
+                        "category":  "panels",
+                        "usage":  "Top border layer over matching body; same full canvas. Text and controls go above.",
+                        "width":  1114,
+                        "height":  1411,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1232128,
+                        "partialAlphaPixels":  339726
+                    },
+                    {
+                        "id":  "panel-esc-mask",
+                        "file":  "panels/panel-esc-mask.png",
+                        "category":  "panels",
+                        "usage":  "Use alpha channel only. Same shape and pivot as full.",
+                        "width":  1114,
+                        "height":  1411,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  345957,
+                        "partialAlphaPixels":  1225888
+                    },
+                    {
+                        "id":  "panel-main-full",
+                        "file":  "panels/panel-main-full.png",
+                        "category":  "panels",
+                        "usage":  "Simple image, preserve aspect. Do not nine-slice organic shells.",
+                        "width":  1729,
+                        "height":  910,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  188462,
+                        "partialAlphaPixels":  1384835
+                    },
+                    {
+                        "id":  "panel-main-body",
+                        "file":  "panels/panel-main-body.png",
+                        "category":  "panels",
+                        "usage":  "Bottom layer. Same canvas and pivot as rim. Source-over body then rim reproduces full.",
+                        "width":  1729,
+                        "height":  910,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  215192,
+                        "partialAlphaPixels":  1358105
+                    },
+                    {
+                        "id":  "panel-main-rim",
+                        "file":  "panels/panel-main-rim.png",
+                        "category":  "panels",
+                        "usage":  "Top border layer over matching body; same full canvas. Text and controls go above.",
+                        "width":  1729,
+                        "height":  910,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1232130,
+                        "partialAlphaPixels":  341260
+                    },
+                    {
+                        "id":  "panel-main-mask",
+                        "file":  "panels/panel-main-mask.png",
+                        "category":  "panels",
+                        "usage":  "Use alpha channel only. Same shape and pivot as full.",
+                        "width":  1729,
+                        "height":  910,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  188462,
+                        "partialAlphaPixels":  1384835
+                    },
+                    {
+                        "id":  "panel-dialog-full",
+                        "file":  "panels/panel-dialog-full.png",
+                        "category":  "panels",
+                        "usage":  "Simple image, preserve aspect. Do not nine-slice organic shells.",
+                        "width":  1706,
+                        "height":  922,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  365300,
+                        "partialAlphaPixels":  1207558
+                    },
+                    {
+                        "id":  "panel-dialog-body",
+                        "file":  "panels/panel-dialog-body.png",
+                        "category":  "panels",
+                        "usage":  "Bottom layer. Same canvas and pivot as rim. Source-over body then rim reproduces full.",
+                        "width":  1706,
+                        "height":  922,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  385442,
+                        "partialAlphaPixels":  1187416
+                    },
+                    {
+                        "id":  "panel-dialog-rim",
+                        "file":  "panels/panel-dialog-rim.png",
+                        "category":  "panels",
+                        "usage":  "Top border layer over matching body; same full canvas. Text and controls go above.",
+                        "width":  1706,
+                        "height":  922,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1265741,
+                        "partialAlphaPixels":  307191
+                    },
+                    {
+                        "id":  "panel-dialog-mask",
+                        "file":  "panels/panel-dialog-mask.png",
+                        "category":  "panels",
+                        "usage":  "Use alpha channel only. Same shape and pivot as full.",
+                        "width":  1706,
+                        "height":  922,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  365300,
+                        "partialAlphaPixels":  1207558
+                    },
+                    {
+                        "id":  "button-secondary-normal",
+                        "file":  "buttons/button-secondary-normal.png",
+                        "category":  "buttons",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  320,
+                        "height":  72,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5141,
+                        "partialAlphaPixels":  17248
+                    },
+                    {
+                        "id":  "button-secondary-hover",
+                        "file":  "buttons/button-secondary-hover.png",
+                        "category":  "buttons",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  320,
+                        "height":  72,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5124,
+                        "partialAlphaPixels":  17228
+                    },
+                    {
+                        "id":  "button-secondary-pressed",
+                        "file":  "buttons/button-secondary-pressed.png",
+                        "category":  "buttons",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  320,
+                        "height":  72,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5141,
+                        "partialAlphaPixels":  17226
+                    },
+                    {
+                        "id":  "button-secondary-disabled",
+                        "file":  "buttons/button-secondary-disabled.png",
+                        "category":  "buttons",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  320,
+                        "height":  72,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5144,
+                        "partialAlphaPixels":  17896
+                    },
+                    {
+                        "id":  "button-primary-normal",
+                        "file":  "buttons/button-primary-normal.png",
+                        "category":  "buttons",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  320,
+                        "height":  72,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5141,
+                        "partialAlphaPixels":  17248
+                    },
+                    {
+                        "id":  "button-primary-hover",
+                        "file":  "buttons/button-primary-hover.png",
+                        "category":  "buttons",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  320,
+                        "height":  72,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5124,
+                        "partialAlphaPixels":  17228
+                    },
+                    {
+                        "id":  "button-primary-pressed",
+                        "file":  "buttons/button-primary-pressed.png",
+                        "category":  "buttons",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  320,
+                        "height":  72,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5141,
+                        "partialAlphaPixels":  17226
+                    },
+                    {
+                        "id":  "button-primary-disabled",
+                        "file":  "buttons/button-primary-disabled.png",
+                        "category":  "buttons",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  320,
+                        "height":  72,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5144,
+                        "partialAlphaPixels":  17896
+                    },
+                    {
+                        "id":  "button-danger-normal",
+                        "file":  "buttons/button-danger-normal.png",
+                        "category":  "buttons",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  320,
+                        "height":  72,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5141,
+                        "partialAlphaPixels":  17248
+                    },
+                    {
+                        "id":  "button-danger-hover",
+                        "file":  "buttons/button-danger-hover.png",
+                        "category":  "buttons",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  320,
+                        "height":  72,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5124,
+                        "partialAlphaPixels":  17228
+                    },
+                    {
+                        "id":  "button-danger-pressed",
+                        "file":  "buttons/button-danger-pressed.png",
+                        "category":  "buttons",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  320,
+                        "height":  72,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5141,
+                        "partialAlphaPixels":  17226
+                    },
+                    {
+                        "id":  "button-danger-disabled",
+                        "file":  "buttons/button-danger-disabled.png",
+                        "category":  "buttons",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  320,
+                        "height":  72,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5144,
+                        "partialAlphaPixels":  17896
+                    },
+                    {
+                        "id":  "focus-ring",
+                        "file":  "controls/focus-ring.png",
+                        "category":  "controls",
+                        "usage":  "Overlay atop any button/field using same rect; not a replacement for label or input focus behavior.",
+                        "width":  320,
+                        "height":  72,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  20866,
+                        "partialAlphaPixels":  1480
+                    },
+                    {
+                        "id":  "row-hover",
+                        "file":  "controls/row-hover.png",
+                        "category":  "controls",
+                        "usage":  "Reusable navigation/friend row backdrop; real labels/avatar/status overlay it.",
+                        "width":  320,
+                        "height":  64,
+                        "border":  [
+                                       22,
+                                       22,
+                                       22,
+                                       22
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  4228,
+                        "partialAlphaPixels":  16252
+                    },
+                    {
+                        "id":  "row-selected",
+                        "file":  "controls/row-selected.png",
+                        "category":  "controls",
+                        "usage":  "Reusable navigation/friend row backdrop; real labels/avatar/status overlay it.",
+                        "width":  320,
+                        "height":  64,
+                        "border":  [
+                                       22,
+                                       22,
+                                       22,
+                                       22
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3539,
+                        "partialAlphaPixels":  16281
+                    },
+                    {
+                        "id":  "row-disabled",
+                        "file":  "controls/row-disabled.png",
+                        "category":  "controls",
+                        "usage":  "Reusable navigation/friend row backdrop; real labels/avatar/status overlay it.",
+                        "width":  320,
+                        "height":  64,
+                        "border":  [
+                                       22,
+                                       22,
+                                       22,
+                                       22
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  4233,
+                        "partialAlphaPixels":  16247
+                    },
+                    {
+                        "id":  "field-normal",
+                        "file":  "controls/field-normal.png",
+                        "category":  "controls",
+                        "usage":  "Input/dropdown/search field backdrop, nine-sliced. Text and dropdown chevron are independent.",
+                        "width":  400,
+                        "height":  64,
+                        "border":  [
+                                       22,
+                                       22,
+                                       22,
+                                       22
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  4262,
+                        "partialAlphaPixels":  21338
+                    },
+                    {
+                        "id":  "field-hover",
+                        "file":  "controls/field-hover.png",
+                        "category":  "controls",
+                        "usage":  "Input/dropdown/search field backdrop, nine-sliced. Text and dropdown chevron are independent.",
+                        "width":  400,
+                        "height":  64,
+                        "border":  [
+                                       22,
+                                       22,
+                                       22,
+                                       22
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  4259,
+                        "partialAlphaPixels":  20517
+                    },
+                    {
+                        "id":  "field-focus",
+                        "file":  "controls/field-focus.png",
+                        "category":  "controls",
+                        "usage":  "Input/dropdown/search field backdrop, nine-sliced. Text and dropdown chevron are independent.",
+                        "width":  400,
+                        "height":  64,
+                        "border":  [
+                                       22,
+                                       22,
+                                       22,
+                                       22
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  4237,
+                        "partialAlphaPixels":  20511
+                    },
+                    {
+                        "id":  "field-error",
+                        "file":  "controls/field-error.png",
+                        "category":  "controls",
+                        "usage":  "Input/dropdown/search field backdrop, nine-sliced. Text and dropdown chevron are independent.",
+                        "width":  400,
+                        "height":  64,
+                        "border":  [
+                                       22,
+                                       22,
+                                       22,
+                                       22
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  4259,
+                        "partialAlphaPixels":  20517
+                    },
+                    {
+                        "id":  "field-disabled",
+                        "file":  "controls/field-disabled.png",
+                        "category":  "controls",
+                        "usage":  "Input/dropdown/search field backdrop, nine-sliced. Text and dropdown chevron are independent.",
+                        "width":  400,
+                        "height":  64,
+                        "border":  [
+                                       22,
+                                       22,
+                                       22,
+                                       22
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  4265,
+                        "partialAlphaPixels":  21335
+                    },
+                    {
+                        "id":  "toggle-track-off",
+                        "file":  "controls/toggle-track-off.png",
+                        "category":  "controls",
+                        "usage":  "Stateful switch track. Position a separate thumb: x=28 off, x=76 on, y=28 in 104x56 coordinates.",
+                        "width":  104,
+                        "height":  56,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1854,
+                        "partialAlphaPixels":  3970
+                    },
+                    {
+                        "id":  "toggle-track-on",
+                        "file":  "controls/toggle-track-on.png",
+                        "category":  "controls",
+                        "usage":  "Stateful switch track. Position a separate thumb: x=28 off, x=76 on, y=28 in 104x56 coordinates.",
+                        "width":  104,
+                        "height":  56,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1848,
+                        "partialAlphaPixels":  3781
+                    },
+                    {
+                        "id":  "toggle-track-disabled",
+                        "file":  "controls/toggle-track-disabled.png",
+                        "category":  "controls",
+                        "usage":  "Stateful switch track. Position a separate thumb: x=28 off, x=76 on, y=28 in 104x56 coordinates.",
+                        "width":  104,
+                        "height":  56,
+                        "border":  [
+                                       24,
+                                       24,
+                                       24,
+                                       24
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1863,
+                        "partialAlphaPixels":  3961
+                    },
+                    {
+                        "id":  "toggle-thumb",
+                        "file":  "controls/toggle-thumb.png",
+                        "category":  "controls",
+                        "usage":  "Independent movable switch thumb, 44x44 canvas.",
+                        "width":  44,
+                        "height":  44,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  963,
+                        "partialAlphaPixels":  134
+                    },
+                    {
+                        "id":  "toggle-thumb-disabled",
+                        "file":  "controls/toggle-thumb-disabled.png",
+                        "category":  "controls",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  44,
+                        "height":  44,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  964,
+                        "partialAlphaPixels":  972
+                    },
+                    {
+                        "id":  "slider-track",
+                        "file":  "controls/slider-track.png",
+                        "category":  "controls",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  400,
+                        "height":  24,
+                        "border":  [
+                                       12,
+                                       12,
+                                       12,
+                                       12
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5337,
+                        "partialAlphaPixels":  4263
+                    },
+                    {
+                        "id":  "slider-fill",
+                        "file":  "controls/slider-fill.png",
+                        "category":  "controls",
+                        "usage":  "Nine-slice or mask to dynamic width inside track. Percentage is not baked into art.",
+                        "width":  400,
+                        "height":  24,
+                        "border":  [
+                                       12,
+                                       12,
+                                       12,
+                                       12
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  6111,
+                        "partialAlphaPixels":  792
+                    },
+                    {
+                        "id":  "slider-thumb-normal",
+                        "file":  "controls/slider-thumb-normal.png",
+                        "category":  "controls",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  48,
+                        "height":  48,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1239,
+                        "partialAlphaPixels":  160
+                    },
+                    {
+                        "id":  "slider-thumb-hover",
+                        "file":  "controls/slider-thumb-hover.png",
+                        "category":  "controls",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  48,
+                        "height":  48,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1239,
+                        "partialAlphaPixels":  160
+                    },
+                    {
+                        "id":  "slider-thumb-pressed",
+                        "file":  "controls/slider-thumb-pressed.png",
+                        "category":  "controls",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  48,
+                        "height":  48,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1159,
+                        "partialAlphaPixels":  156
+                    },
+                    {
+                        "id":  "slider-thumb-disabled",
+                        "file":  "controls/slider-thumb-disabled.png",
+                        "category":  "controls",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  48,
+                        "height":  48,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1255,
+                        "partialAlphaPixels":  1049
+                    },
+                    {
+                        "id":  "scrollbar-track",
+                        "file":  "controls/scrollbar-track.png",
+                        "category":  "controls",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  24,
+                        "height":  200,
+                        "border":  [
+                                       10,
+                                       10,
+                                       10,
+                                       10
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3111,
+                        "partialAlphaPixels":  1689
+                    },
+                    {
+                        "id":  "scrollbar-thumb",
+                        "file":  "controls/scrollbar-thumb.png",
+                        "category":  "controls",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  24,
+                        "height":  80,
+                        "border":  [
+                                       10,
+                                       10,
+                                       10,
+                                       10
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1184,
+                        "partialAlphaPixels":  736
+                    },
+                    {
+                        "id":  "checkbox-off",
+                        "file":  "controls/checkbox-off.png",
+                        "category":  "controls",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  48,
+                        "height":  48,
+                        "border":  [
+                                       12,
+                                       12,
+                                       12,
+                                       12
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1147,
+                        "partialAlphaPixels":  1157
+                    },
+                    {
+                        "id":  "checkbox-on",
+                        "file":  "controls/checkbox-on.png",
+                        "category":  "controls",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  48,
+                        "height":  48,
+                        "border":  [
+                                       12,
+                                       12,
+                                       12,
+                                       12
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1146,
+                        "partialAlphaPixels":  1008
+                    },
+                    {
+                        "id":  "checkbox-disabled",
+                        "file":  "controls/checkbox-disabled.png",
+                        "category":  "controls",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  48,
+                        "height":  48,
+                        "border":  [
+                                       12,
+                                       12,
+                                       12,
+                                       12
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  1153,
+                        "partialAlphaPixels":  1151
+                    },
+                    {
+                        "id":  "keycap",
+                        "file":  "controls/keycap.png",
+                        "category":  "controls",
+                        "usage":  "Empty keyboard hint cap, label separate. Can stretch horizontally.",
+                        "width":  72,
+                        "height":  56,
+                        "border":  [
+                                       18,
+                                       18,
+                                       18,
+                                       18
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  948,
+                        "partialAlphaPixels":  3084
+                    },
+                    {
+                        "id":  "separator-h",
+                        "file":  "decor/separator-h.png",
+                        "category":  "decor",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  400,
+                        "height":  16,
+                        "border":  [
+                                       6,
+                                       6,
+                                       6,
+                                       6
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5231,
+                        "partialAlphaPixels":  1169
+                    },
+                    {
+                        "id":  "separator-v",
+                        "file":  "decor/separator-v.png",
+                        "category":  "decor",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  16,
+                        "height":  400,
+                        "border":  [
+                                       6,
+                                       6,
+                                       6,
+                                       6
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  5231,
+                        "partialAlphaPixels":  1169
+                    },
+                    {
+                        "id":  "header-ornament",
+                        "file":  "decor/header-ornament.png",
+                        "category":  "decor",
+                        "usage":  "Optional full-width ornament; preserve aspect, no text.",
+                        "width":  512,
+                        "height":  48,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  23089,
+                        "partialAlphaPixels":  1387
+                    },
+                    {
+                        "id":  "focus-star",
+                        "file":  "decor/focus-star.png",
+                        "category":  "decor",
+                        "usage":  "UI image; text is a separate localized component.",
+                        "width":  48,
+                        "height":  48,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  2033,
+                        "partialAlphaPixels":  131
+                    },
+                    {
+                        "id":  "status-online",
+                        "file":  "decor/status-online.png",
+                        "category":  "decor",
+                        "usage":  "Supplement with localized status text; color alone is insufficient.",
+                        "width":  24,
+                        "height":  24,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  414,
+                        "partialAlphaPixels":  113
+                    },
+                    {
+                        "id":  "status-busy",
+                        "file":  "decor/status-busy.png",
+                        "category":  "decor",
+                        "usage":  "Supplement with localized status text; color alone is insufficient.",
+                        "width":  24,
+                        "height":  24,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  414,
+                        "partialAlphaPixels":  113
+                    },
+                    {
+                        "id":  "status-offline",
+                        "file":  "decor/status-offline.png",
+                        "category":  "decor",
+                        "usage":  "Supplement with localized status text; color alone is insufficient.",
+                        "width":  24,
+                        "height":  24,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  454,
+                        "partialAlphaPixels":  93
+                    },
+                    {
+                        "id":  "icon-chevron-down",
+                        "file":  "icons/icon-chevron-down.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3968,
+                        "partialAlphaPixels":  101
+                    },
+                    {
+                        "id":  "icon-chevron-right",
+                        "file":  "icons/icon-chevron-right.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3968,
+                        "partialAlphaPixels":  102
+                    },
+                    {
+                        "id":  "icon-back",
+                        "file":  "icons/icon-back.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3861,
+                        "partialAlphaPixels":  172
+                    },
+                    {
+                        "id":  "icon-close",
+                        "file":  "icons/icon-close.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3831,
+                        "partialAlphaPixels":  208
+                    },
+                    {
+                        "id":  "icon-check",
+                        "file":  "icons/icon-check.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3882,
+                        "partialAlphaPixels":  128
+                    },
+                    {
+                        "id":  "icon-display",
+                        "file":  "icons/icon-display.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3616,
+                        "partialAlphaPixels":  322
+                    },
+                    {
+                        "id":  "icon-audio",
+                        "file":  "icons/icon-audio.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3640,
+                        "partialAlphaPixels":  333
+                    },
+                    {
+                        "id":  "icon-gamepad",
+                        "file":  "icons/icon-gamepad.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3495,
+                        "partialAlphaPixels":  457
+                    },
+                    {
+                        "id":  "icon-settings",
+                        "file":  "icons/icon-settings.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3536,
+                        "partialAlphaPixels":  429
+                    },
+                    {
+                        "id":  "icon-accessibility",
+                        "file":  "icons/icon-accessibility.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3366,
+                        "partialAlphaPixels":  522
+                    },
+                    {
+                        "id":  "icon-friends",
+                        "file":  "icons/icon-friends.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3625,
+                        "partialAlphaPixels":  365
+                    },
+                    {
+                        "id":  "icon-invite",
+                        "file":  "icons/icon-invite.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3518,
+                        "partialAlphaPixels":  395
+                    },
+                    {
+                        "id":  "icon-add-friend",
+                        "file":  "icons/icon-add-friend.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3653,
+                        "partialAlphaPixels":  327
+                    },
+                    {
+                        "id":  "icon-copy",
+                        "file":  "icons/icon-copy.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3573,
+                        "partialAlphaPixels":  356
+                    },
+                    {
+                        "id":  "icon-search",
+                        "file":  "icons/icon-search.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3706,
+                        "partialAlphaPixels":  282
+                    },
+                    {
+                        "id":  "icon-network",
+                        "file":  "icons/icon-network.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3439,
+                        "partialAlphaPixels":  440
+                    },
+                    {
+                        "id":  "icon-host",
+                        "file":  "icons/icon-host.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3642,
+                        "partialAlphaPixels":  341
+                    },
+                    {
+                        "id":  "icon-home",
+                        "file":  "icons/icon-home.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3552,
+                        "partialAlphaPixels":  361
+                    },
+                    {
+                        "id":  "icon-quit",
+                        "file":  "icons/icon-quit.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3696,
+                        "partialAlphaPixels":  280
+                    },
+                    {
+                        "id":  "icon-warning",
+                        "file":  "icons/icon-warning.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3559,
+                        "partialAlphaPixels":  413
+                    },
+                    {
+                        "id":  "icon-info",
+                        "file":  "icons/icon-info.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3555,
+                        "partialAlphaPixels":  411
+                    },
+                    {
+                        "id":  "icon-loading",
+                        "file":  "icons/icon-loading.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3686,
+                        "partialAlphaPixels":  264
+                    },
+                    {
+                        "id":  "icon-empty-party",
+                        "file":  "icons/icon-empty-party.png",
+                        "category":  "icons",
+                        "usage":  "64px source, recommended display 24-32px. Tintable white icon, no text.",
+                        "width":  64,
+                        "height":  64,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  3574,
+                        "partialAlphaPixels":  485
+                    },
+                    {
+                        "id":  "scrim",
+                        "file":  "utility/scrim.png",
+                        "category":  "utility",
+                        "usage":  "Stretch over viewport behind menu. Intentional uniform alpha, no transparent border.",
+                        "width":  8,
+                        "height":  8,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  0,
+                        "partialAlphaPixels":  64
+                    },
+                    {
+                        "id":  "white",
+                        "file":  "utility/white.png",
+                        "category":  "utility",
+                        "usage":  "Tintable solid image for masks/lines. Intentional fully opaque rectangle.",
+                        "width":  8,
+                        "height":  8,
+                        "border":  [
+                                       0,
+                                       0,
+                                       0,
+                                       0
+                                   ],
+                        "pivot":  [
+                                      0.5,
+                                      0.5
+                                  ],
+                        "transparentPixels":  0,
+                        "partialAlphaPixels":  15
+                    }
+                ]
+}

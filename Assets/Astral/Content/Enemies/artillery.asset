@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c91cce631f7e05d4ea6d2ea6d113a281, type: 3}
+  m_Name: artillery
+  m_EditorClassIdentifier: Astral.Runtime::Astral.EnemyAsset
+  Role: 1
+  DisplayName: "\u041F\u0435\u0432\u0435\u0446 \u043F\u0443\u0441\u0442\u043E\u0442\u044B"
+  Health: 50
+  Damage: 24
+  Speed: 3.6
+  Reach: 17
+  Windup: 1.2
+  Recovery: 1.9
+  Tint: {r: 0.77, g: 0.43, b: 0.8, a: 1}
+  Description:
+  AwarenessRange: 42
+  RepositionInterval: 0.34
+  TacticalSpeedMultiplier: 1.8
+  RecoveryMultiplier: 0.58

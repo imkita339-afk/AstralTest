@@ -1,0 +1,637 @@
+{
+  "version": 2,
+  "units": "meters",
+  "unity_conversion": "(x,y,z) Blender -> (x,z,-y) Unity, determinant +1; preserve source triangle order; positive cross dot outward normal as in actual Unity Cube 10202",
+  "materials": {
+    "Basalt": {
+      "name": "env_v2_Basalt",
+      "color": [
+        0.24,
+        0.19,
+        0.31
+      ],
+      "roughness": 0.83,
+      "metallic": 0,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_Basalt_BaseColor.png",
+      "normal": "env_v2_Basalt_Normal.png"
+    },
+    "Stone": {
+      "name": "env_v2_Stone",
+      "color": [
+        0.37,
+        0.3,
+        0.43
+      ],
+      "roughness": 0.8,
+      "metallic": 0,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_Stone_BaseColor.png",
+      "normal": "env_v2_Stone_Normal.png"
+    },
+    "DarkStone": {
+      "name": "env_v2_DarkStone",
+      "color": [
+        0.095,
+        0.073,
+        0.13
+      ],
+      "roughness": 0.87,
+      "metallic": 0,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_DarkStone_BaseColor.png",
+      "normal": "env_v2_DarkStone_Normal.png"
+    },
+    "Bronze": {
+      "name": "env_v2_Bronze",
+      "color": [
+        0.43,
+        0.26,
+        0.105
+      ],
+      "roughness": 0.43,
+      "metallic": 0.72,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_Bronze_BaseColor.png",
+      "normal": "env_v2_Bronze_Normal.png"
+    },
+    "Steel": {
+      "name": "env_v2_Steel",
+      "color": [
+        0.28,
+        0.31,
+        0.34
+      ],
+      "roughness": 0.47,
+      "metallic": 0.78,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_Steel_BaseColor.png",
+      "normal": "env_v2_Steel_Normal.png"
+    },
+    "Rust": {
+      "name": "env_v2_Rust",
+      "color": [
+        0.4,
+        0.165,
+        0.065
+      ],
+      "roughness": 0.89,
+      "metallic": 0.23,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_Rust_BaseColor.png",
+      "normal": "env_v2_Rust_Normal.png"
+    },
+    "Paint": {
+      "name": "env_v2_Paint",
+      "color": [
+        0.57,
+        0.34,
+        0.09
+      ],
+      "roughness": 0.66,
+      "metallic": 0.42,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_Paint_BaseColor.png",
+      "normal": "env_v2_Paint_Normal.png"
+    },
+    "Rubber": {
+      "name": "env_v2_Rubber",
+      "color": [
+        0.035,
+        0.038,
+        0.046
+      ],
+      "roughness": 0.91,
+      "metallic": 0,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_Rubber_BaseColor.png",
+      "normal": "env_v2_Rubber_Normal.png"
+    },
+    "Ivory": {
+      "name": "env_v2_Ivory",
+      "color": [
+        0.63,
+        0.47,
+        0.32
+      ],
+      "roughness": 0.68,
+      "metallic": 0,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_Ivory_BaseColor.png",
+      "normal": "env_v2_Ivory_Normal.png"
+    },
+    "Gills": {
+      "name": "env_v2_Gills",
+      "color": [
+        0.83,
+        0.6,
+        0.32
+      ],
+      "roughness": 0.65,
+      "metallic": 0,
+      "emission": 0.1,
+      "alpha": 1,
+      "albedo": "env_v2_Gills_BaseColor.png",
+      "normal": "env_v2_Gills_Normal.png"
+    },
+    "Cap": {
+      "name": "env_v2_Cap",
+      "color": [
+        0.43,
+        0.2,
+        0.56
+      ],
+      "roughness": 0.53,
+      "metallic": 0,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_Cap_BaseColor.png",
+      "normal": "env_v2_Cap_Normal.png"
+    },
+    "CapEdge": {
+      "name": "env_v2_CapEdge",
+      "color": [
+        0.6,
+        0.36,
+        0.71
+      ],
+      "roughness": 0.58,
+      "metallic": 0,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_CapEdge_BaseColor.png",
+      "normal": "env_v2_CapEdge_Normal.png"
+    },
+    "Moss": {
+      "name": "env_v2_Moss",
+      "color": [
+        0.1,
+        0.2,
+        0.065
+      ],
+      "roughness": 0.97,
+      "metallic": 0,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_Moss_BaseColor.png",
+      "normal": "env_v2_Moss_Normal.png"
+    },
+    "Crystal": {
+      "name": "env_v2_Crystal",
+      "color": [
+        0.43,
+        0.22,
+        0.69
+      ],
+      "roughness": 0.28,
+      "metallic": 0.12,
+      "emission": 0.04,
+      "alpha": 1,
+      "albedo": "env_v2_Crystal_BaseColor.png",
+      "normal": "env_v2_Crystal_Normal.png"
+    },
+    "CrystalLight": {
+      "name": "env_v2_CrystalLight",
+      "color": [
+        0.68,
+        0.44,
+        0.84
+      ],
+      "roughness": 0.3,
+      "metallic": 0.08,
+      "emission": 0.02,
+      "alpha": 1,
+      "albedo": "env_v2_CrystalLight_BaseColor.png",
+      "normal": "env_v2_CrystalLight_Normal.png"
+    },
+    "Amber": {
+      "name": "env_v2_Amber",
+      "color": [
+        1,
+        0.36,
+        0.055
+      ],
+      "roughness": 0.42,
+      "metallic": 0.15,
+      "emission": 0.65,
+      "alpha": 1,
+      "albedo": "env_v2_Amber_BaseColor.png",
+      "normal": "env_v2_Amber_Normal.png"
+    },
+    "Waste": {
+      "name": "env_v2_Waste",
+      "color": [
+        0.31,
+        0.63,
+        0.14
+      ],
+      "roughness": 0.44,
+      "metallic": 0,
+      "emission": 0.18,
+      "alpha": 1,
+      "albedo": "env_v2_Waste_BaseColor.png",
+      "normal": "env_v2_Waste_Normal.png"
+    },
+    "Glass": {
+      "name": "env_v2_Glass",
+      "color": [
+        0.24,
+        0.36,
+        0.29
+      ],
+      "roughness": 0.21,
+      "metallic": 0.16,
+      "emission": 0,
+      "alpha": 0.16,
+      "albedo": "env_v2_Glass_BaseColor.png",
+      "normal": "env_v2_Glass_Normal.png"
+    },
+    "TankMetal": {
+      "name": "env_v2_TankMetal",
+      "color": [
+        0.32,
+        0.22,
+        0.16
+      ],
+      "roughness": 0.36,
+      "metallic": 0.55,
+      "alpha": 1,
+      "emission": 0,
+      "albedo": "env_v2_TankMetal_BaseColor.png",
+      "normal": "env_v2_TankMetal_Normal.png",
+      "metallic_map": "env_v2_TankMetal_MetallicSmoothness.png"
+    },
+    "TankGlass": {
+      "name": "env_v2_TankGlass",
+      "color": [
+        0.6,
+        0.82,
+        0.77
+      ],
+      "roughness": 0.1,
+      "metallic": 0,
+      "alpha": 0.16,
+      "emission": 0,
+      "albedo": "env_v2_TankFlow.png",
+      "normal": "env_v2_Glass_Normal.png",
+      "shader": "WasteTankGlass",
+      "linear_albedo": true
+    },
+    "TankFluid": {
+      "name": "env_v2_TankFluid",
+      "color": [
+        0.22,
+        0.58,
+        0.19
+      ],
+      "roughness": 0.18,
+      "metallic": 0,
+      "alpha": 0.7,
+      "emission": 0,
+      "albedo": "env_v2_TankFlow.png",
+      "normal": "env_v2_Waste_Normal.png",
+      "shader": "WasteTankLiquid",
+      "linear_albedo": true
+    },
+    "TankSuspension": {
+      "name": "env_v2_TankSuspension",
+      "color": [
+        0.6,
+        0.78,
+        0.19
+      ],
+      "roughness": 0.36,
+      "metallic": 0,
+      "alpha": 0.9,
+      "emission": 0,
+      "albedo": "env_v2_TankFlow.png",
+      "normal": "env_v2_Waste_Normal.png",
+      "shader": "WasteTankSuspension",
+      "linear_albedo": true
+    }
+  },
+  "families": [
+    {
+      "id": "RockCluster",
+      "triangles": 476,
+      "vertices": 882,
+      "material_groups": 3,
+      "source_objects": 7,
+      "dimensions_blender": [
+        5.023313522338867,
+        3.5630571842193604,
+        2.9647207260131836
+      ],
+      "dimensions_unity": [
+        5.023313522338867,
+        2.9647207260131836,
+        3.5630571842193604
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "Sarcophagus",
+      "triangles": 3204,
+      "vertices": 6146,
+      "material_groups": 6,
+      "source_objects": 88,
+      "dimensions_blender": [
+        2.0351805686950684,
+        3.6385488510131836,
+        1.188524842262268
+      ],
+      "dimensions_unity": [
+        2.0351805686950684,
+        1.188524842262268,
+        3.6385488510131836
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "CrystalCluster",
+      "triangles": 612,
+      "vertices": 1188,
+      "material_groups": 5,
+      "source_objects": 12,
+      "dimensions_blender": [
+        3.082785129547119,
+        3.008676052093506,
+        2.2513575553894043
+      ],
+      "dimensions_unity": [
+        3.082785129547119,
+        2.2513575553894043,
+        3.008676052093506
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "StellarRemnant",
+      "triangles": 2934,
+      "vertices": 4719,
+      "material_groups": 4,
+      "source_objects": 32,
+      "dimensions_blender": [
+        6.318131446838379,
+        6.449466228485107,
+        1.6552207469940186
+      ],
+      "dimensions_unity": [
+        6.318131446838379,
+        1.6552207469940186,
+        6.449466228485107
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "GiantMushroom",
+      "triangles": 10496,
+      "vertices": 10270,
+      "material_groups": 8,
+      "source_objects": 91,
+      "dimensions_blender": [
+        7.798363208770752,
+        7.659075736999512,
+        7.613559246063232
+      ],
+      "dimensions_unity": [
+        7.798363208770752,
+        7.613559246063232,
+        7.659075736999512
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "MushroomCluster",
+      "triangles": 12218,
+      "vertices": 12178,
+      "material_groups": 8,
+      "source_objects": 114,
+      "dimensions_blender": [
+        3.8600308895111084,
+        2.8231868743896484,
+        2.6481146812438965
+      ],
+      "dimensions_unity": [
+        3.8600308895111084,
+        2.6481146812438965,
+        2.8231868743896484
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "MyceliumRock",
+      "triangles": 7422,
+      "vertices": 7802,
+      "material_groups": 8,
+      "source_objects": 67,
+      "dimensions_blender": [
+        5.605295658111572,
+        3.7370619773864746,
+        3.892704963684082
+      ],
+      "dimensions_unity": [
+        5.605295658111572,
+        3.892704963684082,
+        3.7370619773864746
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "BrokenDuct",
+      "triangles": 2656,
+      "vertices": 4528,
+      "material_groups": 3,
+      "source_objects": 37,
+      "dimensions_blender": [
+        4.013962268829346,
+        3.011676549911499,
+        3.9700005054473877
+      ],
+      "dimensions_unity": [
+        4.013962268829346,
+        3.9700005054473877,
+        3.011676549911499
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "WasteTank",
+      "triangles": 19382,
+      "vertices": 18528,
+      "material_groups": 4,
+      "source_objects": 111,
+      "dimensions_blender": [
+        1.7599999904632568,
+        1.7599999904632568,
+        2.6449999809265137
+      ],
+      "dimensions_unity": [
+        1.7599999904632568,
+        2.6449999809265137,
+        1.7599999904632568
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "ScrapHeap",
+      "triangles": 3744,
+      "vertices": 6762,
+      "material_groups": 5,
+      "source_objects": 82,
+      "dimensions_blender": [
+        6.336039066314697,
+        4.776630878448486,
+        2.6400489807128906
+      ],
+      "dimensions_unity": [
+        6.336039066314697,
+        2.6400489807128906,
+        4.776630878448486
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "Beacon",
+      "triangles": 864,
+      "vertices": 1824,
+      "material_groups": 5,
+      "source_objects": 20,
+      "dimensions_blender": [
+        0.6499999761581421,
+        0.6499999761581421,
+        2.115000009536743
+      ],
+      "dimensions_unity": [
+        0.6499999761581421,
+        2.115000009536743,
+        0.6499999761581421
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "TowerPillar",
+      "triangles": 4632,
+      "vertices": 9756,
+      "material_groups": 5,
+      "source_objects": 90,
+      "dimensions_blender": [
+        3.799999952316284,
+        3.799999952316284,
+        9.0
+      ],
+      "dimensions_unity": [
+        3.799999952316284,
+        9.0,
+        3.799999952316284
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "TowerArcade",
+      "triangles": 2360,
+      "vertices": 3868,
+      "material_groups": 4,
+      "source_objects": 48,
+      "dimensions_blender": [
+        13.0,
+        1.7999999523162842,
+        9.579999923706055
+      ],
+      "dimensions_unity": [
+        13.0,
+        9.579999923706055,
+        1.7999999523162842
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    }
+  ],
+  "native_winding_revision": 2
+}

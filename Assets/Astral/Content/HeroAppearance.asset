@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1c1af51111ce65744b9b846e764f2fc2, type: 3}
+  m_Name: HeroAppearance
+  m_EditorClassIdentifier: Astral.Runtime::Astral.HeroAppearanceAsset
+  CoreColor: {r: 0.013, g: 0.007, b: 0.038, a: 1}
+  NebulaColor: {r: 0.35, g: 0.1, b: 0.8, a: 1}
+  RimColor: {r: 0.55, g: 0.3, b: 1, a: 1}
+  EyeColor: {r: 1, g: 0.91, b: 1, a: 1}
+  BuildTintInfluence: 0.18
+  GravisTint: {r: 1, g: 0.6, b: 0.22, a: 1}
+  LuxTint: {r: 0.64, g: 0.4, b: 1, a: 1}
+  ResonTint: {r: 0.23, g: 0.85, b: 1, a: 1}
+  TotumTint: {r: 1, g: 0.4, b: 0.65, a: 1}
+  Scale: 1
+  BobHeight: 0.035
+  CloudSpeed: 0.6
+  DustBudget: 190
+  OrbitSize: 1
+  BodyMaterial: {fileID: 2100000, guid: 6f55e8deadb2f59418dc02291d167ca2, type: 2}
+  CloudMaterial: {fileID: 2100000, guid: e83efa5bfed79e6479b063b8d1c03079, type: 2}
+  OrbitMaterial: {fileID: 2100000, guid: a12918a27e54055458f0c9e8bead3037, type: 2}
+  EyeMaterial: {fileID: 2100000, guid: b9d831996471200418f58052a74ea2b6, type: 2}

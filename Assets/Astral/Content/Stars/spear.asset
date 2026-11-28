@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 246dcc9408b9f1548b6581cf2a8069f6, type: 3}
+  m_Name: spear
+  m_EditorClassIdentifier: Astral.Runtime::Astral.StarAsset
+  Spec:
+    Id: spear
+    Name: "\u041A\u043E\u043F\u044C\u0451 \u0441\u0432\u0435\u0442\u0430"
+    Attribute: 0
+    Kind: 0
+    Rarity: 1
+    Radius: 0.18
+    FieldExpansion: 0
+    Planet:
+      GravisRequired: 2
+      TotalRequired: 3
+      Spears: 7
+      Delay: 1
+      AreaRadius: 1.8
+      Damage: 20
+      Slow: 0.2
+      SlowDuration: 1.5
+    Affinities: 2
+    Ports: 2
+    Reach: 2.5
+    Power: 14
+    SupportPower: 0.18
+    IsSupport: 0
+  Tint: {r: 0.98, g: 0.75, b: 0.4, a: 1}
+  Description: "Gravis +14. \u0421\u0432\u044F\u0437\u0435\u0439 \u2014 2."

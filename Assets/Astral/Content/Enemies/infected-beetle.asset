@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c91cce631f7e05d4ea6d2ea6d113a281, type: 3}
+  m_Name: infected-beetle
+  m_EditorClassIdentifier: Astral.Runtime::Astral.EnemyAsset
+  Id: infected-beetle
+  Archetype: 5
+  BodySize: 1.3
+  HoverHeight: 0.4
+  AreaRadius: 2.2
+  LineWidth: 0.65
+  AttackLength: 12
+  TravelTime: 0.9
+  ChargeSpeed: 15
+  JumpHeight: 3
+  RecoilDistance: 2
+  SectorAngle: 90
+  Role: 1
+  DisplayName: "\u0417\u0430\u0440\u0430\u0436\u0451\u043D\u043D\u044B\u0439 \u0436\u0443\u043A"
+  Health: 50
+  Damage: 20
+  Speed: 3.7
+  Reach: 12
+  Windup: 1.15
+  Recovery: 2
+  Tint: {r: 0.5, g: 0.86, b: 0.4, a: 1}
+  Description: "\u041A\u0443\u0431\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043F\u0440\u043E\u0442\u043E\u0442\u0438\u043F.
+    \u0427\u0438\u0441\u043B\u0430 \u043F\u0440\u0435\u0434\u043D\u0430\u0437\u043D\u0430\u0447\u0435\u043D\u044B
+    \u0434\u043B\u044F \u043F\u043B\u0435\u0439\u0442\u0435\u0441\u0442\u0430."
+  MaxLeadDistance: 22
+  AwarenessRange: 42
+  RepositionInterval: 0.34
+  TacticalSpeedMultiplier: 1.8
+  RecoveryMultiplier: 0.58

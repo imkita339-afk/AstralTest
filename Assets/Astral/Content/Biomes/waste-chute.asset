@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2c7ac35a7cd49d54c8f99d211a09346f, type: 3}
+  m_Name: waste-chute
+  m_EditorClassIdentifier: Astral.Runtime::Astral.BiomeAsset
+  Id: 2
+  DisplayName: "\u041C\u0443\u0441\u043E\u0440\u043E\u043F\u0440\u043E\u0432\u043E\u0434"
+  Ground: {r: 0.23, g: 0.22, b: 0.2, a: 1}
+  Structure: {r: 0.16, g: 0.19, b: 0.21, a: 1}
+  Accent: {r: 0.85, g: 0.6, b: 0.28, a: 1}
+  Fog: {r: 0.12, g: 0.14, b: 0.18, a: 1}
+  Enemies:
+  - {fileID: 11400000, guid: 859b7dc47bf105949aa529536c52b32a, type: 2}
+  - {fileID: 11400000, guid: b00f65193ebde4744b512b8f7145e859, type: 2}
+  ReliefScale: 1
+  BoundaryHeight: 14
+  TerrainMaterial: {fileID: 2100000, guid: a0ffcd8295b114e4bbb40aa8c2794be2, type: 2}
+  BoundaryMaterial: {fileID: 2100000, guid: 43962b2dbde09064da24b4a2e31b0658, type: 2}
+  ReferenceArtVersion: 4
+  Description: "\u0422\u0435\u0445\u043D\u0438\u0447\u0435\u0441\u043A\u0438\u0435
+    \u0448\u0430\u0445\u0442\u044B \u0438 \u043E\u0442\u0445\u043E\u0434\u044B \u043A\u043B\u0430\u0441\u0441\u043E\u0432
+    \u0411, \u0412, \u0413, \u0414. \u041F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435
+    \u043C\u0435\u0445\u0430\u043D\u0438\u0447\u0435\u0441\u043A\u0438\u0445 \u0432\u0440\u0430\u0433\u043E\u0432
+    \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E\u0435, \u0434\u043B\u044F \u043F\u043B\u0435\u0439\u0442\u0435\u0441\u0442\u0430."

@@ -1,0 +1,5 @@
+{
+  "name": "Astral.Runtime",
+  "rootNamespace": "Astral",
+  "references": ["Astral.Core", "Astral.MenuKit", "Unity.Netcode.Runtime", "Unity.Networking.Transport", "Unity.ugui", "Unity.Collections"]
+}

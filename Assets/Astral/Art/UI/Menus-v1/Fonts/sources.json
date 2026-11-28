@@ -1,0 +1,42 @@
+[
+  {
+    "file": "Lora-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/cyrealtype/Lora-Cyrillic/main/fonts/ttf/Lora-Regular.ttf",
+    "sha256": "C72A925082BA55885E7B4EAD25D34A3C91FA44EDDA72A16A3A2983FC7FA7CEF3"
+  },
+  {
+    "file": "Lora-SemiBold.ttf",
+    "source": "https://raw.githubusercontent.com/cyrealtype/Lora-Cyrillic/main/fonts/ttf/Lora-SemiBold.ttf",
+    "sha256": "A9F5BBCEBB6B53D53B6D7D571B2076F3DB4931026693397200F69801B6701A81"
+  },
+  {
+    "file": "Lora-Bold.ttf",
+    "source": "https://raw.githubusercontent.com/cyrealtype/Lora-Cyrillic/main/fonts/ttf/Lora-Bold.ttf",
+    "sha256": "32BAF740EAC1BF3F257904A6CF89E4E067CA1566B375BF22F743A26FC88B3791"
+  },
+  {
+    "file": "GolosText-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/googlefonts/golos-text/main/fonts/ttf/GolosText-Regular.ttf",
+    "sha256": "8E4432515B22CBA0D50ED8C4778D2ECD92F849679AFC320E2750DD18F0522FBD"
+  },
+  {
+    "file": "GolosText-Medium.ttf",
+    "source": "https://raw.githubusercontent.com/googlefonts/golos-text/main/fonts/ttf/GolosText-Medium.ttf",
+    "sha256": "7E99682C9AF91FCA5297DC754B3320705625AD8BCCD94735986BBACF7ACBE05E"
+  },
+  {
+    "file": "GolosText-SemiBold.ttf",
+    "source": "https://raw.githubusercontent.com/googlefonts/golos-text/main/fonts/ttf/GolosText-SemiBold.ttf",
+    "sha256": "5F97E852A85DEF72CD4266CC88289CF0E61A141775973321B0A0821F29E13D51"
+  },
+  {
+    "file": "Lora-OFL.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/lora/OFL.txt",
+    "sha256": "1D9A970809AC804B582A6CE7F0EBC4E7FEFCBFD7FF6299CAD35EE656A21BE716"
+  },
+  {
+    "file": "GolosText-OFL.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/golostext/OFL.txt",
+    "sha256": "FF532F9E8789F09A9FDFFC3C0954EEDFB0A48BE77B2E2EB90F5F82E4F347F50C"
+  }
+]

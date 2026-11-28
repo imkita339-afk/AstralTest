@@ -1,0 +1,38 @@
+[
+  {
+    "file": "GolosText-Medium.ttf",
+    "required_characters": 144,
+    "missing": [],
+    "pass": true
+  },
+  {
+    "file": "GolosText-Regular.ttf",
+    "required_characters": 144,
+    "missing": [],
+    "pass": true
+  },
+  {
+    "file": "GolosText-SemiBold.ttf",
+    "required_characters": 144,
+    "missing": [],
+    "pass": true
+  },
+  {
+    "file": "Lora-Bold.ttf",
+    "required_characters": 144,
+    "missing": [],
+    "pass": true
+  },
+  {
+    "file": "Lora-Regular.ttf",
+    "required_characters": 144,
+    "missing": [],
+    "pass": true
+  },
+  {
+    "file": "Lora-SemiBold.ttf",
+    "required_characters": 144,
+    "missing": [],
+    "pass": true
+  }
+]

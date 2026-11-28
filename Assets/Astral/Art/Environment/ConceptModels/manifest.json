@@ -1,0 +1,172 @@
+{
+  "version": 2,
+  "units": "meters",
+  "native_winding_revision": 2,
+  "unity_conversion": "(x,y,z) Blender -> (x,z,-y) Unity, determinant +1; preserve source triangle order; positive cross dot outward normal as in actual Unity Cube 10202",
+  "materials": {
+    "DuctPlate": {
+      "name": "env_v2_DuctPlate",
+      "color": [
+        0.36,
+        0.18,
+        0.075
+      ],
+      "roughness": 0.66,
+      "metallic": 0.34,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_DuctPlate_BaseColor.png",
+      "normal": "env_v2_DuctPlate_Normal.png"
+    },
+    "RemnantShell": {
+      "name": "env_v2_RemnantShell",
+      "color": [
+        0.25,
+        0.16,
+        0.33
+      ],
+      "roughness": 0.78,
+      "metallic": 0.05,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_RemnantShell_BaseColor.png",
+      "normal": "env_v2_RemnantShell_Normal.png"
+    },
+    "Lichen": {
+      "name": "env_v2_Lichen",
+      "color": [
+        0.34,
+        0.39,
+        0.125
+      ],
+      "roughness": 0.92,
+      "metallic": 0,
+      "emission": 0,
+      "alpha": 1,
+      "albedo": "env_v2_Lichen_BaseColor.png",
+      "normal": "env_v2_Lichen_Normal.png"
+    }
+  },
+  "families": [
+    {
+      "id": "StellarRemnant",
+      "triangles": 2396,
+      "vertices": 4640,
+      "material_groups": 2,
+      "source_objects": 1,
+      "dimensions_blender": [
+        6.318131446838379,
+        6.449466228485107,
+        1.6552207469940186
+      ],
+      "dimensions_unity": [
+        6.318131446838379,
+        1.6552207469940186,
+        6.449466228485107
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "GiantMushroom",
+      "triangles": 13892,
+      "vertices": 13220,
+      "material_groups": 8,
+      "source_objects": 91,
+      "dimensions_blender": [
+        7.798363208770752,
+        7.659075736999512,
+        7.613559246063232
+      ],
+      "dimensions_unity": [
+        7.798363208770752,
+        7.613559246063232,
+        7.659075736999512
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "MushroomCluster",
+      "triangles": 18062,
+      "vertices": 17185,
+      "material_groups": 8,
+      "source_objects": 114,
+      "dimensions_blender": [
+        3.8600308895111084,
+        2.8231868743896484,
+        2.6481146812438965
+      ],
+      "dimensions_unity": [
+        3.8600308895111084,
+        2.6481146812438965,
+        2.8231868743896484
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "MyceliumRock",
+      "triangles": 11800,
+      "vertices": 12491,
+      "material_groups": 5,
+      "source_objects": 96,
+      "dimensions_blender": [
+        5.605295658111572,
+        3.7370619773864746,
+        3.892704963684082
+      ],
+      "dimensions_unity": [
+        5.605295658111572,
+        3.892704963684082,
+        3.7370619773864746
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    },
+    {
+      "id": "BrokenDuct",
+      "triangles": 5160,
+      "vertices": 8720,
+      "material_groups": 4,
+      "source_objects": 74,
+      "dimensions_blender": [
+        4.013962268829346,
+        3.011676549911499,
+        3.9700005054473877
+      ],
+      "dimensions_unity": [
+        4.013962268829346,
+        3.9700005054473877,
+        3.011676549911499
+      ],
+      "pivot_unity": [
+        0,
+        0,
+        0
+      ],
+      "preserved_render_envelope": true,
+      "colliders_authored": false
+    }
+  ]
+}

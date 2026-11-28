@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c91cce631f7e05d4ea6d2ea6d113a281, type: 3}
+  m_Name: flanker
+  m_EditorClassIdentifier: Astral.Runtime::Astral.EnemyAsset
+  Role: 2
+  DisplayName: "\u041A\u043E\u0441\u043E\u0439 \u0441\u043B\u0435\u0434"
+  Health: 45
+  Damage: 20
+  Speed: 5.2
+  Reach: 3
+  Windup: 0.65
+  Recovery: 1
+  Tint: {r: 0.93, g: 0.64, b: 0.37, a: 1}
+  Description:
+  AwarenessRange: 42
+  RepositionInterval: 0.34
+  TacticalSpeedMultiplier: 1.8
+  RecoveryMultiplier: 0.58

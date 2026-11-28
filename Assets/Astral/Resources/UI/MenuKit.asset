@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa5622be8dfe2a54ab3b74d29bb1849d, type: 3}
+  m_Name: MenuKit
+  m_EditorClassIdentifier: Astral.MenuKit::Astral.MenuKit.MenuKitAssets
+  Body: {fileID: 12800000, guid: ff58335a269fc214385df22d3fef206b, type: 3}
+  Heading: {fileID: 12800000, guid: 053237d2345b6be489f33dbf88b9dda3, type: 3}
+  EscPanel: {fileID: 65629911188116124, guid: d2a4ddd81ad552b41bc85fb92dc399ba, type: 3}
+  MainPanel: {fileID: 4934885573126719178, guid: 1fa48fa4bed970349a2eb8490fb7408e, type: 3}
+  DialogPanel: {fileID: 3138015432337750798, guid: 4b9884271649b8e4f8d42ac6aa96de9b, type: 3}
+  Primary: {fileID: 1899778080129089566, guid: 7d69dd380aa935d48aa0df9e1ca60d29, type: 3}
+  Secondary: {fileID: 879776234217215357, guid: 9ab9c9e1fe0a2d047acfe4a0da67835a, type: 3}
+  Danger: {fileID: 9047830248437953746, guid: 8692e8747332fb647a2533540a4006c3, type: 3}
+  Field: {fileID: 1842234670438117014, guid: eb6f2c031fed98648ac1e57b73cea2c8, type: 3}
+  Dropdown: {fileID: 6827573740788674323, guid: 87382f714764fe94ab5a1f77188aa7ee, type: 3}
+  Toggle: {fileID: 9215262710120628924, guid: ef93838938f662542a4e7578c607526c, type: 3}
+  Slider: {fileID: 1694297787584536194, guid: 8f6fe415d1260bd41b647e7072b17006, type: 3}
+  Scrim: {fileID: 21300000, guid: 52909a30878e5f54b9294bbfb847edce, type: 3}
+  Separator: {fileID: 21300000, guid: 7c67749376b389d479a6a7553fd725a3, type: 3}
+  Ornament: {fileID: 21300000, guid: 771dacfbb71980b42a39b4a241f18b62, type: 3}
+  SelectedRow: {fileID: 21300000, guid: 6a4a07669daa5e146b648c204388396c, type: 3}

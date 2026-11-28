@@ -1,0 +1,237 @@
+using System.Collections.Generic;
+using System.Linq;
+using Astral.Core;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace Astral
+{
+    public enum RunPhase { Arrival, Combat, Sanctuary, Won, Lost, SliceComplete }
+    public sealed class RunDirector : NetworkBehaviour
+    {
+        public static RunDirector Instance { get; private set; }
+        public readonly NetworkVariable<RunFloorState> Floor=new NetworkVariable<RunFloorState>();
+        public readonly NetworkVariable<int> Seed=new NetworkVariable<int>();
+        public readonly NetworkVariable<int> Sector=new NetworkVariable<int>(1);
+        public readonly NetworkVariable<int> Remaining=new NetworkVariable<int>();
+        public readonly NetworkVariable<bool> BossDropReady=new NetworkVariable<bool>();
+        public readonly NetworkVariable<Vector3> BossDropPosition=new NetworkVariable<Vector3>();
+        GameObject bossDropVisual;
+        public readonly NetworkVariable<RunPhase> Phase=new NetworkVariable<RunPhase>(RunPhase.Arrival);
+        public readonly NetworkVariable<int> ActiveRoom=new NetworkVariable<int>();
+        public readonly NetworkVariable<int> VisitedRooms=new NetworkVariable<int>(1);
+        public readonly NetworkVariable<int> ClearedRooms=new NetworkVariable<int>(1);
+        public bool FloorCleared => SectorWorld.Instance && SectorWorld.Instance.Layout!=null && IsCleared(SectorWorld.Instance.Layout.End);
+        public bool RewardsPending => Players.Any(p=>p.PendingReward.Value>0 || BossDropReady.Value && !p.BossRewardClaimed.Value);
+        public bool IsCleared(int room) => room>=0 && (ClearedRooms.Value&(1<<room))!=0;
+        public bool IsVisited(int room) => room>=0 && (VisitedRooms.Value&(1<<room))!=0;
+        public readonly NetworkVariable<int> ActiveEncounters=new NetworkVariable<int>();
+        public readonly NetworkVariable<bool> AdminTraining=new NetworkVariable<bool>();
+        public readonly AttackCoordinator Attacks=new AttackCoordinator();
+        readonly HashSet<ulong> awaitingFloorStart=new HashSet<ulong>();
+        float timer;
+        bool victoryRecorded;
+        public static AstralPlayer[] Players => FindObjectsByType<AstralPlayer>(FindObjectsSortMode.None).Where(p=>p.IsSpawned).ToArray();
+        void Awake() { Instance=this; }
+        public override void OnNetworkSpawn()
+        {
+            Floor.OnValueChanged+=OnFloor;
+            Phase.OnValueChanged+=OnPhase;
+            var session=AstralSession.Instance;
+            if(IsServer) BeginRun(session.RequestedSeed ?? Random.Range(10000,99999999),session.ForcedBiome,session.RequestedMode);
+            else if(Floor.Value.Revision>0) SectorWorld.Instance.Generate(Floor.Value);
+        }
+        public void BeginRun(int runSeed,int forcedBiome=-1,RunMode mode=RunMode.Standard)
+        {
+            if(!IsServer) return;
+            var choices=AstralSession.Instance.Catalog.Run.StartingBiomes;
+            int index=forcedBiome>=0 ? System.Array.FindIndex(choices,b=>(int)b.Id==forcedBiome) : (int)((uint)TowerRoute.Seed(runSeed,0,0,3)%(uint)choices.Length);
+            if(index<0) index=0;
+            CancelFloor();
+            AdminTraining.Value=false;
+            PublishFloor(new RunFloorState{RunSeed=runSeed,Stage=0,LocalFloor=1,Biome=choices[index].Id,Mode=mode,Revision=Floor.Value.Revision+1});
+            foreach(var p in Players) { p.PendingReward.Value=0;p.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(new Vector3((p.OwnerClientId%4)*2,0,0),3)); }
+        }
+        void PublishFloor(RunFloorState floor)
+        {
+            BossDropReady.Value=false;
+            awaitingFloorStart.Clear();
+            foreach(var player in Players)
+            {
+                if(!player.IsOwner) awaitingFloorStart.Add(player.OwnerClientId);
+                player.BossRewardClaimed.Value=false;
+                player.TreasureStars.Clear();
+            }
+            Attacks.MaxConcurrent=3+Mathf.Max(0,Players.Length-1);Attacks.MaxPerTarget=3;
+            ActiveRoom.Value=0;ActiveEncounters.Value=0;Attacks.Clear(); VisitedRooms.Value=1; ClearedRooms.Value=1; Remaining.Value=0;
+            Sector.Value=floor.GlobalFloor;Seed.Value=floor.TopologySeed;
+            Phase.Value=RunPhase.Arrival;timer=1;
+            Floor.Value=floor;
+        }
+        void OnFloor(RunFloorState old,RunFloorState value)
+        {
+            if(value.Revision>0) SectorWorld.Instance.Generate(value);
+        }
+        void CancelFloor()
+        {
+            Attacks.Clear();
+            foreach(var enemy in FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None))
+                if(enemy.IsSpawned) { enemy.CancelAttack();enemy.NetworkObject.Despawn(); }
+            foreach(var player in Players) player.CancelFloorEffects();
+        }
+        public static bool Ended(RunPhase phase) => phase==RunPhase.Won || phase==RunPhase.Lost || phase==RunPhase.SliceComplete;
+        public string BiomeName => AstralSession.Instance.Catalog.Biome(Floor.Value.Biome).DisplayName;
+        public string ExitName => Floor.Value.LocalFloor==1 ? "Лифт" : "Портал";
+        public bool HasNextStage => Floor.Value.Mode==RunMode.Endless || Floor.Value.Stage<AstralSession.Instance.Catalog.Run.FollowingStages.Length;
+        void OnPhase(RunPhase old,RunPhase current)
+        {
+            if(current==RunPhase.Won && !victoryRecorded)
+            {
+                victoryRecorded=true;
+                PlayerPrefs.SetInt("Astral.Victories",AstralSession.Instance.Victories+1); PlayerPrefs.Save();
+            }
+        }
+        void Update()
+        {
+            if(AstralSession.SimulationPaused) return;
+            UpdateBossDropVisual();
+            if(!IsSpawned || !IsServer || Ended(Phase.Value)) return;
+            var players=Players;
+            if(players.Length==0) return;
+            if(players.All(p=>p.Health.Value<=0)) { CancelFloor(); Phase.Value=RunPhase.Lost; return; }
+            if(AdminTraining.Value) { Phase.Value=RunPhase.Combat;Remaining.Value=FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None).Count(e=>e.IsSpawned && e.Health.Value>0);return; }
+            if(Phase.Value==RunPhase.Arrival)
+            {
+                timer-=Time.deltaTime;
+                if(timer<=0) Phase.Value=RunPhase.Sanctuary;
+                return;
+            }
+            var enemies=FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None).Where(e=>e.IsSpawned && e.Health.Value>0).ToArray();
+            var world=SectorWorld.Instance;
+            for(int site=1;site<world.Layout.Rooms.Count;site++)
+            {
+                if((ActiveEncounters.Value&(1<<site))==0 || enemies.Any(e=>e.HomeZone.Value==site)) continue;
+                ActiveEncounters.Value&=~(1<<site);ClearedRooms.Value|=1<<site;
+                if(site==world.Layout.End)
+                { foreach(var p in players) p.Recover(.4f); }
+                else foreach(var p in players) p.Recover(.08f);
+            }
+            foreach(var player in players.Where(p=>p.Health.Value>0))
+            {
+                int site=world.RoomAt(player.transform.position,3);
+                if(site<0) continue;
+                // While a remote owner loads the floor, its last pose still belongs to the previous one.
+                if(awaitingFloorStart.Contains(player.OwnerClientId))
+                {
+                    if(site!=0 && (ActiveEncounters.Value&(1<<site))==0) continue;
+                    awaitingFloorStart.Remove(player.OwnerClientId);
+                }
+                VisitedRooms.Value|=1<<site;
+                bool treasure=world.Layout.Rooms[site].Kind==RoomKind.Treasure;
+                if(treasure) player.RevealTreasureStars(Floor.Value,site);
+                if(IsCleared(site) || ActiveEncounters.Value!=0 || RewardsPending) continue;
+                ActiveRoom.Value=site;
+                if(treasure)
+                {
+                    ClearedRooms.Value|=1<<site;
+                    foreach(var p in players) p.Recover(.15f);
+                }
+                else StartCombat(player,players);
+            }
+            var alive=FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None).Where(e=>e.IsSpawned && e.Health.Value>0).ToArray();
+            Remaining.Value=alive.Length;
+            Phase.Value=Remaining.Value>0 ? RunPhase.Combat : RunPhase.Sanctuary;
+        }
+        void StartCombat(AstralPlayer entrant,AstralPlayer[] players)
+        {
+            var catalog=AstralSession.Instance.Catalog;
+            var world=SectorWorld.Instance;
+            bool boss=ActiveRoom.Value==world.Layout.End;
+            Vector3 center=world.Position(ActiveRoom.Value);
+            Vector3 entry=entrant.transform.position-center;entry.y=0;
+            if(entry.sqrMagnitude<1) entry=Vector3.back;
+            ActiveEncounters.Value|=1<<ActiveRoom.Value;
+            // Keep the entrant in place; bring only companions who would otherwise be locked outside.
+            foreach(var companion in players.Where(p=>p!=entrant && world.RoomAt(p.transform.position,1)!=ActiveRoom.Value))
+            {
+                Vector3 offset=Vector3.Cross(Vector3.up,entry.normalized)*((companion.OwnerClientId%3)-1)*1.8f;
+                companion.TeleportOwnerClientRpc(world.FindOpenPoint(ActiveRoom.Value,center+entry.normalized*6+offset,.55f)+Vector3.up*.2f);
+            }
+            world.SyncCombatSeals();Physics.SyncTransforms();
+            int count=boss ? 4+Mathf.Max(0,players.Length-1) : Mathf.Clamp(catalog.BaseEnemies+Sector.Value-1+players.Length-1,4,10);
+            for(int i=0;i<count;i++)
+            {
+                float angle=Mathf.Atan2(-entry.z,-entry.x)+(i-(count-1)*.5f)*.65f;
+                Vector3 p=center+new Vector3(Mathf.Cos(angle)*10,1,Mathf.Sin(angle)*10);
+                var go=Instantiate(AstralSession.Instance.EnemyPrefab,p,Quaternion.identity);
+                var enemy=go.GetComponent<AstralEnemy>();
+                var pool=catalog.Biome(Floor.Value.Biome).Enemies;
+                // Seeded mixed packs give ranged pressure and close attackers complementary positions.
+                int choice=(TowerRoute.EncounterChoice(Floor.Value.EncounterSeed,ActiveRoom.Value,0,pool.Length)+i)%pool.Length;
+                enemy.RoleIndex=System.Array.IndexOf(catalog.Enemies,pool[choice]);
+                p=world.FindOpenPoint(ActiveRoom.Value,p,pool[choice].BodySize*.5f+.15f);
+                go.transform.position=p;
+                enemy.IsBoss=boss && i==0;enemy.HomeZoneIndex=ActiveRoom.Value;
+                go.GetComponent<NetworkObject>().Spawn();
+            }
+            Remaining.Value=count;
+            Phase.Value=RunPhase.Combat;
+        }
+        public Vector3 SafePosition => SectorWorld.Instance.Position(ActiveEncounters.Value!=0 ? ActiveRoom.Value : 0)+Vector3.up*2;
+        public bool NextSector(AstralPlayer initiator=null)
+        {
+            if(!IsServer || !initiator || !initiator.IsSpawned || initiator.Health.Value<=0 ||
+                Vector3.Distance(initiator.transform.position,SectorWorld.Instance.PortalPosition)>=4 ||
+                Phase.Value!=RunPhase.Sanctuary || !FloorCleared || RewardsPending) return false;
+            Phase.Value=RunPhase.Arrival; // Close the guard before any other request can run.
+            CancelFloor();
+            var next=Floor.Value;
+            if(next.LocalFloor<TowerRoute.FloorsPerStage) next.LocalFloor++;
+            else
+            {
+                if(!HasNextStage) { Phase.Value=RunPhase.SliceComplete;return true; }
+                var catalog=AstralSession.Instance.Catalog;
+                var stages=catalog.Run.FollowingStages;
+                if(next.Stage<stages.Length)
+                {
+                    var stage=stages[next.Stage];
+                    next.Biome=stage.Biome.Id;
+                    next.EndBoss=stage.EndBoss;
+                }
+                else
+                {
+                    var biomes=catalog.Biomes.Where(b=>b).Select(b=>b.Id).Distinct().ToArray();
+                    int current=System.Array.IndexOf(biomes,next.Biome);
+                    next.Biome=biomes[(current+1)%biomes.Length];
+                    next.EndBoss=false;
+                }
+                next.Stage++;
+                next.LocalFloor=1;
+            }
+            next.Revision++;PublishFloor(next);
+            foreach(var p in Players) { p.MergeStarsForFloor();p.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(new Vector3((p.OwnerClientId%4)*2,0,0),3)); p.Recover(.3f); }
+            return true;
+        }
+        public void OnBossDefeated(Vector3 point)
+        {
+            if(!IsServer || AdminTraining.Value || BossDropReady.Value) return;
+            BossDropPosition.Value=SectorWorld.Instance.SurfacePoint(point,.6f);BossDropReady.Value=true;
+        }
+        void UpdateBossDropVisual()
+        {
+            bool visible=IsSpawned && BossDropReady.Value && AstralPlayer.Local && !AstralPlayer.Local.BossRewardClaimed.Value && !Ended(Phase.Value);
+            if(!visible) { if(bossDropVisual) Destroy(bossDropVisual);return; }
+            if(!bossDropVisual)
+            {
+                bossDropVisual=GameObject.CreatePrimitive(PrimitiveType.Cube);bossDropVisual.name="Planet reward / one of five";
+                bossDropVisual.transform.SetParent(SectorWorld.Instance.EffectsRoot,false);bossDropVisual.transform.localScale=Vector3.one*.8f;
+                Destroy(bossDropVisual.GetComponent<Collider>());
+                bossDropVisual.GetComponent<Renderer>().sharedMaterial=CosmicVisuals.Material(new Color(.48f,.8f,.91f));
+            }
+            bossDropVisual.transform.position=BossDropPosition.Value+Vector3.up*(.12f*Mathf.Sin(Time.time*2));
+            bossDropVisual.transform.rotation=Quaternion.Euler(15,Time.time*32,15);
+        }
+        public override void OnNetworkDespawn() { Floor.OnValueChanged-=OnFloor; Phase.OnValueChanged-=OnPhase; }
+        public override void OnDestroy() { base.OnDestroy(); if(Instance==this) Instance=null; }
+    }
+}

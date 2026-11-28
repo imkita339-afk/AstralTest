@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c91cce631f7e05d4ea6d2ea6d113a281, type: 3}
+  m_Name: pursuer
+  m_EditorClassIdentifier: Astral.Runtime::Astral.EnemyAsset
+  Role: 0
+  DisplayName: "\u0421\u0431\u043E\u0440\u0449\u0438\u043A"
+  Health: 60
+  Damage: 22
+  Speed: 4.4
+  Reach: 3
+  Windup: 0.8
+  Recovery: 1.1
+  Tint: {r: 0.9, g: 0.45, b: 0.35, a: 1}
+  Description:
+  AwarenessRange: 42
+  RepositionInterval: 0.34
+  TacticalSpeedMultiplier: 1.8
+  RecoveryMultiplier: 0.58

@@ -1,0 +1,377 @@
+{
+  "status": "concept strings; not wired into runtime",
+  "languages": [
+    "ru",
+    "en"
+  ],
+  "strings": {
+    "menu.title": {
+      "ru": "Меню",
+      "en": "Menu"
+    },
+    "menu.online_continues": {
+      "ru": "Сетевая игра продолжается",
+      "en": "Online game continues"
+    },
+    "menu.resume": {
+      "ru": "Продолжить",
+      "en": "Continue"
+    },
+    "menu.settings": {
+      "ru": "Настройки",
+      "en": "Settings"
+    },
+    "menu.coop": {
+      "ru": "Совместная игра",
+      "en": "Co-op"
+    },
+    "menu.return_hub": {
+      "ru": "Вернуться в хаб",
+      "en": "Return to hub"
+    },
+    "menu.quit": {
+      "ru": "Выйти из игры",
+      "en": "Quit game"
+    },
+    "nav.back": {
+      "ru": "Назад",
+      "en": "Back"
+    },
+    "nav.escape_back": {
+      "ru": "Esc — назад",
+      "en": "Esc — back"
+    },
+    "settings.title": {
+      "ru": "Настройки",
+      "en": "Settings"
+    },
+    "settings.language": {
+      "ru": "Язык интерфейса",
+      "en": "Interface language"
+    },
+    "settings.screen": {
+      "ru": "Экран",
+      "en": "Display"
+    },
+    "settings.sound": {
+      "ru": "Звук",
+      "en": "Audio"
+    },
+    "settings.controls": {
+      "ru": "Управление",
+      "en": "Controls"
+    },
+    "settings.game": {
+      "ru": "Игра",
+      "en": "Game"
+    },
+    "settings.accessibility": {
+      "ru": "Доступность",
+      "en": "Accessibility"
+    },
+    "settings.resolution": {
+      "ru": "Разрешение",
+      "en": "Resolution"
+    },
+    "settings.screen_mode": {
+      "ru": "Режим экрана",
+      "en": "Display mode"
+    },
+    "settings.borderless": {
+      "ru": "Без рамки",
+      "en": "Borderless"
+    },
+    "settings.quality": {
+      "ru": "Качество графики",
+      "en": "Graphics quality"
+    },
+    "settings.high": {
+      "ru": "Высокое",
+      "en": "High"
+    },
+    "settings.vsync": {
+      "ru": "Вертикальная синхронизация",
+      "en": "Vertical sync"
+    },
+    "settings.fps_limit": {
+      "ru": "Лимит кадров",
+      "en": "Frame limit"
+    },
+    "settings.brightness": {
+      "ru": "Яркость",
+      "en": "Brightness"
+    },
+    "settings.ui_scale": {
+      "ru": "Масштаб интерфейса",
+      "en": "UI scale"
+    },
+    "settings.defaults": {
+      "ru": "По умолчанию",
+      "en": "Defaults"
+    },
+    "settings.apply": {
+      "ru": "Применить",
+      "en": "Apply"
+    },
+    "settings.cancel": {
+      "ru": "Отмена",
+      "en": "Cancel"
+    },
+    "settings.master": {
+      "ru": "Общая громкость",
+      "en": "Master volume"
+    },
+    "settings.music": {
+      "ru": "Музыка",
+      "en": "Music"
+    },
+    "settings.effects": {
+      "ru": "Эффекты",
+      "en": "Effects"
+    },
+    "settings.voices": {
+      "ru": "Голоса",
+      "en": "Voices"
+    },
+    "settings.background_audio": {
+      "ru": "Звук в фоне",
+      "en": "Background audio"
+    },
+    "settings.sensitivity": {
+      "ru": "Чувствительность мыши",
+      "en": "Mouse sensitivity"
+    },
+    "settings.invert_y": {
+      "ru": "Инверсия по вертикали",
+      "en": "Invert vertical look"
+    },
+    "settings.rebind": {
+      "ru": "Переназначить клавиши",
+      "en": "Rebind controls"
+    },
+    "settings.gamepad": {
+      "ru": "Настройки геймпада",
+      "en": "Controller settings"
+    },
+    "settings.subtitles": {
+      "ru": "Субтитры",
+      "en": "Subtitles"
+    },
+    "settings.subtitle_size": {
+      "ru": "Размер субтитров",
+      "en": "Subtitle size"
+    },
+    "settings.medium": {
+      "ru": "Средний",
+      "en": "Medium"
+    },
+    "settings.hints": {
+      "ru": "Подсказки управления",
+      "en": "Control hints"
+    },
+    "settings.text_size": {
+      "ru": "Размер текста",
+      "en": "Text size"
+    },
+    "settings.reduce_flashes": {
+      "ru": "Сократить вспышки",
+      "en": "Reduce flashes"
+    },
+    "settings.shake": {
+      "ru": "Дрожание камеры",
+      "en": "Camera shake"
+    },
+    "settings.background_motion": {
+      "ru": "Движение фона",
+      "en": "Background motion"
+    },
+    "settings.marker_contrast": {
+      "ru": "Контраст маркеров",
+      "en": "Marker contrast"
+    },
+    "settings.high_contrast": {
+      "ru": "Высокий",
+      "en": "High"
+    },
+    "common.on": {
+      "ru": "Вкл",
+      "en": "On"
+    },
+    "common.off": {
+      "ru": "Выкл",
+      "en": "Off"
+    },
+    "common.open": {
+      "ru": "Открыть",
+      "en": "Open"
+    },
+    "common.retry": {
+      "ru": "Повторить",
+      "en": "Retry"
+    },
+    "common.accept": {
+      "ru": "Принять",
+      "en": "Accept"
+    },
+    "common.decline": {
+      "ru": "Отклонить",
+      "en": "Decline"
+    },
+    "common.unavailable": {
+      "ru": "Недоступно",
+      "en": "Unavailable"
+    },
+    "coop.local": {
+      "ru": "Локальная сеть",
+      "en": "Local network"
+    },
+    "coop.expedition": {
+      "ru": "Ваша экспедиция",
+      "en": "Your expedition"
+    },
+    "coop.players": {
+      "ru": "Игроки {count} / {max}",
+      "en": "Players {count} / {max}"
+    },
+    "coop.you": {
+      "ru": "Вы",
+      "en": "You"
+    },
+    "coop.host": {
+      "ru": "Хозяин",
+      "en": "Host"
+    },
+    "coop.in_game": {
+      "ru": "В игре",
+      "en": "In game"
+    },
+    "coop.free_slot": {
+      "ru": "Место свободно",
+      "en": "Open slot"
+    },
+    "coop.invite": {
+      "ru": "Пригласить друга",
+      "en": "Invite a friend"
+    },
+    "coop.address": {
+      "ru": "Адрес экспедиции",
+      "en": "Expedition address"
+    },
+    "coop.copy": {
+      "ru": "Копировать адрес",
+      "en": "Copy address"
+    },
+    "coop.address_help": {
+      "ru": "Передайте адрес другу. Подключитесь к одной сети Radmin VPN.",
+      "en": "Share the address with your friend. Connect to the same Radmin VPN network."
+    },
+    "coop.join_address": {
+      "ru": "Подключиться по адресу",
+      "en": "Join by address"
+    },
+    "coop.endpoint_placeholder": {
+      "ru": "IP хоста:порт",
+      "en": "Host IP:port"
+    },
+    "coop.connect": {
+      "ru": "Подключиться",
+      "en": "Connect"
+    },
+    "coop.connecting": {
+      "ru": "Подключение…",
+      "en": "Connecting…"
+    },
+    "coop.leave": {
+      "ru": "Покинуть экспедицию",
+      "en": "Leave expedition"
+    },
+    "coop.copy_done": {
+      "ru": "Адрес скопирован",
+      "en": "Address copied"
+    },
+    "friends.title": {
+      "ru": "Друзья",
+      "en": "Friends"
+    },
+    "friends.invites": {
+      "ru": "Приглашения",
+      "en": "Invitations"
+    },
+    "friends.search": {
+      "ru": "Поиск друга",
+      "en": "Find a friend"
+    },
+    "friends.online": {
+      "ru": "В сети",
+      "en": "Online"
+    },
+    "friends.offline": {
+      "ru": "Не в сети",
+      "en": "Offline"
+    },
+    "friends.invite": {
+      "ru": "Пригласить",
+      "en": "Invite"
+    },
+    "friends.sent": {
+      "ru": "Отправлено",
+      "en": "Sent"
+    },
+    "friends.add_steam": {
+      "ru": "Добавить друга через Steam",
+      "en": "Add a friend through Steam"
+    },
+    "friends.open_steam": {
+      "ru": "Открыть Steam",
+      "en": "Open Steam"
+    },
+    "dialog.leave_title": {
+      "ru": "Покинуть экспедицию?",
+      "en": "Leave expedition?"
+    },
+    "dialog.host_leave": {
+      "ru": "Вы хозяин. Соединение остальных игроков будет прервано.",
+      "en": "You are the host. The other players will be disconnected."
+    },
+    "dialog.stay": {
+      "ru": "Остаться",
+      "en": "Stay"
+    },
+    "dialog.leave": {
+      "ru": "Покинуть",
+      "en": "Leave"
+    },
+    "dialog.keep_display": {
+      "ru": "Сохранить настройки экрана?",
+      "en": "Keep display settings?"
+    },
+    "dialog.revert_countdown": {
+      "ru": "Возврат через {seconds} с",
+      "en": "Reverting in {seconds}s"
+    },
+    "dialog.keep": {
+      "ru": "Сохранить",
+      "en": "Keep"
+    },
+    "dialog.revert": {
+      "ru": "Вернуть",
+      "en": "Revert"
+    },
+    "dialog.connection_failed": {
+      "ru": "Не удалось подключиться",
+      "en": "Could not connect"
+    },
+    "dialog.connection_help": {
+      "ru": "Проверьте адрес и доступность хоста.",
+      "en": "Check the address and whether the host is available."
+    },
+    "dialog.invite_title": {
+      "ru": "Приглашение в экспедицию",
+      "en": "Expedition invitation"
+    },
+    "dialog.invite_body": {
+      "ru": "{name} приглашает вас в игру.",
+      "en": "{name} invited you to play."
+    }
+  }
+}

@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6029dae7f72f13848bd86f15efa2e454, type: 3}
+  m_Name: LowerTowerRun
+  m_EditorClassIdentifier: Astral.Runtime::Astral.RunDefinition
+  StartingBiomes:
+  - {fileID: 11400000, guid: dc3a0ca666fb70d4d972536e4657feaf, type: 2}
+  - {fileID: 11400000, guid: ae39a13e2542c024194ec354827e8b47, type: 2}
+  - {fileID: 11400000, guid: 28c12cf1a1054e5478f1cc459f61b29c, type: 2}
+  FollowingStages: []

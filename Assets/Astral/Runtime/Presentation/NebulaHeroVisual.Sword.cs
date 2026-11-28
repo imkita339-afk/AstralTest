@@ -1,0 +1,250 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Astral
+{
+    public sealed partial class NebulaHeroVisual
+    {
+        Transform swordRig,straightSword,katana,shadowKatana,scabbard;
+        SwordStrokeVisual bladeSweep;
+        Renderer[] blinkSilhouette;
+        bool blinkHidden;
+        int shownTier;
+        readonly List<ShadowRig> shadows=new List<ShadowRig>();
+
+        sealed class ShadowRig
+        {
+            public Transform Root,Form,Blade,Scabbard,Hand,FreeHand;
+            public SwordStrokeVisual Sweep;
+            public readonly List<Renderer> Mist=new List<Renderer>();
+        }
+
+        void TickSwordPresentation()
+        {
+            if(!Owner || Preview || !Owner.IsSpawned) return;
+            var spec=Owner.Blade;
+            if(!Owner.HasSword || Owner.Health.Value<=0 || !spec || !spec.SwordModel || !spec.KatanaModel || !spec.ScabbardModel)
+            {
+                HideBlinkSilhouette(false);
+                if(swordRig && swordRig.gameObject.activeSelf) swordRig.gameObject.SetActive(false);
+                return;
+            }
+            if(!swordRig)
+            {
+                swordRig=new GameObject("Equipped one-handed blade").transform;
+                swordRig.SetParent(bodyRoot,false);
+                straightSword=BladeModel(spec.SwordModel,swordRig);
+                katana=BladeModel(spec.KatanaModel,swordRig);
+                if(spec.ShadowKatanaModel) shadowKatana=BladeModel(spec.ShadowKatanaModel,swordRig);
+                scabbard=BladeModel(spec.ScabbardModel,swordRig);
+                // Capture the living silhouette and equipment before adding the independent
+                // route effect or echoes. They must remain visible while the bearer phases out.
+                blinkSilhouette=bodyRoot.GetComponentsInChildren<Renderer>(true);
+                bladeSweep=SwordStrokeVisual.Create(swordRig);
+            }
+            if(!swordRig.gameObject.activeSelf) swordRig.gameObject.SetActive(true);
+            int tier=Owner.Evolution.Value;
+            if(shownTier!=tier)
+            {
+                straightSword.gameObject.SetActive(tier==1);
+                katana.gameObject.SetActive(tier==2 || tier>=3 && !shadowKatana);
+                if(shadowKatana) shadowKatana.gameObject.SetActive(tier>=3);
+                else ShadeKatana(katana,tier>=3);
+                scabbard.gameObject.SetActive(tier>=2);
+                shownTier=tier;
+            }
+
+            double now=Owner.CombatTime;
+            var stroke=Owner.Sword.Value;
+            float phase=stroke.Phase(now);
+            bool busy=stroke.Action!=SwordAction.Idle;
+            bool reduced=PlanetVfxStyle.Reduced;
+            float visibility=PlanetVfxStyle.Opacity(Owner);
+            Quaternion facing=busy ? Quaternion.LookRotation(stroke.Action==SwordAction.Charge ? Owner.SwordChargeAim : stroke.Aim) : Owner.transform.rotation;
+            Vector3 foot=Owner.transform.position;
+            var pose=SwordAttackAnimation.Pose(stroke,phase,tier>=2,spec.Range,spec.Arc);
+            HideBlinkSilhouette(InBlink(stroke,phase,reduced));
+            if(busy)
+            {
+                if(stroke.Blink)
+                {
+                    // NetworkTransform and the stroke can arrive on different frames. The
+                    // opening and the first frame at the exit belong to the recorded route.
+                    Vector3 anchor=phase<SwordMotion.BlinkPhase ? stroke.Origin : stroke.BlinkDestination;
+                    float release=Ease(SwordMotion.BlinkPhase+.08f,SwordMotion.BlinkPhase+.30f,phase);
+                    Vector3 correction=(anchor-foot)*(1-release);
+                    bodyRoot.position+=correction;
+                    foot+=correction;
+                }
+                float weight=StanceWeight(stroke,phase);
+                bodyRoot.rotation=Quaternion.Slerp(bodyRoot.rotation,facing*Stance(stroke,pose,phase),weight);
+                if(stroke.Action==SwordAction.Thrust && !stroke.Blink && !stroke.Hit)
+                {
+                    Vector3 path=stroke.Origin+stroke.Aim*SwordMotion.Advance(stroke,phase);
+                    foot=Vector3.Lerp(path,foot,Ease(SwordMotion.ThrustEnd,1,phase));
+                }
+                foot+=SwordMotion.ChestOffset(facing);
+                bodyRoot.position+=Vector3.down*(Crouch(stroke,phase)*weight);
+                hands[0].position=Vector3.Lerp(hands[0].position,foot+facing*OffHand(stroke,pose,tier>=2,phase),weight);
+            }
+            else foot+=Vector3.up*bodyRoot.localPosition.y;
+
+            Transform weapon=tier>=2 ? katana : straightSword;
+            if(tier>=3 && shadowKatana) weapon=shadowKatana;
+            SetBladePose(weapon,foot,facing,pose);
+            hands[1].position=weapon.position;
+            if(tier>=2) SetBladePose(scabbard,foot,facing,SwordMotion.Scabbard);
+            Vector3 effectOrigin=stroke.Action==SwordAction.Thrust ? stroke.Origin+SwordMotion.ChestOffset(facing) : foot;
+            bladeSweep.Draw(stroke,now,tier,spec.Range,spec.Arc,effectOrigin,facing,false,reduced,visibility);
+            ShowSwordEchoes(spec,now,reduced,visibility);
+        }
+
+        static float Ease(float a,float b,float phase) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,phase));
+        static bool InBlink(SwordStroke stroke,float phase,bool reduced) => stroke.Blink &&
+            phase>=SwordMotion.BlinkPhase-(reduced ? .045f : .09f) && phase<SwordMotion.BlinkPhase+(reduced ? .025f : .05f);
+
+        void HideBlinkSilhouette(bool hidden)
+        {
+            if(blinkHidden==hidden) return;
+            blinkHidden=hidden;
+            foreach(var renderer in blinkSilhouette)
+                if(renderer) renderer.forceRenderingOff=hidden;
+        }
+
+        static float StanceWeight(SwordStroke stroke,float phase)
+        {
+            if(stroke.Action==SwordAction.Charge) return Ease(0,.35f,phase);
+            float entry=stroke.Action==SwordAction.Thrust && stroke.Combo==0 ? 1 : Ease(0,.18f,phase);
+            return entry*(1-Ease(.80f,1,phase));
+        }
+
+        static float Crouch(SwordStroke stroke,float phase) => stroke.Action==SwordAction.Charge ? .11f :
+            stroke.Action==SwordAction.Thrust ? .11f*(1-Ease(SwordMotion.ThrustStart,SwordMotion.ThrustEnd,phase)) : 0;
+
+        static Quaternion Stance(SwordStroke stroke,BladePose pose,float phase)
+        {
+            if(stroke.Action==SwordAction.Slash)
+                return Quaternion.Euler(4-10*pose.Axis.y,19*pose.Axis.x,-6*pose.Axis.x);
+            float draw=stroke.Action==SwordAction.Charge ? 0 : Ease(SwordMotion.ThrustStart,SwordMotion.ThrustEnd,phase);
+            return Quaternion.Euler(Mathf.Lerp(8,16,draw),Mathf.Lerp(-17,13,draw),Mathf.Lerp(-5,4,draw));
+        }
+
+        static Vector3 OffHand(SwordStroke stroke,BladePose pose,bool curved,float phase)
+        {
+            if(stroke.Action==SwordAction.Slash)
+                return new Vector3(-.79f,.86f-.12f*pose.Axis.y,.13f-.21f*pose.Axis.x);
+            Vector3 brace=curved ? SwordMotion.Mouth+SwordMotion.Scabbard.Axis*.14f : new Vector3(-.71f,.99f,.36f);
+            float draw=stroke.Action==SwordAction.Charge ? 0 : Ease(SwordMotion.ThrustStart,SwordMotion.ThrustEnd,phase);
+            return Vector3.Lerp(brace,new Vector3(-.78f,.85f,-.30f),draw);
+        }
+
+        static Transform BladeModel(GameObject prefab,Transform parent)
+        {
+            var model=Instantiate(prefab,parent).transform;
+            model.name=prefab.name;
+            foreach(var part in model.GetComponentsInChildren<Transform>()) part.gameObject.layer=2;
+            return model;
+        }
+        static void SetBladePose(Transform model,Vector3 origin,Quaternion facing,BladePose pose) =>
+            model.SetPositionAndRotation(origin+facing*pose.Grip,facing*pose.Rotation);
+
+        static void ShadeKatana(Transform model,bool shadow)
+        {
+            var block=new MaterialPropertyBlock();
+            foreach(var renderer in model.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var materials=renderer.sharedMaterials;
+                for(int i=0;i<materials.Length;i++)
+                {
+                    var material=materials[i];
+                    if(shadow && material && material.name.Contains("Moonsteel"))
+                    {
+                        block.SetColor("_Color",new Color(.16f,.09f,.26f));renderer.SetPropertyBlock(block,i);
+                    }
+                    else renderer.SetPropertyBlock(null,i);
+                }
+            }
+        }
+
+        void ShowSwordEchoes(SwordAsset spec,double now,bool reduced,float visibility)
+        {
+            int visible=0;
+            for(int i=0;i<Owner.SwordEchoes.Count;i++)
+            {
+                var echo=Owner.SwordEchoes[i];
+                if(now<echo.Began || now>=echo.Began+echo.Duration) continue;
+                if(shadows.Count==visible) shadows.Add(CreateSwordShadow(spec));
+                var ghost=shadows[visible++];
+                ghost.Root.gameObject.SetActive(true);
+                float phase=echo.Phase(now);
+                var facing=Quaternion.LookRotation(echo.Aim);
+                Vector3 foot=echo.Blink ? (phase<SwordMotion.BlinkPhase ? echo.Origin : echo.BlinkDestination)
+                    : echo.Origin+echo.Aim*SwordMotion.Advance(echo,phase);
+                if(!echo.Blink && echo.Hit && echo.Remaining==1)
+                {
+                    float t=Mathf.Max(0,phase-echo.ContactPhase)*echo.Duration;
+                    foot-=echo.Aim*(SwordMotion.ReboundSpeed*t);
+                    foot.y+=Mathf.Max(0,SwordMotion.ReboundLift*t-.5f*Owner.Motor.Profile.Gravity*Owner.Motor.Profile.LowJumpMultiplier*t*t);
+                }
+                ghost.Root.SetPositionAndRotation(foot,facing);
+                foot+=SwordMotion.ChestOffset(facing);
+                ghost.Root.position=foot;
+                ghost.Form.gameObject.SetActive(!InBlink(echo,phase,reduced));
+                var pose=SwordAttackAnimation.Pose(echo,phase,true,spec.Range,spec.Arc);
+                float weight=StanceWeight(echo,phase);
+                ghost.Form.localPosition=Vector3.up*(.92f-Crouch(echo,phase)*weight);
+                ghost.Form.localRotation=Quaternion.Slerp(Quaternion.identity,Stance(echo,pose,phase),weight);
+                SetBladePose(ghost.Blade,foot,facing,pose);
+                SetBladePose(ghost.Scabbard,foot,facing,SwordMotion.Scabbard);
+                ghost.Hand.position=ghost.Blade.position;
+                ghost.FreeHand.position=foot+facing*OffHand(echo,pose,true,phase);
+                properties.Clear();
+                properties.SetFloat(OpacityId,(.30f+.60f*visibility)*(.58f+.42f*Ease(0,.11f,phase))*(1-.66f*Ease(.82f,1,phase)));
+                properties.SetFloat(PhaseId,reduced ? 0 : phase);
+                foreach(var renderer in ghost.Mist) renderer.SetPropertyBlock(properties);
+                ghost.Sweep.Draw(echo,now,3,spec.Range,spec.Arc,echo.Origin+SwordMotion.ChestOffset(facing),facing,true,reduced,visibility);
+            }
+            for(int i=visible;i<shadows.Count;i++)
+            {
+                var ghost=shadows[i];
+                if(!ghost.Root.gameObject.activeSelf) continue;
+                ghost.Form.gameObject.SetActive(false);
+                if(!ghost.Sweep.Draw(default,now,3,spec.Range,spec.Arc,Vector3.zero,Quaternion.identity,true,reduced,visibility))
+                    ghost.Root.gameObject.SetActive(false);
+            }
+        }
+
+        ShadowRig CreateSwordShadow(SwordAsset spec)
+        {
+            var ghost=new ShadowRig{Root=new GameObject("Katana shadow").transform};
+            ghost.Root.SetParent(swordRig,false);
+            ghost.Form=new GameObject("Phasing silhouette").transform;
+            ghost.Form.SetParent(ghost.Root,false);
+            var mist=Resources.Load<Material>("SwordShadowMist");
+            Transform Part(string label,Vector3 position,Vector3 scale,bool eye=false)
+            {
+                var go=new GameObject(label){layer=2};var part=go.transform;part.SetParent(ghost.Form,false);
+                part.localPosition=position;part.localScale=scale;go.AddComponent<MeshFilter>().sharedMesh=bodyMesh;
+                var r=go.AddComponent<MeshRenderer>();
+                r.sharedMaterial=eye ? Appearance.EyeMaterial : mist;
+                r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=false;
+                if(!eye) ghost.Mist.Add(r);
+                return part;
+            }
+            Part("Shadow mantle",new Vector3(0,.03f,0),new Vector3(1.35f,1.17f,1.2f));
+            for(int i=-1;i<=1;i+=2)
+            {
+                Part("Eye",new Vector3(i*.19f,.13f,.60f),new Vector3(.145f,.32f,.068f),true);
+                Part("Foot",new Vector3(i*.27f,-.72f,.08f),new Vector3(.29f,.20f,.34f));
+            }
+            ghost.FreeHand=Part("Free hand",Vector3.zero,Vector3.one*.27f);
+            ghost.Hand=Part("Sword hand",Vector3.zero,Vector3.one*.27f);
+            ghost.Blade=BladeModel(spec.ShadowKatanaModel ? spec.ShadowKatanaModel : spec.KatanaModel,ghost.Form);
+            if(!spec.ShadowKatanaModel) ShadeKatana(ghost.Blade,true);
+            ghost.Scabbard=BladeModel(spec.ScabbardModel,ghost.Form);
+            ghost.Sweep=SwordStrokeVisual.Create(ghost.Root);
+            return ghost;
+        }
+    }
+}

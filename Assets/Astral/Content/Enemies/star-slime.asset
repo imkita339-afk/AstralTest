@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c91cce631f7e05d4ea6d2ea6d113a281, type: 3}
+  m_Name: star-slime
+  m_EditorClassIdentifier: Astral.Runtime::Astral.EnemyAsset
+  Id: star-slime
+  Archetype: 3
+  BodySize: 1.8
+  HoverHeight: 0
+  AreaRadius: 3.8
+  LineWidth: 0.65
+  AttackLength: 3.8
+  TravelTime: 0.65
+  ChargeSpeed: 15
+  JumpHeight: 3
+  RecoilDistance: 2
+  SectorAngle: 90
+  Role: 0
+  DisplayName: "\u0417\u0432\u0451\u0437\u0434\u043D\u0430\u044F \u0441\u043B\u0438\u0437\u044C"
+  Health: 75
+  Damage: 22
+  Speed: 2.8
+  Reach: 3.8
+  Windup: 1.15
+  Recovery: 1.6
+  Tint: {r: 0.67, g: 0.4, b: 0.8, a: 1}
+  Description: "\u041A\u0443\u0431\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043F\u0440\u043E\u0442\u043E\u0442\u0438\u043F.
+    \u0427\u0438\u0441\u043B\u0430 \u043F\u0440\u0435\u0434\u043D\u0430\u0437\u043D\u0430\u0447\u0435\u043D\u044B
+    \u0434\u043B\u044F \u043F\u043B\u0435\u0439\u0442\u0435\u0441\u0442\u0430."
+  AwarenessRange: 42
+  RepositionInterval: 0.34
+  TacticalSpeedMultiplier: 1.8
+  RecoveryMultiplier: 0.58

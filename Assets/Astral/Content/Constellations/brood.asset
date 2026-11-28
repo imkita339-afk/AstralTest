@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 69d90d8859535f94e865bdea05340eb7, type: 3}
+  m_Name: brood
+  m_EditorClassIdentifier: Astral.Runtime::Astral.ConstellationAsset
+  Spec:
+    Id: brood
+    Name: "\u041A\u043E\u043B\u044B\u0431\u0435\u043B\u044C"
+    Shape:
+    - X: 0
+      Y: 0
+    - X: 1
+      Y: 0
+    - X: 0
+      Y: 1
+    - X: 1
+      Y: 1
+    RequiredAffinity: 8
+    BonusAttribute: 3
+    Bonus: 10
+  Description: "\u0427\u0435\u0442\u044B\u0440\u0435 \u0437\u0432\u0435\u0437\u0434\u044B
+    \u043F\u0440\u0438\u0437\u044B\u0432\u0430 \u043A\u0432\u0430\u0434\u0440\u0430\u0442\u043E\u043C.
+    +10 Totum; \u0432\u044B\u0437\u044B\u0432\u0430\u0435\u0442 \u043E\u0440\u0431\u0438\u0442\u0430\u043B\u044C\u043D\u043E\u0433\u043E
+    \u0441\u043F\u0443\u0442\u043D\u0438\u043A\u0430."

@@ -1,0 +1,132 @@
+[
+  {
+    "name": "RockCluster",
+    "vertices": 84,
+    "polygons": 160,
+    "dimensions": [
+      5.023313522338867,
+      3.5630571842193604,
+      2.9647207260131836
+    ]
+  },
+  {
+    "name": "Sarcophagus",
+    "vertices": 1046,
+    "polygons": 970,
+    "dimensions": [
+      2.0351805686950684,
+      3.6385488510131836,
+      1.188524842262268
+    ]
+  },
+  {
+    "name": "CrystalCluster",
+    "vertices": 91,
+    "polygons": 129,
+    "dimensions": [
+      3.082785129547119,
+      3.008676052093506,
+      2.2513575553894043
+    ]
+  },
+  {
+    "name": "StellarRemnant",
+    "vertices": 1470,
+    "polygons": 1428,
+    "dimensions": [
+      6.318131446838379,
+      6.449466228485107,
+      1.6552207469940186
+    ]
+  },
+  {
+    "name": "GiantMushroom",
+    "vertices": 6632,
+    "polygons": 6524,
+    "dimensions": [
+      7.798363208770752,
+      7.659075736999512,
+      7.613559246063232
+    ]
+  },
+  {
+    "name": "MushroomCluster",
+    "vertices": 13512,
+    "polygons": 13364,
+    "dimensions": [
+      3.8600308895111084,
+      2.8231868743896484,
+      2.6481146812438965
+    ]
+  },
+  {
+    "name": "MyceliumRock",
+    "vertices": 1020,
+    "polygons": 1024,
+    "dimensions": [
+      5.605295658111572,
+      3.7370619773864746,
+      3.892704963684082
+    ]
+  },
+  {
+    "name": "BrokenDuct",
+    "vertices": 1776,
+    "polygons": 1644,
+    "dimensions": [
+      4.013962268829346,
+      3.011676549911499,
+      3.9700005054473877
+    ]
+  },
+  {
+    "name": "WasteTank",
+    "vertices": 1598,
+    "polygons": 1520,
+    "dimensions": [
+      1.7599999904632568,
+      1.7599999904632568,
+      2.6449999809265137
+    ]
+  },
+  {
+    "name": "ScrapHeap",
+    "vertices": 1986,
+    "polygons": 1944,
+    "dimensions": [
+      6.336039066314697,
+      4.776630878448486,
+      2.6400489807128906
+    ]
+  },
+  {
+    "name": "Beacon",
+    "vertices": 488,
+    "polygons": 420,
+    "dimensions": [
+      0.6499999761581421,
+      0.6499999761581421,
+      2.115000009536743
+    ]
+  },
+  {
+    "name": "TowerPillar",
+    "vertices": 2320,
+    "polygons": 2196,
+    "dimensions": [
+      3.799999952316284,
+      3.799999952316284,
+      9.0
+    ]
+  },
+  {
+    "name": "TowerArcade",
+    "vertices": 1080,
+    "polygons": 1014,
+    "dimensions": [
+      13.0,
+      1.7999999523162842,
+      9.579999923706055
+    ]
+  }
+]

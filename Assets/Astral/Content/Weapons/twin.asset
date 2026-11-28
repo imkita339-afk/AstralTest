@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 54f66a2e2fb7b624eabe626c7fd39285, type: 3}
+  m_Name: twin
+  m_EditorClassIdentifier: Astral.Runtime::Astral.WeaponAsset
+  Form: 2
+  DisplayName: "\u041F\u0430\u0440\u043D\u044B\u0435 \u043A\u043E\u043C\u0435\u0442\u044B"
+  Damage: 11
+  Interval: 0.23
+  Range: 4
+  Arc: 85
+  FlowCost: 0
+  BlockReduction: 0.3
+  ParryWindow: 0.13
+  UnlockVictories: 0
+  Description: "\u0411\u044B\u0441\u0442\u0440\u044B\u0435 \u043A\u043E\u0440\u043E\u0442\u043A\u0438\u0435
+    \u0430\u0442\u0430\u043A\u0438, \u0445\u043E\u0440\u043E\u0448\u043E \u043D\u0430\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u044E\u0442
+    \u0440\u0430\u0441\u043F\u0430\u0434."

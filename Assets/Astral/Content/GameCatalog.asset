@@ -1,0 +1,86 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8852e1150213d1f49959852df7c91124, type: 3}
+  m_Name: GameCatalog
+  m_EditorClassIdentifier: Astral.Runtime::Astral.GameCatalog
+  Stars:
+  - {fileID: 11400000, guid: 8b97b2867eb36c64b8e2b8230619c231, type: 2}
+  - {fileID: 11400000, guid: 7223a3cd1aa870d42bf9282af508f89f, type: 2}
+  - {fileID: 11400000, guid: 758e2fecad34fb443b3bf1b628866c4e, type: 2}
+  - {fileID: 11400000, guid: eff6cead1e5d8db4986c6af05a0e62c9, type: 2}
+  - {fileID: 11400000, guid: 0cf9eefa834327a4693d0f4f1f5de488, type: 2}
+  - {fileID: 11400000, guid: 1e1cd2bcbe86daf4991751a9a08698db, type: 2}
+  - {fileID: 11400000, guid: 7179c733f6b49cf43928b92f3de8baa4, type: 2}
+  - {fileID: 11400000, guid: 20ba0918fd2a0a749bb4b13ab7805a62, type: 2}
+  - {fileID: 11400000, guid: 6942db14447508d4aa29ab5e94d2cc1a, type: 2}
+  - {fileID: 11400000, guid: 5efb6b63da5e1184e9269ac20a630a26, type: 2}
+  - {fileID: 11400000, guid: fd1e406392e8329449b96b33c826e836, type: 2}
+  - {fileID: 11400000, guid: f2f31deb65dcfe740a95d59170e21b0c, type: 2}
+  - {fileID: 11400000, guid: dd1c58ef247a1bc4ca51196cb6978e2b, type: 2}
+  - {fileID: 11400000, guid: 6d6c282b9d016e74b9a16fe354fd428b, type: 2}
+  - {fileID: 11400000, guid: 606fbbc4427b97146a646449e98c9c5a, type: 2}
+  - {fileID: 11400000, guid: 76963efe58669704e982185fe97153c3, type: 2}
+  - {fileID: 11400000, guid: eaf13e6833f2a8449ab620a8f2f441b9, type: 2}
+  - {fileID: 11400000, guid: a832ae8a4ec5378499f260f13d73a589, type: 2}
+  - {fileID: 11400000, guid: b22900cae823b6a4089ad44a46576458, type: 2}
+  - {fileID: 11400000, guid: 5e240b3f289602d40adceff31a2c3830, type: 2}
+  - {fileID: 11400000, guid: b99ac3163b068504da7afc875f4fc446, type: 2}
+  ProgressionVersion: 1
+  Constellations:
+  - {fileID: 11400000, guid: 3676377e64a948c4aaa34538ab29c081, type: 2}
+  - {fileID: 11400000, guid: 1f718e8124d1b6d4a944cb0ef8c5c5d4, type: 2}
+  - {fileID: 11400000, guid: 47638a8f1bbb45f4980bc2ea1bd89768, type: 2}
+  Weapons:
+  - {fileID: 11400000, guid: 861f7ed28b49b6d41aa2b7b948c82fa2, type: 2}
+  - {fileID: 11400000, guid: f773341e58fd69e46809121f0de3b489, type: 2}
+  - {fileID: 11400000, guid: d981011c13a371b4c957c4f15d85e51d, type: 2}
+  - {fileID: 11400000, guid: 078300b8eca0fac4da9af9492c017a17, type: 2}
+  - {fileID: 11400000, guid: bc6410c4f07b4274699276c19327491d, type: 2}
+  - {fileID: 11400000, guid: aa57e47ec3934a2f8496a69202585333, type: 2}
+  Enemies:
+  - {fileID: 11400000, guid: ed4e349fb5fe2d842933807d1569224a, type: 2}
+  - {fileID: 11400000, guid: b646d1e15e118404d8993a3c2cd7466c, type: 2}
+  - {fileID: 11400000, guid: 41c54a81ed1677f4cbd82cdb27ebf8d7, type: 2}
+  - {fileID: 11400000, guid: 3f0e64aac05ede149bee644ee9c31991, type: 2}
+  - {fileID: 11400000, guid: 84d6af1aee321064b8e6b1a0224c6a14, type: 2}
+  - {fileID: 11400000, guid: d4da2aa2fafcb7c4b95f6857ba0b0fb7, type: 2}
+  - {fileID: 11400000, guid: 9df187af2a15db84a94ba3a1fbe17404, type: 2}
+  - {fileID: 11400000, guid: 61b37167211c11b4ea9af6f4a6df2fdf, type: 2}
+  - {fileID: 11400000, guid: 394f12c3f630cec459bf662a99b42e59, type: 2}
+  - {fileID: 11400000, guid: 859b7dc47bf105949aa529536c52b32a, type: 2}
+  - {fileID: 11400000, guid: b00f65193ebde4744b512b8f7145e859, type: 2}
+  Biomes:
+  - {fileID: 11400000, guid: dc3a0ca666fb70d4d972536e4657feaf, type: 2}
+  - {fileID: 11400000, guid: ae39a13e2542c024194ec354827e8b47, type: 2}
+  - {fileID: 11400000, guid: 28c12cf1a1054e5478f1cc459f61b29c, type: 2}
+  Run: {fileID: 11400000, guid: 826be6e8dc5ace241aa5cff3859d5a34, type: 2}
+  Environment: {fileID: 11400000, guid: bc86be41c4392d143adc4db47310660a, type: 2}
+  SectorCount: 4
+  IslandCount: 5
+  RoomCount: 10
+  BaseEnemies: 4
+  Movement: {fileID: 11400000, guid: 286895acb2d375e449ae400c5c22f77a, type: 2}
+  FootIK: {fileID: 11400000, guid: 85ad0abcc7cdc9e489926197956352ce, type: 2}
+  Gravihammer: {fileID: 11400000, guid: 4177803ee4324044d90cab2305902d00, type: 2}
+  MoveSpeed: 7
+  SprintMultiplier: 1.4
+  JumpHeight: 2.6
+  DashSpeed: 23
+  DashCooldown: 1.1
+  BaseHealth: 60
+  BaseFlow: 20
+  FlowRegen: 3
+  ParryFlow: 12
+  DashFlow: 8
+  HeroAppearance: {fileID: 11400000, guid: 4b9819e72808213408700578b26e2f5c, type: 2}
+  ReducedEffects: 0
+  FriendlyEffectOpacity: 0.4

@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a27f5dd12da4f2a93f74171ddfa2dab, type: 3}
+  m_Name: sword
+  m_EditorClassIdentifier: Astral.Runtime::Astral.SwordAsset
+  Form: 5
+  DisplayName: Одноручный меч
+  Damage: 18
+  Interval: 0.65
+  Range: 1.74
+  Arc: 142
+  FlowCost: 0
+  BlockReduction: 0.35
+  ParryWindow: 0.16
+  UnlockVictories: 0
+  Description: Три взмаха при удержании ЛКМ. Удерживай и отпускай ПКМ для колющего выпада.
+  SwordModel: {fileID: 919132149155446097, guid: c116e779587912a4daf10f7f5a97c587, type: 3}
+  KatanaModel: {fileID: 919132149155446097, guid: 115ede1629744cc4bbc9aaa0ac03f95e, type: 3}
+  ScabbardModel: {fileID: 919132149155446097, guid: 99592e288345b344287b166ad4fb1291, type: 3}
+  ShadowKatanaModel: {fileID: 919132149155446097, guid: 6a268aba5f28424093e29c473a3524fd, type: 3}
+  ThrustBaseDamage: 32
+  SwordChargeTime: 0.9
+  KatanaChargeTime: 0.48
+  LungeDistance: 2.75
+  SwordSpecialCost: 24

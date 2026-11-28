@@ -1,0 +1,11 @@
+{
+  "source": "Docs/Models/Gravihammer/Gravihammer.blend",
+  "reference": "Docs/Concepts/Weapons/Gravihammer/UserReference.png",
+  "fbx": "Assets/Astral/Art/Weapons/Gravihammer/Gravihammer.fbx",
+  "loop_frames": 120,
+  "fps": 30,
+  "physical_objects": 70,
+  "effect_objects": 90,
+  "mesh_vertices": 8720,
+  "notes": "FBX: geometry and basic materials, no procedural shader or FX animation. Blend is full source. Gameplay integration not performed."
+}

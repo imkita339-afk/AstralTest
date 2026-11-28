@@ -1,0 +1,5 @@
+{
+  "name": "Astral.Core",
+  "rootNamespace": "Astral.Core",
+  "noEngineReferences": true
+}

@@ -1,0 +1,5 @@
+{
+  "name": "Astral.MenuKit",
+  "rootNamespace": "Astral.MenuKit",
+  "references": ["Unity.ugui"]
+}

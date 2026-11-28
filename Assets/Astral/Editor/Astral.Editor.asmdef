@@ -1,0 +1,6 @@
+{
+  "name": "Astral.Editor",
+  "rootNamespace": "Astral.Editor",
+  "references": ["Astral.Core", "Astral.Runtime", "Unity.Netcode.Runtime", "Unity.Networking.Transport", "Unity.ugui"],
+  "includePlatforms": ["Editor"]
+}

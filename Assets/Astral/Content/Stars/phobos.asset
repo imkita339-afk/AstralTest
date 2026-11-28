@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 246dcc9408b9f1548b6581cf2a8069f6, type: 3}
+  m_Name: phobos
+  m_EditorClassIdentifier: Astral.Runtime::Astral.StarAsset
+  Spec:
+    Id: phobos
+    Name: Phobos
+    Attribute: 0
+    Kind: 1
+    Rarity: 3
+    Radius: 0.28
+    FieldExpansion: 0
+    Planet:
+      GravisRequired: 1
+      TotalRequired: 2
+      Spears: 7
+      LuxRequired: 0
+      ResonRequired: 0
+      TotumRequired: 0
+      Delay: 1
+      AreaRadius: 1.8
+      Damage: 20
+      Slow: 0.2
+      SlowDuration: 1.5
+    Affinities: 1
+    Ports: 0
+    Reach: 1.5
+    Power: 0
+    SupportPower: 0.18
+    IsSupport: 0
+  Tint: {r: 0.58, g: 0.4, b: 0.37, a: 1}
+  Description: "1 Gravis + 1 \u043B\u044E\u0431\u0430\u044F \u0437\u0432\u0435\u0437\u0434\u0430.
+    \u041F\u043E\u0441\u043B\u0435 \u0440\u044B\u0432\u043A\u0430 \u0431\u043B\u0438\u0436\u0430\u0439\u0448\u0438\u0439
+    \u043E\u0431\u044B\u0447\u043D\u044B\u0439 \u0432\u0440\u0430\u0433 \u043F\u0443\u0433\u0430\u0435\u0442\u0441\u044F
+    \u0438 \u0443\u0431\u0435\u0433\u0430\u0435\u0442 \u043E\u0442 \u0438\u0433\u0440\u043E\u043A\u0430
+    2 \u0441. \u0411\u043E\u0441\u0441\u044B \u043D\u0435\u0432\u043E\u0441\u043F\u0440\u0438\u0438\u043C\u0447\u0438\u0432\u044B."
