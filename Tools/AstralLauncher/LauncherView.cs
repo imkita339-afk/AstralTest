@@ -17,10 +17,10 @@ namespace AstralLauncher
         static readonly Brush Violet = Brush(203, 170, 245);
         static readonly FontFamily Display = new FontFamily(new Uri("pack://application:,,,/"), "./fonts/#Lora");
 
-        public readonly Button Primary, Secondary, Releases, Minimize, Exit;
+        public readonly Button Primary, Secondary, ChooseFolder, OpenFolder, Releases, Minimize, Exit;
         public readonly Border DragArea;
         public readonly ProgressBar Progress;
-        readonly TextBlock current, detail;
+        readonly TextBlock current, detail, folderPath;
         readonly Rectangle rule;
 
         public LauncherView(BitmapSource frame)
@@ -61,6 +61,16 @@ namespace AstralLauncher
             Secondary = CreateButton("Проверить обновления", 1);
             Place(Secondary, 258, 304, 186, 48);
 
+            Place(Text("Папка установки", 13, Muted, FontWeights.SemiBold), 67, 358, 470, 18);
+            folderPath = Text("", 13, Ink, FontWeights.Normal);
+            folderPath.TextTrimming = TextTrimming.CharacterEllipsis;
+            folderPath.IsHitTestVisible = true;
+            Place(folderPath, 67, 378, 468, 20);
+            ChooseFolder = CreateButton("Выбрать папку", 2);
+            Place(ChooseFolder, 550, 359, 128, 32);
+            OpenFolder = CreateButton("Открыть папку", 3);
+            Place(OpenFolder, 686, 359, 128, 32);
+
             rule = new Rectangle { Fill = Brush(63, 49, 83), IsHitTestVisible = false };
             Place(rule, 67, 402, 747, 1);
             Progress = CreateProgress();
@@ -75,7 +85,7 @@ namespace AstralLauncher
             Place(current, 67, 420, 550, 24);
             Place(detail, 67, 448, 563, 36);
 
-            Releases = CreateButton(null, 2);
+            Releases = CreateButton(null, 4);
             var gitLabel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var gitText = Text("Релизы на GitHub", 13, Muted, FontWeights.Normal);
             gitText.VerticalAlignment = VerticalAlignment.Center;
@@ -87,8 +97,8 @@ namespace AstralLauncher
 
             DragArea = new Border { Background = Brushes.Transparent };
             Place(DragArea, 57, 29, 669, 78);
-            Minimize = Caption("Свернуть", "M 2,7 L 12,7", 3);
-            Exit = Caption("Закрыть", "M 3,3 L 11,11 M 3,11 L 11,3", 4);
+            Minimize = Caption("Свернуть", "M 2,7 L 12,7", 5);
+            Exit = Caption("Закрыть", "M 3,3 L 11,11 M 3,11 L 11,3", 6);
             Place(Minimize, 742, 39, 34, 32);
             Place(Exit, 781, 39, 34, 32);
         }
@@ -100,6 +110,18 @@ namespace AstralLauncher
         }
 
         public void SetVersion(string text) { current.Text = text; }
+
+        public void SetLocation(string path, bool installed, bool busy)
+        {
+            folderPath.Text = path;
+            folderPath.ToolTip = path;
+            folderPath.Width = installed ? 468 : 605;
+            ChooseFolder.Content = installed ? "Перенести игру" : "Выбрать папку";
+            SetLeft(ChooseFolder, installed ? 550 : 686);
+            ChooseFolder.IsEnabled = !busy;
+            OpenFolder.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+            OpenFolder.IsEnabled = !busy;
+        }
 
         public void SetProgress(bool visible)
         {

@@ -10,13 +10,14 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
 [assembly: AssemblyTitle("Astral Launcher")]
 [assembly: AssemblyProduct("Astral Launcher")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace AstralLauncher
 {
@@ -37,10 +38,10 @@ namespace AstralLauncher
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
                 using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) })
                 {
-                    http.DefaultRequestHeaders.UserAgent.ParseAdd("AstralLauncher/1.2");
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("AstralLauncher/1.3");
                     var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-                    string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AstralTest");
-                    app.Run(new Launcher(new GameUpdate(http, root)));
+                    var location = InstallLocation.ForCurrentUser();
+                    app.Run(new Launcher(new GameUpdate(http, location.Read()), location));
                 }
             }
         }
@@ -48,7 +49,8 @@ namespace AstralLauncher
 
     sealed class Launcher : Window
     {
-        readonly GameUpdate updater;
+        GameUpdate updater;
+        readonly InstallLocation location;
         readonly WindowFrame frame;
         readonly LauncherView view;
         readonly Stopwatch motionClock = new Stopwatch();
@@ -58,9 +60,10 @@ namespace AstralLauncher
         CancellationTokenSource operation;
         bool closeWhenFinished;
 
-        public Launcher(GameUpdate updater)
+        public Launcher(GameUpdate updater, InstallLocation location)
         {
             this.updater = updater;
+            this.location = location;
             Title = "Astral Launcher";
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
@@ -83,6 +86,8 @@ namespace AstralLauncher
             };
             view.Minimize.Click += (sender, args) => WindowState = WindowState.Minimized;
             view.Exit.Click += (sender, args) => Close();
+            view.ChooseFolder.Click += async (sender, args) => await ChooseFolder();
+            view.OpenFolder.Click += (sender, args) => OpenGameFolder();
             view.Releases.Click += (sender, args) => {
                 try { Process.Start(new ProcessStartInfo(GameUpdate.Repository + "/releases") { UseShellExecute = true }).Dispose(); }
                 catch (Win32Exception) { SetStatus("Не удалось открыть браузер.", true); }
@@ -169,6 +174,79 @@ namespace AstralLauncher
             });
         }
 
+        async Task ChooseFolder()
+        {
+            if (installed != null && GameUpdate.GameRunning())
+            {
+                SetStatus("Закройте Astral перед переносом игры.", true);
+                return;
+            }
+            string selected;
+            using (var dialog = new System.Windows.Forms.FolderBrowserDialog {
+                Description = installed == null ? "Выберите место для папки игры Astral." : "Выберите, куда перенести папку игры Astral.",
+                SelectedPath = Directory.Exists(updater.Root) ? updater.Root : Path.GetDirectoryName(updater.Root),
+                ShowNewFolderButton = true
+            })
+            {
+                var owner = new FolderDialogOwner(new WindowInteropHelper(this).Handle);
+                if (dialog.ShowDialog(owner) != System.Windows.Forms.DialogResult.OK) return;
+                selected = dialog.SelectedPath;
+            }
+            await ChangeLocation(InstallLocation.FromSelectedFolder(selected));
+        }
+
+        async Task ChangeLocation(string folder)
+        {
+            if (string.Equals(updater.Root, folder, StringComparison.OrdinalIgnoreCase)) return;
+            await RunOperation(installed == null ? "Проверка папки установки…" : "Перенос игры…", false, async cancellation => {
+                var previous = updater;
+                var sourceVersion = installed;
+                var target = updater.At(folder);
+                string message = await Task.Run(() => {
+                    var targetVersion = target.Installed();
+                    bool copied = sourceVersion != null && targetVersion == null;
+                    if (copied) targetVersion = previous.CopyVersionTo(target, sourceVersion, cancellation);
+                    else if (sourceVersion != null && (sourceVersion.Tag != targetVersion.Tag || sourceVersion.Digest != targetVersion.Digest))
+                        throw new IOException("В выбранной папке уже есть другая версия Astral. Выберите другую папку.");
+                    else target.PrepareLocation();
+
+                    try
+                    {
+                        cancellation.ThrowIfCancellationRequested();
+                        location.Save(target.Root);
+                    }
+                    catch
+                    {
+                        if (copied) target.RemoveMovedVersion(targetVersion);
+                        throw;
+                    }
+
+                    if (copied) return previous.RemoveMovedVersion(sourceVersion)
+                        ? "Игра перенесена. Можно играть."
+                        : "Игра перенесена. Старая копия осталась на диске.";
+                    return targetVersion == null ? "Папка установки выбрана." : "Выбрана установленная копия игры.";
+                }, cancellation);
+
+                updater = target;
+                installed = target.Installed();
+                if (update != null && !update.Version.IsNewerThan(installed)) update = null;
+                SetStatus(message);
+            });
+        }
+
+        void OpenGameFolder()
+        {
+            if (installed == null) return;
+            string folder = updater.GameFolder(installed);
+            if (!Directory.Exists(folder))
+            {
+                SetStatus("Папка с Astral.exe недоступна.", true);
+                return;
+            }
+            try { Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true }).Dispose(); }
+            catch (Win32Exception) { SetStatus("Не удалось открыть папку игры.", true); }
+        }
+
         async Task RunOperation(string message, bool installing, Func<CancellationToken, Task> operationBody)
         {
             if (operation != null) return;
@@ -186,6 +264,7 @@ namespace AstralLauncher
             catch (HttpRequestException) { SetStatus("Не удалось связаться с GitHub. Проверьте подключение и повторите попытку.", true); }
             catch (UnauthorizedAccessException) { SetStatus("Нет доступа к папке установки Astral.", true); }
             catch (InvalidDataException exception) { SetStatus(exception.Message, true); }
+            catch (PathTooLongException) { SetStatus("Выберите папку с более коротким путём.", true); }
             catch (IOException exception) { SetStatus(exception.Message, true); }
             catch (ArgumentException) { SetStatus("GitHub вернул неожиданный ответ. Повторите проверку позже.", true); }
             catch (InvalidOperationException) { SetStatus("Не удалось прочитать данные о релизе. Повторите проверку позже.", true); }
@@ -213,6 +292,7 @@ namespace AstralLauncher
         void UpdateButtons()
         {
             view.SetVersion(installed == null ? "Игра не установлена" : "Установлена " + installed.Tag);
+            view.SetLocation(updater.Root, installed != null, operation != null);
             view.Primary.IsEnabled = operation == null;
             view.Primary.Content = update != null ? (installed == null ? "Установить" : "Обновить") :
                 (installed == null ? "Проверить" : "Играть");
@@ -221,5 +301,11 @@ namespace AstralLauncher
         }
 
         void SetStatus(string message, bool error = false) { view.SetStatus(message, error); }
+
+        sealed class FolderDialogOwner : System.Windows.Forms.IWin32Window
+        {
+            public IntPtr Handle { get; private set; }
+            public FolderDialogOwner(IntPtr handle) { Handle = handle; }
+        }
     }
 }

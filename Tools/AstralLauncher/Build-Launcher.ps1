@@ -12,8 +12,8 @@ $astralCover = Join-Path $PSScriptRoot 'astral-launcher-cover.jpg'
 $astralAtlas = Join-Path $astralRoot 'Assets/Astral/Resources/UI/nebula-atlas-v2.png'
 $astralExecutable = Join-Path $astralOutput 'AstralLauncher.exe'
 $astralManifest = Join-Path $PSScriptRoot 'launcher.manifest'
-$astralSources = @('Launcher.cs', 'LauncherView.cs', 'GameUpdate.cs', 'WindowFrame.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
-$astralReferences = @('System.Net.Http','System.Web.Extensions','System.IO.Compression','System.IO.Compression.FileSystem','System.Xaml') |
+$astralSources = @('Launcher.cs', 'LauncherView.cs', 'GameUpdate.cs', 'InstallLocation.cs', 'WindowFrame.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+$astralReferences = @('System.Net.Http','System.Web.Extensions','System.IO.Compression','System.IO.Compression.FileSystem','System.Windows.Forms','System.Xaml') |
     ForEach-Object { '/reference:' + (Join-Path $astralFramework ($_ + '.dll')) }
 $astralWpf = @('WindowsBase','PresentationCore','PresentationFramework','UIAutomationTypes') |
     ForEach-Object { '/reference:' + (Join-Path $astralFramework ('WPF/' + $_ + '.dll')) }

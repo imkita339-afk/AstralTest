@@ -5,11 +5,14 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
+using Microsoft.Win32.SafeHandles;
 
 namespace AstralLauncher
 {
@@ -72,9 +75,26 @@ namespace AstralLauncher
         public GameUpdate(HttpClient http, string root)
         {
             this.http = http;
-            this.root = root;
-            versions = Path.Combine(root, "versions");
-            current = Path.Combine(root, "current.json");
+            this.root = Path.GetFullPath(root);
+            versions = Path.Combine(this.root, "versions");
+            current = Path.Combine(this.root, "current.json");
+        }
+
+        public string Root { get { return root; } }
+
+        public GameUpdate At(string folder) { return new GameUpdate(http, folder); }
+
+        public string GameFolder(GameVersion version) { return Path.Combine(versions, version.Folder); }
+
+        public void PrepareLocation()
+        {
+            string marker = Path.Combine(root, ".astral-install");
+            if (File.Exists(marker)) return;
+            if (!string.Equals(root, InstallLocation.DefaultFolder, StringComparison.OrdinalIgnoreCase) &&
+                Directory.Exists(root) && Directory.EnumerateFileSystemEntries(root).Any() && Installed() == null)
+                throw new IOException("В папке Astral уже есть другие файлы. Выберите другую папку установки.");
+            Directory.CreateDirectory(root);
+            File.WriteAllText(marker, "Astral Launcher");
         }
 
         public GameVersion Installed()
@@ -85,7 +105,7 @@ namespace AstralLauncher
                 var version = new JavaScriptSerializer().Deserialize<GameVersion>(File.ReadAllText(current));
                 Guid folder;
                 return version != null && Guid.TryParseExact(version.Folder, "N", out folder) &&
-                       IsGameFolder(Path.Combine(versions, version.Folder)) ? version : null;
+                       IsGameFolder(GameFolder(version)) ? version : null;
             }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }
@@ -143,11 +163,10 @@ namespace AstralLauncher
         public async Task Install(GamePackage package, IProgress<string> status, IProgress<int> progress,
                                   CancellationToken cancellation)
         {
-            Directory.CreateDirectory(versions);
-            var stage = Path.Combine(root, "staging");
+            PrepareLocation();
+            var stage = Path.Combine(root, "staging-" + Guid.NewGuid().ToString("N"));
             var archive = Path.Combine(stage, ArchiveName);
             var unpacked = Path.Combine(stage, "game");
-            DeleteFolder(stage);
             Directory.CreateDirectory(stage);
             try
             {
@@ -159,7 +178,7 @@ namespace AstralLauncher
                     status.Report("Проверка архива…");
                     VerifyArchive(archive, package.Version.Digest, cancellation);
                     status.Report("Установка игры…");
-                    InstallArchive(package.Version, archive, unpacked, cancellation);
+                    InstallArchive(package.Version, archive, unpacked, stage, cancellation);
                 }, cancellation).ConfigureAwait(false);
             }
             finally { DeleteFolder(stage); }
@@ -217,7 +236,7 @@ namespace AstralLauncher
             }
         }
 
-        void InstallArchive(GameVersion version, string archive, string unpacked, CancellationToken cancellation)
+        void InstallArchive(GameVersion version, string archive, string unpacked, string staging, CancellationToken cancellation)
         {
             Directory.CreateDirectory(unpacked);
             string boundary = Path.GetFullPath(unpacked + Path.DirectorySeparatorChar);
@@ -249,18 +268,123 @@ namespace AstralLauncher
             cancellation.ThrowIfCancellationRequested();
             if (GameRunning()) throw new IOException("Закройте Astral перед установкой обновления.");
 
-            version.Folder = Guid.NewGuid().ToString("N");
-            Directory.Move(unpacked, Path.Combine(versions, version.Folder));
-            string metadata = Path.Combine(root, "staging", "current.json");
-            File.WriteAllText(metadata, new JavaScriptSerializer().Serialize(version));
-            if (File.Exists(current)) File.Replace(metadata, current, null);
-            else File.Move(metadata, current);
-
+            var installed = CommitVersion(version, unpacked, staging);
             foreach (string folder in Directory.GetDirectories(versions))
             {
                 Guid versionId;
                 string name = Path.GetFileName(folder);
-                if (name != version.Folder && Guid.TryParseExact(name, "N", out versionId)) DeleteFolder(folder);
+                if (name != installed.Folder && Guid.TryParseExact(name, "N", out versionId)) DeleteFolder(folder);
+            }
+        }
+
+        GameVersion CommitVersion(GameVersion version, string payload, string staging)
+        {
+            var next = new GameVersion {
+                ReleaseId = version.ReleaseId,
+                Tag = version.Tag,
+                PublishedTicks = version.PublishedTicks,
+                Digest = version.Digest,
+                Folder = Guid.NewGuid().ToString("N")
+            };
+            Directory.CreateDirectory(versions);
+            string folder = GameFolder(next);
+            string metadata = Path.Combine(staging, "current.json");
+            File.WriteAllText(metadata, new JavaScriptSerializer().Serialize(next));
+            Directory.Move(payload, folder);
+            try
+            {
+                if (File.Exists(current)) File.Replace(metadata, current, null);
+                else File.Move(metadata, current);
+            }
+            catch { DeleteFolder(folder); throw; }
+            return next;
+        }
+
+        public GameVersion CopyVersionTo(GameUpdate target, GameVersion version, CancellationToken cancellation)
+        {
+            CheckSeparate(root, target.root);
+            target.PrepareLocation();
+            string targetPath = FinalPath(target.root);
+            CheckSeparate(FinalPath(root), targetPath);
+            CheckSeparate(FinalPath(GameFolder(version)), targetPath);
+            if (target.Installed() != null) throw new IOException("В выбранной папке уже есть Astral. Выберите другую папку для переноса.");
+            if (GameRunning()) throw new IOException("Закройте Astral перед переносом игры.");
+
+            string stage = Path.Combine(target.root, "staging-" + Guid.NewGuid().ToString("N"));
+            string payload = Path.Combine(stage, "game");
+            try
+            {
+                CopyGame(new DirectoryInfo(GameFolder(version)), payload, cancellation);
+                if (!IsGameFolder(payload)) throw new IOException("Не удалось скопировать все файлы Astral.");
+                cancellation.ThrowIfCancellationRequested();
+                if (GameRunning()) throw new IOException("Закройте Astral перед переносом игры.");
+                return target.CommitVersion(version, payload, stage);
+            }
+            finally { DeleteFolder(stage); }
+        }
+
+        public bool RemoveMovedVersion(GameVersion version)
+        {
+            try
+            {
+                var active = Installed();
+                if (active == null || active.Folder != version.Folder || GameRunning()) return false;
+                Directory.Delete(GameFolder(version), true);
+                File.Delete(current);
+                return true;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        static void CopyGame(DirectoryInfo from, string to, CancellationToken cancellation)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if ((from.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Папка игры содержит ссылку на другое место. Перенос остановлен.");
+
+            Directory.CreateDirectory(to);
+            foreach (var file in from.EnumerateFiles())
+            {
+                cancellation.ThrowIfCancellationRequested();
+                if ((file.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Папка игры содержит ссылку на другое место. Перенос остановлен.");
+                file.CopyTo(Path.Combine(to, file.Name));
+            }
+            foreach (var child in from.EnumerateDirectories()) CopyGame(child, Path.Combine(to, child.Name), cancellation);
+        }
+
+        static void CheckSeparate(string first, string second)
+        {
+            first = first.TrimEnd('\\') + "\\";
+            second = second.TrimEnd('\\') + "\\";
+            if (first.StartsWith(second, StringComparison.OrdinalIgnoreCase) ||
+                second.StartsWith(first, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Выберите папку вне текущей папки игры.");
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security,
+            uint creationMode, uint flags, IntPtr template);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern uint GetFinalPathNameByHandle(SafeFileHandle handle, StringBuilder path, uint length, uint flags);
+
+        static string FinalPath(string folder)
+        {
+            const uint openExisting = 3, openDirectory = 0x02000000, shareAll = 7;
+            using (var handle = CreateFile(folder, 0, shareAll, IntPtr.Zero, openExisting, openDirectory, IntPtr.Zero))
+            {
+                if (handle.IsInvalid) throw new IOException("Не удалось открыть папку игры для переноса.");
+                var buffer = new StringBuilder(512);
+                uint length = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Capacity, 0);
+                if (length >= buffer.Capacity)
+                {
+                    buffer.EnsureCapacity((int)length + 1);
+                    length = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Capacity, 0);
+                }
+                if (length == 0 || length >= buffer.Capacity) throw new IOException("Не удалось проверить путь для переноса.");
+                return buffer.ToString();
             }
         }
 
@@ -280,16 +404,23 @@ namespace AstralLauncher
 
         public void Play(GameVersion version)
         {
-            string folder = Path.Combine(versions, version.Folder);
+            string folder = GameFolder(version);
             Process.Start(new ProcessStartInfo(Path.Combine(folder, "Astral.exe")) {
                 WorkingDirectory = folder,
                 UseShellExecute = true
             }).Dispose();
         }
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool GetDiskFreeSpaceEx(string path, out ulong available, out ulong total, out ulong totalFree);
+
         long FreeBytes()
         {
-            return new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace;
+            ulong available, total, free;
+            if (!GetDiskFreeSpaceEx(root.TrimEnd('\\') + "\\", out available, out total, out free))
+                throw new IOException("Не удалось проверить свободное место в папке установки.");
+            return (long)Math.Min(available, (ulong)long.MaxValue);
         }
 
         static void DeleteFolder(string folder)
