@@ -1,0 +1,15 @@
+{
+ "version": 1,
+ "body": "Body",
+ "front": "Front",
+ "frontToBody": 0.07481,
+ "bodyHeight": 0.13064,
+ "legs": [
+  "Leg_1",
+  "Leg_2",
+  "Leg_3",
+  "Leg_4"
+ ],
+ "height": 0.29032,
+ "bodyRadius": 0.07481
+}

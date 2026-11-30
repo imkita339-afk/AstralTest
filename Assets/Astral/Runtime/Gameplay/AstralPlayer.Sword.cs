@@ -68,7 +68,7 @@ namespace Astral
         Vector3 localChargeAim;
         internal Vector3 SwordChargeAim => IsOwner && localSwordCharge && localChargeAim.sqrMagnitude>.5f ? localChargeAim : Sword.Value.Aim;
         const int SwordWorldMask=~(1<<2);
-        const float BlinkDistanceMultiplier=2.5f;
+        const float BlinkDistanceMultiplier=2.2f;
         float BladeReach => Blade.Range+.34f;
         bool SwordAllowed => IsServer && IsSpawned && HasSword && Health.Value>0 && RunDirector.Instance && !RunDirector.Ended(RunDirector.Instance.Phase.Value);
 
@@ -125,6 +125,7 @@ namespace Astral
         [ServerRpc] void SwordPressServerRpc(bool special,Vector3 aim)
         {
             if(!SwordAllowed || !TrySwordAim(aim,special,out var direction)) return;
+            NotePlanetAim(aim);
             var current=Sword.Value;
             if(special && current.Action==SwordAction.Charge)
             {
@@ -152,6 +153,7 @@ namespace Astral
         [ServerRpc] void SwordReleaseServerRpc(Vector3 aim)
         {
             if(!SwordAllowed || Sword.Value.Action!=SwordAction.Charge) return;
+            if(TrySwordAim(aim,true,out _)) NotePlanetAim(aim);
             int count=ReadyCharges(Sword.Value);
             if(count==0 || CombatTime-chargeHeartbeat>.9 || !TrySwordAim(aim,true,out var direction)) { CancelSwordCharge();return; }
             Flow.Value-=HasKatana && !HasShadow ? 40*count : SwordCost;
@@ -171,7 +173,7 @@ namespace Astral
             else stroke.StopAt=SwordLungeDistance(aim);
             stroke.Travel=stroke.StopAt;
             Sword.Value=stroke;previousBladePhase=0;
-            PlayerSoundClientRpc(GameSound.Swing,stroke.Origin+Vector3.up);
+            PlayerSoundClientRpc(stroke.Blink ? GameSound.Blink : GameSound.Thrust,stroke.Origin+Vector3.up);
         }
         float SwordLungeDistance(Vector3 aim)
         {
@@ -292,7 +294,7 @@ namespace Astral
             float end=thrust ? SwordMotion.ThrustEnd : SwordMotion.SlashEnd;
             if(to<start || from>=end || thrust && stroke.Hit) return false;
             from=Mathf.Max(start,from);to=Mathf.Min(end,to);
-            var enemies=FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None);
+            var enemies=AstralEnemy.Snapshot;
             var facing=Quaternion.LookRotation(stroke.Aim);
             int steps=Mathf.Max(1,Mathf.CeilToInt((to-from)/(thrust ? .010f : .026f)));
             // Let the lunge advance before the wider hit region can trigger the rebound.
@@ -315,7 +317,7 @@ namespace Astral
                     if(!thrust)
                     {
                         slashTargets.Add(enemy.NetworkObjectId);
-                        if(ApplyBladeContact(enemy,hilt,point,damage,!slashHit)) slashHit=true;
+                        if(ApplyBladeContact(enemy,hilt,point,damage,!slashHit,DamageMove.Slash)) slashHit=true;
                         continue;
                     }
                     float distance=(point-hilt).sqrMagnitude;
@@ -326,7 +328,7 @@ namespace Astral
                     }
                 }
                 if(!closest) continue;
-                if(!ApplyBladeContact(closest,hilt,nearest,damage,true)) continue;
+                if(!ApplyBladeContact(closest,hilt,nearest,damage,true,echo ? DamageMove.Echo : DamageMove.Thrust)) continue;
                 stroke.Hit=true;stroke.ContactPhase=p;
                 stroke.StopAt=advance;
                 if(!echo && stroke.Remaining==1) SwordReboundClientRpc(stroke.Sequence,stroke.Aim,stroke.Origin+stroke.Aim*stroke.StopAt);
@@ -357,16 +359,16 @@ namespace Astral
             int room=world.RoomAt(stroke.Origin);
             Vector3 start=stroke.Origin+Vector3.up*.92f,end=start+stroke.CutDisplacement;
             // Each network enemy is visited once, including a slime with several damageable clots.
-            foreach(var enemy in FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None))
+            foreach(var enemy in AstralEnemy.Snapshot)
             {
                 if(!enemy || !enemy.IsSpawned || enemy.Health.Value<=0 || !enemy.TryBodySegment(start,end,SwordMotion.BlinkCutRadius,out var point,room)) continue;
-                if(ApplyBladeContact(enemy,start,point,damage,!stroke.Hit,stroke.Origin)) stroke.Hit=true;
+                if(ApplyBladeContact(enemy,start,point,damage,!stroke.Hit,echo ? DamageMove.Echo : DamageMove.Blink,stroke.Origin)) stroke.Hit=true;
             }
         }
-        bool ApplyBladeContact(AstralEnemy enemy,Vector3 from,Vector3 point,float damage,bool first,Vector3? attackOrigin=null)
+        bool ApplyBladeContact(AstralEnemy enemy,Vector3 from,Vector3 point,float damage,bool first,DamageMove move,Vector3? attackOrigin=null)
         {
             var contact=new WeaponContact(enemy,point);
-            if(enemy.TakeWeaponDamage(damage,this,attackOrigin)<=0) return false;
+            if(enemy.TakeWeaponDamage(damage,this,move,attackOrigin)<=0) return false;
             PresentNonHammerContact(from,point,WeaponTechnique.Strike,contact,first);
             RegisterPlanetWeaponHit();return true;
         }
@@ -394,7 +396,7 @@ namespace Astral
                 float advance=SwordMotion.Advance(stroke,stroke.Phase(CombatTime));
                 MoveSwordBody(stroke.Origin+stroke.Aim*advance,stroke.Aim);
             }
-            input=default;return true;
+            input=new MotorInput{Suspended=!stroke.Blink};return true;
         }
         void ResetSwordCombat()
         {

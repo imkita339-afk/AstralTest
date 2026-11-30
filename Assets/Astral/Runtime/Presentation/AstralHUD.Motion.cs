@@ -103,6 +103,15 @@ namespace Astral
             float depth=Gentle ? 1 : FlightEase(.42f,1);
             center=Vector2.Lerp(center,MotionFieldCenter,depth);
             float span=Mathf.Max(height*2.15f,width*1.18f)*(1+depth*.22f);
+            // A slow cosmic whirlpool turns behind the field; the nebula fragment and stars stay on top.
+            var vortex=InventoryVortexVfx.Get(Gentle);
+            if(vortex)
+            {
+                float size=Mathf.Max(width,height)*1.22f*(.92f+depth*.08f);
+                GUI.color=before*new Color(1,1,1,immersion*.78f);
+                GUI.DrawTexture(new Rect(center.x-size*.5f,center.y-size*.5f,size,size),vortex,ScaleMode.StretchToFill,true);
+                GUI.color=before;
+            }
             GUI.color=before*new Color(.46f,.40f,.62f,immersion*.40f);
             GUI.DrawTexture(new Rect(center.x-span*.67f,center.y-span*.40f,span,span),art.Fragment);
             GUI.color=before;
@@ -190,7 +199,7 @@ namespace Astral
             int lastRow=Mathf.CeilToInt((storageScroll.y+area.height)/46)+1;
             for(int i=firstRow*2;i<Mathf.Min(stored.Length,lastRow*2);i++)
             {
-                Vector2 p=new Vector2(22+i%2*112,22+i/2*46);DrawStar(p,stored[i],true);
+                Vector2 p=new Vector2(22+i%2*112,22+i/2*46);DrawStorageArrival(p,stored[i]);DrawStar(p,stored[i],true);
                 Text(p.x+16,p.y-15,74,40,stored[i].Spec.Name,small);
             }
             if(stored.Length==0) Text(0,(area.height-64)*.42f,area.width,64,"Перенеси сюда предмет\nили получи награду.",centered);
@@ -219,6 +228,7 @@ namespace Astral
             float wave=Gentle || !onBoard ? 0 : Mathf.Sin(Time.unscaledTime*2.1f+item.InstanceId*1.9f)*.065f;
             float corona=1+pressure*.1f+wave;
             var matrix=GUI.matrix;
+            DrawItemAura(p,item,radius,onBoard,corona);
             if(item.IsPlanet)
             {
                 Glow(p,radius*2*corona,tint*.15f);
@@ -254,6 +264,8 @@ namespace Astral
                 }
             }
             GUI.matrix=matrix;
+            DrawItemSparkle(p,item,radius,onBoard);
+            GUI.matrix=matrix;
         }
         // Activation belongs to the actual build. The silhouette and input geometry stay circular.
         void DrawPlanetSignature(Vector2 p,InventoryItem item,float radius)
@@ -273,6 +285,7 @@ namespace Astral
             if(!Gentle && planetLitAt.TryGetValue(item.InstanceId,out var at)) flash=Mathf.Clamp01(1-(Time.unscaledTime-at)/.3f);
             // Quiet atmosphere rather than added diagram symbols or orbiting cursor-like dots.
             Glow(p,radius*(1.12f+flash*.12f),new Color(tint.r,tint.g,tint.b,.09f+flash*.08f));
+            DrawActivationWave(p,item,radius,tint);
         }
 
 

@@ -7,7 +7,8 @@ namespace Astral
 {
     public sealed partial class SectorWorld
     {
-        readonly Dictionary<Material,Material> modelMaterials=new Dictionary<Material,Material>();
+        // Keyed by biome too: zones of one floor tint shared source materials differently.
+        readonly Dictionary<(BiomeId,Material),Material> modelMaterials=new Dictionary<(BiomeId,Material),Material>();
         readonly Dictionary<Vector2,float> routePaint=new Dictionary<Vector2,float>();
         float RoutePaint(Vector3 point)
         {
@@ -32,9 +33,9 @@ namespace Astral
                 {
                     if(!source) return source;
                     source=id=="CrystalCluster" ? CrystalSource(source) : source;
-                    if(!modelMaterials.TryGetValue(source,out var material))
+                    if(!modelMaterials.TryGetValue((biome.Id,source),out var material))
                     {
-                        material=new Material(source);modelMaterials[source]=material;TrackWorldMaterial(material);
+                        material=new Material(source);modelMaterials[(biome.Id,source)]=material;TrackWorldMaterial(material);
                         if (biome.Id == BiomeId.Mycelium) TintFungalMaterial(material, source.name);
                         if (biome.Id == BiomeId.StarCemetery && source.name == "env_v2_Basalt")
                             material.color = new Color(.79f, .71f, 1.02f);
@@ -44,9 +45,18 @@ namespace Astral
                     return material;
                 }).ToArray();
             }
-            if(solid && entry.ColliderSize.sqrMagnitude>0)
+            // Lamp posts were walk-through; they now collide like every other standing prop.
+            bool collides=solid && entry.ColliderSize.sqrMagnitude>0 || id=="Beacon";
+            Vector3 footprint=entry.ColliderSize;
+            if(collides && FitPropCollision(root,entry.Model,visual.transform,out var fitted,out var offset))
+            {
+                // Spacing uses a centred box, so widen it by the fitted outline's offset from the pivot.
+                footprint=new Vector3(fitted.x+2*Mathf.Abs(offset.x),fitted.y,fitted.z+2*Mathf.Abs(offset.z));
+                solid=true;
+            }
+            else if(solid && entry.ColliderSize.sqrMagnitude>0)
             { var collider=root.gameObject.AddComponent<BoxCollider>();collider.size=entry.ColliderSize;collider.center=Vector3.up*entry.ColliderSize.y*.5f; }
-            StampWorldProp(root,requested,id,entry.ColliderSize,solid,scale,yaw);
+            StampWorldProp(root,requested,id,footprint,solid,scale,yaw);
             return root;
         }
         static void TintFungalMaterial(Material material, string sourceName)
@@ -99,7 +109,8 @@ namespace Astral
                 }
             }
             // Small edge details make the landscape read as inhabited tower infrastructure.
-            foreach(var path in paths.Where(p=>p.Key.a==site || p.Key.b==site).Take(2))
+            // Zone thresholds carry their own markers; keep the lane beside them clear.
+            foreach(var path in paths.Where(p=>(p.Key.a==site || p.Key.b==site) && !IsZoneThreshold(p.Key.a,p.Key.b)).Take(2))
             {
                 int midpoint=path.Value.Length/2;
                 Vector3 p=path.Value[midpoint],forward=path.Value[midpoint+1]-path.Value[midpoint-1];forward.y=0;

@@ -19,6 +19,8 @@ Shader "Astral/Layered Biome Terrain"
         _GlintDensity("Reflective grain fraction",Range(0,.1))=.025
         _ReducedEffects("Reduced effects",Range(0,1))=0
         _BiomeStyle("Biome micro surface (0 sand, 1 mycelium, 2 grit)",Float)=0
+        _ZoneBlend("Mixed-floor zone dither (vertex B share, A side)",Range(0,1))=0
+        _ZoneSeam("Zone border contact light",Color)=(.8,.7,1,1)
     }
     SubShader
     {
@@ -30,7 +32,7 @@ Shader "Astral/Layered Biome Terrain"
         #pragma surface surf Standard fullforwardshadows addshadow
         #pragma target 3.0
         sampler2D _BaseTex,_RockTex,_PatchTex,_BaseNormal,_RockNormal,_PatchNormal;
-        float _Scale,_BumpStrength,_Metallic,_PathGlow,_BiomeStyle;
+        float _Scale,_BumpStrength,_Metallic,_PathGlow,_BiomeStyle,_ZoneBlend;float4 _ZoneSeam;
         float _GlintStrength,_GlintDensity,_ReducedEffects;float4 _PathTint,_GlintColor,_SurfaceTint;
         struct Input {float3 worldPos;float3 worldNormal;float4 color:COLOR;INTERNAL_DATA};
         float hash(float2 p) {return frac(sin(dot(p,float2(127.1,311.7)))*43758.5453);}
@@ -78,6 +80,19 @@ Shader "Astral/Layered Biome Terrain"
         }
         void surf(Input IN,inout SurfaceOutputStandard o)
         {
+            // Mixed endless floors: two zone meshes overlap across the passage band. Each keeps
+            // the complementary half of one shared world noise, so the ground interleaves in
+            // organic drifts instead of a straight seam, and never double-draws a pixel.
+            float zoneEdge=1;
+            if (_ZoneBlend > .5)
+            {
+                float2 zxz=IN.worldPos.xz;
+                float drift=noise(zxz*.21)*.6+noise(zxz*.67+7.3)*.28+noise(zxz*2.1+3.1)*.12-.5;
+                drift*=IN.color.a>.5 ? 1 : -1;
+                float keep=IN.color.b+drift*.86-.5;
+                clip(keep);
+                zoneEdge=smoothstep(0,.05,keep)+step(.999,IN.color.b);
+            }
             float3 n=normalize(WorldNormalVector(IN,float3(0,0,1)));
             float3 w=pow(abs(n),4);w/=max(.001,w.x+w.y+w.z);
             float3 p=IN.worldPos*_Scale;
@@ -140,9 +155,11 @@ Shader "Astral/Layered Biome Terrain"
                 plate=lerp(plate,float3(.58,.39,.16),paint*smoothstep(.39,.63,wear)*.65);
                 ground=lerp(ground*.81,plate,track*.91);
             }
-            o.Albedo=ground*(1+(grain-.5)*.036);
+            float seam=1-saturate(zoneEdge);
+            o.Albedo=ground*(1+(grain-.5)*.036)*(1-.28*seam);
             o.Emission=_PathTint.rgb*track*_PathGlow
-                +_GlintColor.rgb*MineralGlints(IN.worldPos,n)*(1-rock)*(1-patch*.65);
+                +_GlintColor.rgb*MineralGlints(IN.worldPos,n)*(1-rock)*(1-patch*.65)
+                +_ZoneSeam.rgb*seam*.07*(1-_ReducedEffects*.5);
             float3 bump=lerp(UnpackNormal(tex2D(_BaseNormal,p.xz)),UnpackNormal(tex2D(_PatchNormal,p.xz*.8)),patch);
             bump=lerp(bump,UnpackNormal(tex2D(_RockNormal,p.xz)),rock);
             o.Normal=normalize(lerp(float3(0,0,1),bump,_BumpStrength*(1-rock*.8)*(1-track*.55)));

@@ -12,6 +12,8 @@ namespace Astral
         bool blinkHidden;
         int shownTier;
         readonly List<ShadowRig> shadows=new List<ShadowRig>();
+        readonly SwingEdgeTracker swordEdge=new SwingEdgeTracker();
+        int lungeShown=int.MinValue,lungeTipShown=int.MinValue;
 
         sealed class ShadowRig
         {
@@ -97,7 +99,36 @@ namespace Astral
             if(tier>=2) SetBladePose(scabbard,foot,facing,SwordMotion.Scabbard);
             Vector3 effectOrigin=stroke.Action==SwordAction.Thrust ? stroke.Origin+SwordMotion.ChestOffset(facing) : foot;
             bladeSweep.Draw(stroke,now,tier,spec.Range,spec.Arc,effectOrigin,facing,false,reduced,visibility);
+            PresentSwordMotion(stroke,phase,tier,weapon,spec.Range,visibility);
             ShowSwordEchoes(spec,now,reduced,visibility);
+        }
+
+        // Particle layer of the blade: stardust shed by the edge, the lunge's pressure and
+        // wind, and the rift of a katana blink. Pure presentation of the replicated stroke.
+        void PresentSwordMotion(SwordStroke stroke,float phase,int tier,Transform weapon,float length,float visibility)
+        {
+            Color tint=tier>=3 ? new Color(.58f,.36f,.95f) : tier==2 ? new Color(.62f,.93f,1) : new Color(.5f,.8f,1);
+            Color edge=tier>=3 ? new Color(.93f,.77f,1) : new Color(.86f,1,1);
+            bool slash=stroke.Action==SwordAction.Slash,thrust=stroke.Action==SwordAction.Thrust;
+            bool active=slash ? phase>=SwordMotion.SlashStart-.04f && phase<=SwordMotion.SlashEnd+.02f :
+                thrust && !stroke.Blink && !stroke.Hit && phase>=SwordMotion.ThrustStart && phase<=SwordMotion.ThrustEnd;
+            Vector3 heel=weapon.position+weapon.up*(length*.28f),tip=weapon.position+weapon.up*length;
+            swordEdge.Sample(stroke.Sequence,heel,tip,active,edge,thrust ? 1.35f : tier>=2 ? 1.15f : 1,visibility);
+            if(!thrust) return;
+            if(stroke.Sequence!=lungeShown && phase>=(stroke.Blink ? SwordMotion.BlinkPhase+.02f : SwordMotion.ThrustStart))
+            {
+                lungeShown=stroke.Sequence;
+                if(stroke.Blink)
+                {
+                    if(stroke.StopAt>.05f) WeaponSwingVfx.Blink(stroke.Origin,stroke.BlinkDestination,SwordMotion.BlinkCutRadius,tint,edge,visibility);
+                }
+                else WeaponSwingVfx.Lunge(stroke.Origin,stroke.Aim,Mathf.Max(stroke.StopAt,stroke.Travel),tint,visibility);
+            }
+            if(!stroke.Blink && stroke.Sequence!=lungeTipShown && (stroke.Hit ? phase>=stroke.ContactPhase : phase>=SwordMotion.ThrustEnd))
+            {
+                lungeTipShown=stroke.Sequence;
+                WeaponSwingVfx.LungeTip(tip,stroke.Aim,edge,visibility,stroke.Hit);
+            }
         }
 
         static float Ease(float a,float b,float phase) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,phase));

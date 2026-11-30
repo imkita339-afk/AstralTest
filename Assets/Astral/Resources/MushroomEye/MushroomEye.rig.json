@@ -1,0 +1,13 @@
+{
+ "version": 1,
+ "body": "Body",
+ "front": "Front",
+ "frontToBody": 0.07926,
+ "bodyHeight": 0.06974,
+ "cap": "Cap",
+ "eye": "Eye",
+ "bomb": "Bomb",
+ "height": 0.27895,
+ "eyeRadius": 0.03434,
+ "irisVertices": 9
+}

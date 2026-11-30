@@ -19,7 +19,7 @@ namespace Astral
         void OnRenderImage(RenderTexture source,RenderTexture destination)
         {
             if(!material) { Graphics.Blit(source,destination);return; }
-            bool reduced=AstralSession.Instance && AstralSession.Instance.ReducedEffects;
+            bool reduced=(AstralSession.Instance && AstralSession.Instance.ReducedEffects) || !PerformanceDirector.BloomAllowed;
             RenderTexture a=null,b=null;
             try
             {

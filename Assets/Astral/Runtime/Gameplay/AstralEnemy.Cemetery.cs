@@ -49,7 +49,7 @@ namespace Astral
             if(Time.time>=nextPositionAt)
             {
                 nextPositionAt=Time.time+Mathf.Max(.3f,Spec.RepositionInterval);
-                var enemies=FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None);
+                var enemies=AstralEnemy.Snapshot;
                 bool hasNearbyStar=Array.Exists(enemies,enemy=>enemy!=this && enemy.IsSpawned && enemy.Health.Value>0 &&
                     enemy.IsCemeteryStar && enemy.HomeZone.Value==HomeZone.Value && FlatDistance(enemy.transform.position,target.transform.position)<Spec.AwarenessRange);
                 if(hasNearbyStar) ChooseFormationPosition(target,target.transform.position,true);
@@ -172,6 +172,17 @@ namespace Astral
             return Vector3.Distance(origin,aim)<=length+Spec.LineWidth;
         }
 
+        // A laser warning turns toward the forecast at a bounded angular speed.
+        EnemyAttackState SlewBeam(EnemyAttackState current,EnemyAttackState next)
+        {
+            float dt=Mathf.Min(Time.deltaTime,.1f);
+            Vector3 direction=Vector3.RotateTowards(current.Direction,next.Direction,AimTurnSpeed*Mathf.Deg2Rad*dt,0).normalized;
+            if(direction.sqrMagnitude<.01f) return next;
+            float length=Spec.AttackLength;
+            if(Physics.SphereCast(next.Origin,Spec.LineWidth,direction,out var hit,length,WorldMask,QueryTriggerInteraction.Ignore)) length=hit.distance;
+            next.Direction=direction;next.Point=next.Origin+direction*length;
+            return next;
+        }
         void BeginCemeteryLaser(EnemyAttackState attack)
         {
             var slot=CemeteryShotSlot(Mathf.Max(1,(int)attack.CemeteryShot));

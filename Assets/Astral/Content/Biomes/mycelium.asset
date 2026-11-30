@@ -21,6 +21,7 @@ MonoBehaviour:
   Enemies:
   - {fileID: 11400000, guid: 61b37167211c11b4ea9af6f4a6df2fdf, type: 2}
   - {fileID: 11400000, guid: 394f12c3f630cec459bf662a99b42e59, type: 2}
+  - {fileID: 11400000, guid: d315a66aacbb37c42823529e745b6c9d, type: 2}
   ReliefScale: 1
   BoundaryHeight: 14
   TerrainMaterial: {fileID: 2100000, guid: f1e2dc41f710be340b6e5bfd38c8a348, type: 2}

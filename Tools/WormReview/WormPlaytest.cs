@@ -89,13 +89,22 @@ namespace Astral.Editor
                 report.Add(worm.Spec.Id+(boss ? " / boss, reduced effects, lost target" : ""));
                 yield return Watch(worm,drill);
                 CheckWall(worm,drill);
-                worm.NetworkObject.Despawn();
+                if(!drill && !boss) yield return Die(worm);
+                else worm.NetworkObject.Despawn();
             }
         }
         static IEnumerator Watch(AstralEnemy worm,bool drill)
         {
             var model=worm.transform.Find(worm.Spec.Archetype.ToString());
             var head=model.GetChild(0);
+            // Both worms wear authored skinned bodies; their joints sit where their bones own the body.
+            var skin=model.GetComponent<SkinnedMeshRenderer>();
+            var kind=drill ? AuthoredWormRig.DrillWorm : AuthoredWormRig.MyceliumWyrm;
+            var arcs=AuthoredWormRig.JointArcs(kind);
+            Check(skin && skin.enabled && skin.sharedMesh && skin.bones.All(b=>b) && arcs.Count==model.childCount,
+                "authored skinned body: "+(skin ? skin.sharedMesh.vertexCount+" vertices, "+skin.bones.Length+" bones" : "missing"));
+            if(drill) Check(model.GetChild(0).Find("Bone/Spinner"),"drill spinner bone");
+            float spacing=Enumerable.Range(1,arcs.Count-1).Max(i=>arcs[i]-arcs[i-1])*1.05f;
             bool boss=worm.Boss.Value;
             var trail=new List<Vector3>();
             var passes=new List<int>();var exposed=new HashSet<int>();var hidden=new HashSet<int>();
@@ -120,7 +129,7 @@ namespace Astral.Editor
                 {
                     Vector3 segment=model.GetChild(i).position;
                     maxGap=Mathf.Max(maxGap,Vector3.Distance(previous,segment));previous=segment;
-                    desiredArc+=(drill ? .205f : .30f)*Mathf.Lerp(1,.72f,i/(float)(model.childCount-1))*model.lossyScale.x;
+                    desiredArc=arcs[i]*model.lossyScale.x;
                     float remaining=desiredArc;
                     for(int j=trail.Count-1;j>0;j--)
                     {
@@ -145,11 +154,12 @@ namespace Astral.Editor
                         Check(s.Phase==EnemyAttackPhase.Windup,"pass "+s.DrillPass+" starts with a windup");
                     }
                     if(s.Point!=locked) throw new Exception("warning moved after lock");
-                    if(s.Phase==EnemyAttackPhase.Windup && !hidden.Contains(s.DrillPass) &&
-                        Enumerable.Range(0,model.childCount).All(i=>model.GetChild(i).GetComponent<Renderer>().bounds.max.y<world.HeightAt(model.GetChild(i).position)))
+                    if(s.Phase==EnemyAttackPhase.Windup && !hidden.Contains(s.DrillPass) && worm.NetworkManager.ServerTime.Time>=s.At-AstralEnemy.AimLockLead &&
+                        Enumerable.Range(0,model.childCount).All(i=>{var bone=model.GetChild(i).GetChild(0);
+                            return bone.position.y+AuthoredWormRig.RegionRadius(kind,i)*model.lossyScale.x<world.HeightAt(bone.position);}))
                     {
                         hidden.Add(s.DrillPass);
-                        Check(outline.enabled && Mathf.Abs(Vector3.ProjectOnPlane(outline.GetPosition(0)-locked,Vector3.up).magnitude-worm.Spec.AreaRadius)<.03f,"fixed surface warning / pass "+s.DrillPass);
+                        Check(!outline.enabled,"no ground aim marker / pass "+s.DrillPass);
                         if(boss) Check(!worm.transform.Find("Attack execution").GetComponent<LineRenderer>().enabled,"reduced effects retains only surface outline / pass "+s.DrillPass);
                         Check(!worm.GetComponent<CharacterController>().enabled && worm.TakeDamage(1,player)==0,"buried head rejects hits / pass "+s.DrillPass);
                         worm.HammerReaction(.3f);
@@ -170,6 +180,8 @@ namespace Astral.Editor
                 if(!drill && !photographed && span>4 && clearance>.8f)
                 {
                     Capture("01-glide",(head.position+previous)*.5f,new Vector3(6,3.8f,-3.7f));photographed=true;
+                    Vector3 side=Vector3.Cross(Vector3.up,(head.position-previous).normalized);
+                    Capture("01b-closeup",(head.position+previous)*.5f,side*3.4f+Vector3.up*1.3f);
                 }
                 if(attacked && s.Phase==EnemyAttackPhase.Recovery) break;
             }
@@ -177,7 +189,7 @@ namespace Astral.Editor
             Check(attacked && worm.Attack.Value.Phase==EnemyAttackPhase.Recovery,"completed natural attack and entered recovery");
             Check(model.childCount==(drill ? 9 : 14) && followSamples>10 && maxPathError<.14f,
                 (model.childCount-1)+" joints at their measured distance behind head, max error "+maxPathError.ToString("F3")+" m");
-            Check(maxGap<model.lossyScale.x*(drill ? .21f : .31f),"largest neighboring joint spacing "+maxGap.ToString("F3")+" m");
+            Check(maxGap<model.lossyScale.x*spacing,"largest neighboring joint spacing "+maxGap.ToString("F3")+" m");
             if(drill)
             {
                 Check(passes.SequenceEqual(new[]{1,2,3}) && hidden.Count==3 && exposed.Count==3,"three telegraphed, fully hidden and exposed passes");
@@ -187,6 +199,19 @@ namespace Astral.Editor
             else Check(highest>.85f && span>5 && hits==1 && worm.GetComponent<CharacterController>().enabled,
                 "flying attack, height "+highest.ToString("F2")+" m, travel "+span.ToString("F2")+" m, hits "+hits);
             report.Add("root clearance "+lowest.ToString("F2")+".."+highest.ToString("F2")+" m");
+        }
+        static IEnumerator Die(AstralEnemy worm)
+        {
+            var model=worm.transform.Find(worm.Spec.Archetype.ToString());
+            Vector3 middle=model.GetChild(model.childCount/2).position;
+            Vector3 side=Vector3.Cross(Vector3.up,(model.GetChild(0).position-middle).normalized);
+            worm.TakeDamage(100000,player);
+            double until=Time.timeAsDouble+.55;
+            while(Time.timeAsDouble<until) yield return null;
+            Check(worm.DeathPresented,"death presented");
+            Capture("04-death",middle,side*4.5f+Vector3.up*2.2f);
+            until=Time.timeAsDouble+1.6;
+            while(Time.timeAsDouble<until) yield return null;
         }
         static void CheckWall(AstralEnemy worm,bool drill)
         {

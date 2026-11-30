@@ -89,6 +89,7 @@ namespace Astral
         [ServerRpc] void HammerHoldServerRpc(Vector3 aim)
         {
             if(!HammerAllowed || !serverHammerHeld || !HammerValidAim(aim)) return;
+            NotePlanetAim(aim);
             hammerHeldAt=CombatTime;
             var state=Hammer.Value;
             if(state.Action==HammerAction.Charge && Vector3.Angle(state.Aim,aim)>.5f)
@@ -125,7 +126,9 @@ namespace Astral
 
         public bool TryBeginHammer(bool special,Vector3 aim)
         {
-            if(!HammerAllowed || !HammerValidAim(aim) || Time.time<serverNextAttack || HammerBusy) return false;
+            if(!HammerAllowed || !HammerValidAim(aim)) return false;
+            NotePlanetAim(aim);
+            if(Time.time<serverNextAttack || HammerBusy) return false;
             var state=new HammerState{Sequence=++hammerSequence,Began=CombatTime,Aim=aim.normalized,Origin=transform.position};
             if(special)
             {
@@ -152,6 +155,7 @@ namespace Astral
             serverHammerHeld=false;
             if(Hammer.Value.Action==HammerAction.Spin) { ResetHammerAction();return true; }
             if(!HammerAllowed || !HammerValidAim(aim)) return false;
+            NotePlanetAim(aim);
             var state=Hammer.Value;
             if(state.Action!=HammerAction.Charge) return false;
             if(CombatTime-state.Began<HammerSpec.FullCharge || CombatTime>=state.Ends || Flow.Value<HammerSpecialCost)
@@ -262,7 +266,7 @@ namespace Astral
             Vector3 nearestContact=point+Vector3.up;
             float nearestDistance=float.PositiveInfinity;
             float nearestSkin=0;
-            foreach(var enemy in FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None))
+            foreach(var enemy in AstralEnemy.Snapshot)
             {
                 if(!enemy.IsSpawned || enemy.Health.Value<=0) continue;
                 Vector3 contact;
@@ -274,7 +278,7 @@ namespace Astral
                 else if(!enemy.TryBodyArea(point+Vector3.up,point+Vector3.up*(enemy.HasDistributedBody ? 1 : .35f),
                     radius,enemy.HasDistributedBody ? 0 : 2.7f,out contact,out skin)) continue;
                 var struck=light ? new WeaponContact(enemy,contact) : default;
-                if(enemy.TakeWeaponDamage(damage,this)<=0) continue;
+                if(enemy.TakeWeaponDamage(damage,this,spin ? DamageMove.Spin : light ? DamageMove.Hit : state.Action==HammerAction.Falling ? DamageMove.Fall : DamageMove.Special)<=0) continue;
                 if(light) lightContacts.Add(struck);
                 float distance=(contact-point).sqrMagnitude;
                 if(distance<nearestDistance)

@@ -43,6 +43,8 @@ namespace Astral.Editor
                 catalog.SectorCount=4; catalog.BaseEnemies=4; EditorUtility.SetDirty(catalog);
             }
             EnsureSword(catalog);
+            EnsureImprint(catalog);
+            EnsureFirearmContent(catalog);
             if(!catalog.HeroAppearance)
             {
                 catalog.HeroAppearance=MakeHeroAppearance();EditorUtility.SetDirty(catalog);
@@ -90,7 +92,11 @@ namespace Astral.Editor
             var arguments=Environment.GetCommandLineArgs();
             int pathOption=Array.IndexOf(arguments,"-astralBuildPath");
             if(pathOption>=0 && pathOption+1<arguments.Length) buildPath=arguments[pathOption+1];
-            var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes=new[]{ScenePath}, locationPathName=buildPath,target=BuildTarget.StandaloneWindows64,options=BuildOptions.Development });
+            // Release by default: a Development player keeps the profiler hooks and runs slower.
+            // Pass -astralDevelopment for a debuggable build.
+            var options=Array.IndexOf(arguments,"-astralDevelopment")>=0 ? BuildOptions.Development : BuildOptions.None;
+            PerformanceSettings.Apply();
+            var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes=new[]{ScenePath}, locationPathName=buildPath,target=BuildTarget.StandaloneWindows64,options=options });
             if(result.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded) throw new Exception("Astral build failed: "+result.summary.result);
         }
         static void EnsureFreeFieldContent(GameCatalog catalog)

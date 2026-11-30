@@ -1,0 +1,14 @@
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\bin\Release\net8.0\WorldPolishChecks.exe
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\bin\Release\net8.0\WorldPolishChecks.deps.json
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\bin\Release\net8.0\WorldPolishChecks.runtimeconfig.json
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\bin\Release\net8.0\WorldPolishChecks.dll
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\bin\Release\net8.0\WorldPolishChecks.pdb
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\obj\Release\net8.0\WorldPolishChecks.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\obj\Release\net8.0\WorldPolishChecks.AssemblyInfoInputs.cache
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\obj\Release\net8.0\WorldPolishChecks.AssemblyInfo.cs
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\obj\Release\net8.0\WorldPolishChecks.csproj.CoreCompileInputs.cache
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\obj\Release\net8.0\WorldPolishChecks.dll
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\obj\Release\net8.0\refint\WorldPolishChecks.dll
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\obj\Release\net8.0\WorldPolishChecks.pdb
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\obj\Release\net8.0\WorldPolishChecks.genruntimeconfig.cache
+C:\Users\Averno\Desktop\Astral\Tools\WorldPolish\Checks\obj\Release\net8.0\ref\WorldPolishChecks.dll

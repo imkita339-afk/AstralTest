@@ -34,7 +34,7 @@ namespace Astral
                     kind==AstralPlanetEffectKind.Wave ? "frost-shard" : "mineral-chip";
                 solids[i]=VfxMatter.ShapeParts(shape,parent,kind+" / matter "+i);
             }
-            int puffs=cloud ? 6 : 0;
+            int puffs=cloud ? 9 : 0;
             clouds=new VfxMatter.VfxPart[puffs];
             for(int i=0;i<puffs;i++) clouds[i]=VfxMatter.Vapor(parent,"Pluto / cold vapor "+i);
             if(kind==AstralPlanetEffectKind.Missile) path=new EarthFlightWake();
@@ -46,7 +46,7 @@ namespace Astral
             {
                 case AstralPlanetEffectKind.Moon:return; // MoonSurfaceLight owns the actual spot and motes.
                 case AstralPlanetEffectKind.Cloud:Cloud(point,radius,age,fade);break;
-                case AstralPlanetEffectKind.Wave:Wave(point,radius,t);break;
+                case AstralPlanetEffectKind.Wave:Wave(point,direction,radius,age,duration);break;
                 case AstralPlanetEffectKind.Missile:Missile(point,direction,age);break;
                 case AstralPlanetEffectKind.Fear:Fear(point,age,fade);break;
             }
@@ -75,7 +75,7 @@ namespace Astral
             {
                 if((reduced || tint.a<.99f) && i>3) { clouds[i].Visible(false);continue; }
                 float angle=(i-1)*2.399963f+.15f*Mathf.Sin(phase*.72f+i);
-                float distance=i==0 ? 0 : radius*(.44f+.065f*(i%3))*spread;
+                float distance=i==0 ? 0 : radius*(.30f+.11f*(i%4))*spread;
                 float lift=i==0 ? .50f+(1-spread)*.40f : .27f+.10f*Mathf.Sin(phase*1.8f+i);
                 Vector3 p=PlanetVfxStyle.Surface(point+VfxMotion.Radial(angle)*distance,lift);
                 float width=i==0 ? radius*1.22f : 1.85f*(radius-distance);
@@ -84,36 +84,61 @@ namespace Astral
                 clouds[i].Set(tint,fade*(i==0 ? .84f : .72f),0,phase,i*2.72f);
             }
         }
-        void Wave(Vector3 point,float radius,float t)
+        // Neptune: a breaking crest runs along the ground from the hero toward the aim,
+        // at the server's speed, and leaves a short wet lane behind it.
+        void Wave(Vector3 origin,Vector3 path,float halfWidth,float age,float duration)
         {
             bool reduced=PlanetVfxStyle.Reduced;
-            float r=radius*(reduced ? 1 : Mathf.Lerp(.37f,1,VfxMotion.EaseOut(t/.77f)));
-            float height=reduced ? .42f : .32f+.65f*Mathf.Sin(Mathf.PI*Mathf.Pow(t,.7f));
-            float fade=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,1,t));
-            float altitude=Mathf.Max(0,point.y-PlanetVfxStyle.Surface(point,0).y-.06f);
-            Footprint(point,radius,new Color(.06f,.12f,.22f,tint.a),fade,altitude);
-            for(int i=0;i<veils.Length;i++)
+            path.y=0;float reach=path.magnitude;
+            Vector3 forward=reach>.001f ? path/reach : Vector3.forward,side=Vector3.Cross(Vector3.up,forward);
+            float travel=Mathf.Max(.01f,duration-AstralPlayer.NeptuneWaveFade);
+            float front=Mathf.Min(reach,AstralPlayer.NeptuneWaveSpeed*age);
+            float fade=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(travel,duration,age));
+            float rise=reduced ? 1 : VfxMotion.EaseOut(age/.12f);
+            // Wet lane behind the crest.
+            float trail=Mathf.Min(front,reduced ? 2.2f : 3.2f);
+            for(int j=0;j<boundary.Count;j++)
             {
-                var crest=veils[i];
+                float s=j/(float)(boundary.Count-1);
+                Vector3 c=PlanetVfxStyle.Surface(origin+forward*(front-trail*(1-s)),.06f);
+                boundary.Point(j,c,side*halfWidth*(.72f+.22f*s),s*s);
+            }
+            boundary.Upload(new Color(.06f,.12f,.22f,tint.a),fade*.8f);
+            // Foam line just behind the crest, across the full width.
+            for(int j=0;j<edge.Count;j++)
+            {
+                float s=j/(float)(edge.Count-1);
+                Vector3 c=PlanetVfxStyle.Surface(origin+forward*Mathf.Max(0,front-.3f)+side*((s*2-1)*halfWidth),.08f);
+                edge.Point(j,c,forward*.09f,Mathf.Sin(Mathf.PI*s));
+            }
+            edge.Upload(tint,fade*.7f,age);
+            // Crest rows: the front row is the tallest; the rows behind it are lower and fainter.
+            for(int k=0;k<veils.Length;k++)
+            {
+                var crest=veils[k];float row=front-k*.38f;
+                if(row<0 || (reduced && k>2)) { crest.Visible(false);continue; }
+                float height=(reduced ? .42f : .55f+.18f*Mathf.Sin(age*9+k))*(1-k*.18f)*rise;
                 for(int j=0;j<crest.Count;j++)
                 {
-                    float s=j/(float)(crest.Count-1);
-                    float a=(i+.90f*s)*2*Mathf.PI/veils.Length;
-                    float curl=Mathf.Sin(Mathf.PI*s);
-                    Vector3 radial=VfxMotion.Radial(a);
-                    Vector3 foot=PlanetVfxStyle.Surface(point+radial*(r-.35f),.07f+altitude);
-                    Vector3 lip=PlanetVfxStyle.Surface(point+radial*r,.11f+altitude+height*curl*(.80f+.2f*Mathf.Sin(s*9+i)));
+                    float s=j/(float)(crest.Count-1),curl=Mathf.Sin(Mathf.PI*s);
+                    Vector3 at=origin+forward*(row+.28f*curl)+side*((s*2-1)*halfWidth*(1-.06f*k));
+                    Vector3 foot=PlanetVfxStyle.Surface(at-forward*.3f,.07f);
+                    float wobble=reduced ? 1 : .85f+.15f*Mathf.Sin(s*9+k+age*6);
+                    Vector3 lip=PlanetVfxStyle.Surface(at,.1f+height*(.35f+.65f*curl)*wobble);
                     crest.Point(j,(foot+lip)*.5f,(lip-foot)*.5f,curl);
                 }
-                crest.Upload(tint,fade,i*1.7f);
+                crest.Upload(tint,fade*(1-k*.15f),k*1.7f);
             }
+            // Frost spray thrown up from the crest.
             for(int i=0;i<solids.Length;i++)
             {
                 if(reduced) { foreach(var part in solids[i]) part.Visible(false);continue; }
-                Vector3 radial=VfxMotion.Radial(i*2.399f);Vector3 p=PlanetVfxStyle.Surface(point+radial*r*.85f,.15f+altitude+Mathf.Sin(t*Mathf.PI)*(.4f+i%3*.16f));
+                float s=(i+.5f)/solids.Length,hop=Mathf.Repeat(age*3.2f+i*.37f,1);
+                Vector3 p=PlanetVfxStyle.Surface(origin+forward*Mathf.Max(0,front+.1f-hop*.6f)+side*((s*2-1)*halfWidth*.9f),
+                    .2f+Mathf.Sin(hop*Mathf.PI)*(.45f+i%3*.15f)*rise);
                 foreach(var part in solids[i])
                 {
-                    part.Pose(p,Quaternion.FromToRotation(Vector3.up,(radial+Vector3.up*.65f).normalized),new Vector3(.21f,.40f,.2f));
+                    part.Pose(p,Quaternion.FromToRotation(Vector3.up,(forward*.8f+Vector3.up).normalized),new Vector3(.21f,.40f,.2f)*(1-hop*.5f));
                     part.Set(new Color(.46f,.76f,.93f,tint.a),fade,.18f);
                 }
             }

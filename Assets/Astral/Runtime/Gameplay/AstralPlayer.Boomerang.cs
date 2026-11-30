@@ -51,7 +51,7 @@ namespace Astral
         void TickHammerBoomerang(ref HammerState state)
         {
             if(state.Resolved || CombatTime<state.Launched) return;
-            var enemies=FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None);
+            var enemies=AstralEnemy.Snapshot;
             // Subdivide time so a long frame checks the curved path, not just its chord.
             if(!state.Returning)
             {
@@ -132,7 +132,7 @@ namespace Astral
         bool HitHammerFlight(AstralEnemy enemy,HashSet<ulong> hits,float damage,Vector3 contact,Vector3 travel,HammerContact kind,double at)
         {
             ulong id=enemy.NetworkObjectId;
-            if(enemy.TakeWeaponDamage(damage,this)<=0) return false;
+            if(enemy.TakeWeaponDamage(damage,this,DamageMove.Throw)<=0) return false;
             hits.Add(id);HammerFlightHits++;RegisterPlanetWeaponHit();
             if(enemy && enemy.IsSpawned) enemy.HammerReaction(.16f);
             HammerContactClientRpc(contact,travel,kind,at);
@@ -168,11 +168,11 @@ namespace Astral
             state.Exploded=true;Hammer.Value=state;HammerAirbursts++;
             Vector3 point=state.Projectile;
             bool confirmed=false;
-            foreach(var enemy in FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None))
+            foreach(var enemy in AstralEnemy.Snapshot)
             {
                 if(!enemy || !enemy.IsSpawned || enemy.Health.Value<=0 || !enemy.TryBodySphere(point,HammerSpec.ThrowBlastRadius,out var contact)) continue;
                 float amount=CombatDamage.Airburst.Evaluate(HammerStats);
-                if(enemy.TakeWeaponDamage(amount,this)<=0) continue;
+                if(enemy.TakeWeaponDamage(amount,this,DamageMove.Airburst)<=0) continue;
                 RegisterPlanetWeaponHit();
                 if(!confirmed) { PlayerSoundClientRpc(GameSound.HammerHit,contact);confirmed=true; }
                 if(enemy && enemy.IsSpawned) enemy.HammerReaction(.25f);

@@ -14,6 +14,8 @@ namespace Astral
         Color tint;
         Source kind;
         float clock,phase;
+        bool hidden;
+        const float FarVisible=80,NearUpdate=38;
         public static void FromProp(Transform parent,Transform prop,Source source)
         {
             if(!prop) return;
@@ -61,7 +63,24 @@ namespace Astral
             }
             Tick();
         }
-        void LateUpdate() { if(!AstralSession.Instance || !AstralSession.Instance.ReducedEffects) clock+=Time.deltaTime;Tick(); }
+        void LateUpdate()
+        {
+            if(!AstralSession.Instance || !AstralSession.Instance.ReducedEffects) clock+=Time.deltaTime;
+            var view=Camera.main;
+            if(view)
+            {
+                // Small sources: hidden beyond reading distance, half-rate in the middle ground.
+                float distance=Vector3.Distance(view.transform.position,transform.position);
+                bool far=distance>FarVisible;
+                if(far!=hidden)
+                {
+                    hidden=far;motes.GetComponent<ParticleSystemRenderer>().enabled=!far;
+                    foreach(var line in streams) if(line) line.enabled=!far;
+                }
+                if(far || distance>NearUpdate && ((Time.frameCount+(int)(phase*100))&1)==1) return;
+            }
+            Tick();
+        }
         Vector3 SoulSpine(float h)
         {
             float bend=h*3.9f+phase+clock*.34f;
@@ -100,7 +119,7 @@ namespace Astral
             if(kind!=Source.Soul) return;
             for(int k=0;k<streams.Length;k++)
             {
-                streams[k].enabled=!reduced || k==0;if(!streams[k].enabled) continue;
+                streams[k].enabled=!hidden && (!reduced || k==0);if(!streams[k].enabled) continue;
                 for(int j=0;j<18;j++)
                 {
                     float h=j/17f;

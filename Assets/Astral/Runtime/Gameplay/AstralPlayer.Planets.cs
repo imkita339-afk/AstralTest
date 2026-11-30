@@ -42,14 +42,30 @@ namespace Astral
             public int Item,Epoch;
             public float At;
         }
+        sealed class NeptuneWave
+        {
+            public int Token,Item,Epoch;
+            public Vector3 Origin,Direction;
+            public float Reach,Front,BornAt;
+            public readonly HashSet<ulong> Struck=new HashSet<ulong>();
+        }
         readonly Dictionary<int,PlanetCycle> planetCycles=new Dictionary<int,PlanetCycle>();
         readonly List<EarthMissile> earthMissiles=new List<EarthMissile>();
         readonly List<PlutoCloud> plutoClouds=new List<PlutoCloud>();
         readonly List<PhobosDash> phobosDashes=new List<PhobosDash>();
+        readonly List<NeptuneWave> neptuneWaves=new List<NeptuneWave>();
         int planetEpoch,planetFloorRevision=-1,nextPlanetToken,cachedPlanetInventoryRevision=-1;
         float lastPlanetDamageAt,nextPlutoTick;
         bool planetsRunning;
+        // Last horizontal aim the owner sent with any weapon command (server only).
+        Vector3 planetAim;
         const int PlanetWorldMask=~(1<<2);
+        // Neptune: a ground wave runs from the hero toward the aim. The client draws the same path.
+        internal const float NeptuneWaveSpeed=15,NeptuneWaveLength=9,NeptuneWaveHalfWidth=1.2f,NeptuneWaveFade=.35f;
+        const float NeptuneWaveStep=.4f,NeptuneWaveLift=.45f,NeptuneWaveKnockback=2;
+        const int NeptuneWaveHits=15;
+        // Pluto: an enemy death within PlutoTriggerRadius leaves a cold cloud of PlutoCloudRadius.
+        internal const float PlutoCloudRadius=3.5f,PlutoTriggerRadius=6;
 
         void OnEnable()
         {
@@ -124,6 +140,7 @@ namespace Astral
             TickPhobosDashes();
             TickEarthMissiles();
             TickPlutoClouds();
+            TickNeptuneWaves();
         }
         void SyncPlanetCycles()
         {
@@ -146,7 +163,7 @@ namespace Astral
             // Copies charge independently. Show the copy closest to releasing a wave.
             int stage=0;
             foreach(var cycle in planetCycles.Values)
-                if(cycle.Id=="neptune") stage=Mathf.Max(stage,cycle.Hits-12);
+                if(cycle.Id=="neptune") stage=Mathf.Max(stage,cycle.Hits-(NeptuneWaveHits-3));
             NeptuneReadiness.Value=(byte)stage;
         }
         void QueuePlanetDash()
@@ -187,30 +204,120 @@ namespace Astral
             SyncPlanetCycles();
             foreach(var pair in planetCycles.Where(p=>p.Value.Id=="neptune").ToArray())
             {
-                if(++pair.Value.Hits<15) continue;
+                if(++pair.Value.Hits<NeptuneWaveHits) continue;
                 pair.Value.Hits=0;
-                Vector3 point=transform.position;
-                foreach(var enemy in PlanetEnemiesInArea(point,2))
-                {
-                    // TakeDamage deliberately does not register a weapon hit.
-                    Vector3 contact=PlanetSurfaceContact(enemy,point,2,out Vector3 normal);
-                    enemy.TakeDamage(CombatDamage.VenusAndNeptune.Evaluate(Stats),this);
-                    FieldHitClientRpc((byte)PlanetVfxIdentity.Neptune,contact,normal);
-                    if(enemy && enemy.IsSpawned && enemy.Health.Value>0) enemy.ApplyPlanetKnockback(this,pair.Key,planetEpoch,point,2,.25f);
-                }
-                PlanetEffectClientRpc(++nextPlanetToken,pair.Key,(byte)AstralPlanetEffectKind.Wave,point,Vector3.zero,2,.4f,0,-1);
+                ReleaseNeptuneWave(pair.Key);
             }
             PublishNeptuneReadiness();
         }
+        // Called by every weapon command that carries the owner's camera aim.
+        void NotePlanetAim(Vector3 aim)
+        {
+            aim.y=0;
+            if(float.IsFinite(aim.x) && float.IsFinite(aim.z) && aim.sqrMagnitude>.0001f) planetAim=aim.normalized;
+        }
+        Vector3 NeptuneAim()
+        {
+            if(planetAim.sqrMagnitude>.5f) return planetAim;
+            Vector3 forward=transform.forward;forward.y=0;
+            return forward.sqrMagnitude>.0001f ? forward.normalized : Vector3.forward;
+        }
+        static Vector3 NeptuneGround(Vector3 point) => SectorWorld.Instance ? SectorWorld.Instance.SurfacePoint(point) : point;
+        void ReleaseNeptuneWave(int item)
+        {
+            Vector3 direction=NeptuneAim(),origin=NeptuneGround(transform.position);
+            var wave=new NeptuneWave{Token=++nextPlanetToken,Item=item,Epoch=planetEpoch,Origin=origin,Direction=direction,
+                Reach=NeptuneWaveReach(origin,direction),BornAt=Time.time};
+            neptuneWaves.Add(wave);
+            PlanetEffectClientRpc(wave.Token,item,(byte)AstralPlanetEffectKind.Wave,origin,origin+direction*wave.Reach,NeptuneWaveHalfWidth,
+                wave.Reach/NeptuneWaveSpeed+NeptuneWaveFade,0,-1);
+            SweepNeptuneWave(wave,0,0);
+        }
+        // The wave follows the ground and stops at walls, closed exits and cliffs.
+        static float NeptuneWaveReach(Vector3 origin,Vector3 direction)
+        {
+            Vector3 previous=origin;float reached=0;
+            int steps=Mathf.CeilToInt(NeptuneWaveLength/NeptuneWaveStep);
+            for(int i=1;i<=steps;i++)
+            {
+                float distance=Mathf.Min(i*NeptuneWaveStep,NeptuneWaveLength);
+                Vector3 next=NeptuneGround(origin+direction*distance);
+                if(Mathf.Abs(next.y-previous.y)>NeptuneWaveStep*1.5f ||
+                    Physics.Linecast(previous+Vector3.up*NeptuneWaveLift,next+Vector3.up*NeptuneWaveLift,PlanetWorldMask,QueryTriggerInteraction.Ignore))
+                    break;
+                previous=next;reached=distance;
+            }
+            return reached;
+        }
+        void TickNeptuneWaves()
+        {
+            for(int i=neptuneWaves.Count-1;i>=0;i--)
+            {
+                // Damage callbacks may reset planet state; re-check the list on every pass.
+                if(i>=neptuneWaves.Count) continue;
+                var wave=neptuneWaves[i];
+                if(!IsPlanetSourceActive(wave.Item,wave.Epoch)) { neptuneWaves.Remove(wave);continue; }
+                float from=wave.Front;
+                wave.Front=Mathf.Min(wave.Reach,(Time.time-wave.BornAt)*NeptuneWaveSpeed);
+                SweepNeptuneWave(wave,from,wave.Front);
+                if(wave.Front>=wave.Reach) neptuneWaves.Remove(wave);
+            }
+        }
+        void SweepNeptuneWave(NeptuneWave wave,float from,float to)
+        {
+            float damage=CombatDamage.VenusAndNeptune.Evaluate(Stats);
+            foreach(var enemy in AstralEnemy.Snapshot)
+            {
+                if(!enemy || !enemy.IsSpawned || enemy.Health.Value<=0 || wave.Struck.Contains(enemy.NetworkObjectId)) continue;
+                if(!TryNeptuneWaveContact(wave,enemy,from,to,out Vector3 crest,out Vector3 body)) continue;
+                // Each wave strikes an enemy once. TakeDamage deliberately does not register a weapon hit.
+                wave.Struck.Add(enemy.NetworkObjectId);
+                Vector3 contact=PlanetSurfaceContact(enemy,crest,NeptuneWaveHalfWidth,out Vector3 normal);
+                enemy.TakeDamage(damage,this,DamageSource.ForItem("neptune"));
+                FieldHitClientRpc((byte)PlanetVfxIdentity.Neptune,contact,normal);
+                // Push along the wave, not away from the hero.
+                if(enemy && enemy.IsSpawned && enemy.Health.Value>0)
+                    enemy.ApplyPlanetKnockback(this,wave.Item,wave.Epoch,body-wave.Direction,NeptuneWaveKnockback,.25f);
+            }
+        }
+        static bool TryNeptuneWaveContact(NeptuneWave wave,AstralEnemy enemy,float from,float to,out Vector3 crest,out Vector3 body)
+        {
+            crest=body=default;
+            if(!enemy.HasDistributedBody)
+            {
+                body=enemy.transform.position;
+                return NeptuneWaveCovers(wave,body,enemy.CombatCenter,enemy.Spec.BodySize*.5f,from,to,out crest,out _);
+            }
+            float radius=enemy.SlimeClotRadius,best=float.PositiveInfinity;bool hit=false;
+            for(int i=0;i<AstralEnemy.SlimeClotCount;i++)
+            {
+                Vector3 center=enemy.DamageCenter(i);
+                if(!NeptuneWaveCovers(wave,center-Vector3.up*radius,center,radius,from,to,out var point,out float along) || along>=best) continue;
+                best=along;crest=point;body=center;hit=true;
+            }
+            return hit;
+        }
+        // True when the crest moving from `from` to `to` along the lane reaches this body.
+        static bool NeptuneWaveCovers(NeptuneWave wave,Vector3 foot,Vector3 center,float extent,float from,float to,out Vector3 crest,out float along)
+        {
+            crest=default;
+            Vector3 delta=foot-wave.Origin;delta.y=0;
+            along=Vector3.Dot(delta,wave.Direction);
+            float lateral=Mathf.Abs(Vector3.Dot(delta,Vector3.Cross(Vector3.up,wave.Direction)));
+            if(along-extent>to || along+extent<from || lateral>NeptuneWaveHalfWidth+extent) return false;
+            crest=NeptuneGround(wave.Origin+wave.Direction*Mathf.Clamp(along,0,wave.Reach));
+            if(Mathf.Abs(foot.y-crest.y)>3) return false;
+            return !Physics.Linecast(crest+Vector3.up*.7f,center,PlanetWorldMask,QueryTriggerInteraction.Ignore);
+        }
         public void NotifyPlanetEnemyDeath(Vector3 point)
         {
-            if(!IsServer || Health.Value<=0 || !RunDirector.Instance || !SectorWorld.Instance || RunDirector.Ended(RunDirector.Instance.Phase.Value) || Vector3.Distance(transform.position,point)>5) return;
+            if(!IsServer || Health.Value<=0 || !RunDirector.Instance || !SectorWorld.Instance || RunDirector.Ended(RunDirector.Instance.Phase.Value) || Vector3.Distance(transform.position,point)>PlutoTriggerRadius) return;
             var pluto=Inventory.FirstOrDefault(i=>i.Spec.Id=="pluto" && Build.ActivePlanets.Contains(i.InstanceId));
             if(pluto==null) return;
             point=SectorWorld.Instance.SurfacePoint(point);
             if(plutoClouds.Count==0) nextPlutoTick=Time.time+1;
             plutoClouds.Add(new PlutoCloud{Item=pluto.InstanceId,Epoch=planetEpoch,Point=point,BornAt=Time.time,ExpiresAt=Time.time+4});
-            PlanetEffectClientRpc(++nextPlanetToken,pluto.InstanceId,(byte)AstralPlanetEffectKind.Cloud,point,Vector3.zero,2,4,0,-1);
+            PlanetEffectClientRpc(++nextPlanetToken,pluto.InstanceId,(byte)AstralPlanetEffectKind.Cloud,point,Vector3.zero,PlutoCloudRadius,4,0,-1);
         }
         void TickEarthMissiles()
         {
@@ -271,7 +378,7 @@ namespace Astral
         {
             // Remove before callbacks: death hooks cannot make this missile hit twice.
             earthMissiles.RemoveAt(index);
-            if(struck && struck.IsSpawned && struck.Health.Value>0) struck.TakeDamage(missile.Damage,this);
+            if(struck && struck.IsSpawned && struck.Health.Value>0) struck.TakeDamage(missile.Damage,this,DamageSource.ForItem("earth"));
             ResolvePlanetMissileClientRpc(missile.Token,point,impact,normal.sqrMagnitude>.01f ? normal : -missile.Velocity.normalized);
         }
         void PublishEarthMissile(EarthMissile missile,bool launch=false)
@@ -307,11 +414,11 @@ namespace Astral
             foreach(var cloud in plutoClouds.ToArray())
             {
                 if(pulseAt<cloud.BornAt || pulseAt>cloud.ExpiresAt+.001f) continue;
-                foreach(var enemy in PlanetEnemiesInArea(cloud.Point,2))
+                foreach(var enemy in PlanetEnemiesInArea(cloud.Point,PlutoCloudRadius))
                 {
                     if(!struckByCloud.Add(enemy.NetworkObjectId)) continue;
-                    Vector3 contact=PlanetSurfaceContact(enemy,cloud.Point,2,out Vector3 normal);
-                    enemy.TakeDamage(CombatDamage.Pluto.Evaluate(Stats),this);
+                    Vector3 contact=PlanetSurfaceContact(enemy,cloud.Point,PlutoCloudRadius,out Vector3 normal);
+                    enemy.TakeDamage(CombatDamage.Pluto.Evaluate(Stats),this,DamageSource.ForItem("pluto"));
                     FieldHitClientRpc((byte)PlanetVfxIdentity.Pluto,contact,normal);
                 }
             }
@@ -319,14 +426,14 @@ namespace Astral
         }
         AstralEnemy NearestPlanetEnemy(Vector3 point,bool fear=false)
         {
-            return FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None)
+            return AstralEnemy.Snapshot
                 .Where(e=>e.IsSpawned && e.Health.Value>0 && (!fear || (!e.Boss.Value && !e.IsBoss && !e.TrainingTarget.Value)) &&
                     TryPlanetTargetPoint(e,point,out _,out _))
                 .OrderBy(e=>(PlanetTargetPoint(e,point)-point).sqrMagnitude).FirstOrDefault();
         }
         AstralEnemy[] PlanetEnemiesInArea(Vector3 point,float radius)
         {
-            return FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None).Where(e=>
+            return AstralEnemy.Snapshot.Where(e=>
             {
                 if(e.IsSpawned && e.Health.Value>0 && e.HasDistributedBody) return TryDistributedPlanetArea(e,point,radius,.7f,out _);
                 if(!e.IsSpawned || e.Health.Value<=0 || Mathf.Abs(e.transform.position.y-point.y)>3) return false;
@@ -339,7 +446,7 @@ namespace Astral
             foreach(var enemy in PlanetEnemiesInArea(point,radius))
             {
                 Vector3 contact=PlanetAreaContact(enemy,point,radius);
-                enemy.TakeDamage(damage,this);
+                enemy.TakeDamage(damage,this,DamageSource.ForItem("venus"));
                 PlanetCueClientRpc((byte)PlanetVfxIdentity.Venus,contact,.28f,false);
             }
         }
@@ -347,7 +454,7 @@ namespace Astral
         {
             if(!IsServer) return;
             planetEpoch++;planetsRunning=false;lastPlanetDamageAt=Time.time;cachedPlanetInventoryRevision=-1;
-            planetCycles.Clear();earthMissiles.Clear();plutoClouds.Clear();phobosDashes.Clear();nextPlutoTick=0;
+            planetCycles.Clear();earthMissiles.Clear();plutoClouds.Clear();phobosDashes.Clear();neptuneWaves.Clear();nextPlutoTick=0;
             MercuryMoveBonus.Value=0;VenusAuraActive.Value=false;NeptuneReadiness.Value=0;
             if(IsSpawned) CancelAllPlanetEffectsClientRpc();
         }

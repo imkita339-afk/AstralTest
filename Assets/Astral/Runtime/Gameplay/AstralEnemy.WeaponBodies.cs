@@ -8,6 +8,21 @@ namespace Astral
         int WeaponBodyCount => HasDistributedBody ? SlimeClotCount :
             Charging && biomeVisual ? Mathf.Max(1,biomeVisual.WormRegionCount) : 1;
 
+        // The visible body part facing a point (a slime clot, a worm segment or the whole body), for blood.
+        internal bool NearestBody(Vector3 toward,out Vector3 center,out float radius)
+        {
+            center=CombatCenter;radius=0;
+            bool any=false;float best=float.PositiveInfinity;
+            for(int i=0;i<WeaponBodyCount;i++)
+            {
+                if(!TryWeaponBody(i,out var c,out float r)) continue;
+                float distance=Vector3.Distance(c,toward)-r;
+                if(distance>=best) continue;
+                best=distance;center=c;radius=r;any=true;
+            }
+            return any;
+        }
+
         bool TryWeaponBody(int index,out Vector3 center,out float radius)
         {
             if(HasDistributedBody)

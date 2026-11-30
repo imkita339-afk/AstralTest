@@ -16,19 +16,27 @@ namespace Astral
             }
             Text(28,282,800,44,adminMessage,body);
         }
+        static string StageName(string label) { int i=label.IndexOf('·');return i>=0 ? label.Substring(i+1).Trim() : label; }
         void DrawSwordDevelopment(float y)
         {
-            Text(0,y,242,38,AstralPlayer.SwordTierLabel(Player.Evolution.Value),body);
+            int tier=Player.Evolution.Value;
+            y=WeaponShowcase(y,WeaponPortraits.Sword(Player.Blade,tier),Roman(tier),StageName(AstralPlayer.SwordTierLabel(tier)),
+                Player.HasShadow ? "Телепорт и Тень" : Player.HasKatana ? "Серия рывков" : "Серия и выпад",SwordHue);
             string special=Player.HasShadow ? "ПКМ — телепорт сквозь врагов. Через секунду Тень повторит серию. Вся атака — "+Player.SwordCost.ToString("0.##")+" Потока." :
                 Player.HasKatana ? "Удерживай ПКМ для серии до трёх рывков. Каждый стоит 40 Потока и рассекает врагов на пути." :
                 "Удержи и отпусти ПКМ. При попадании герой отскочит вверх и назад.";
-            Text(0,y+42,238,109,special,small);
-            Text(0,y+159,238,58,"Удар "+Player.WeaponImpact(false).Evaluate(Player.Stats).ToString(CombatDamage.DisplayFormat)+" · выпад "+Player.WeaponImpact(true).Evaluate(Player.Stats).ToString(CombatDamage.DisplayFormat),small);
+            float h=InlineHeight(special,238,small);
+            InlineText(new Rect(0,y,238,h),special,small);y+=h+8;
+            Text(0,y,238,30,"Удар "+Player.WeaponImpact(false).Evaluate(Player.Stats).ToString(CombatDamage.DisplayFormat)+" · выпад "+Player.WeaponImpact(true).Evaluate(Player.Stats).ToString(CombatDamage.DisplayFormat),small);
+            y+=40;
             if(Player.CanAdvanceSword)
             {
-                if(Click(new Rect(0,y+225,242,50),AstralPlayer.SwordTierLabel(Player.Evolution.Value+1),true)) Player.AdvanceSword();
+                string next=AstralPlayer.SwordTierLabel(tier+1);
+                if(WeaponOption(new Rect(0,y,WeaponArtWidth,96),WeaponPortraits.Sword(Player.Blade,tier+1),Roman(tier+1)+" · следующая ступень",StageName(next),
+                    tier+1>=3 ? "Телепорт, затем Тень" : "Рывки сквозь врагов",SwordHue,"sword-next",null,true))
+                    Player.AdvanceSword();
             }
-            else if(!Player.HasShadow) Text(0,y+225,238,100,Player.HasKatana ? "Тень откроется в звёздной комнате или у выхода второго этажа." : "Катана откроется после зачистки первого этажа.",small);
+            else if(!Player.HasShadow) Text(0,y,238,100,Player.HasKatana ? "Тень откроется в звёздной комнате или у выхода второго этажа." : "Катана откроется после зачистки первого этажа.",small);
         }
         void DrawSwordReadiness()
         {

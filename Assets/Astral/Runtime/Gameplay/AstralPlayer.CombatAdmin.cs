@@ -54,7 +54,7 @@ namespace Astral
                 Vector3 point=SectorWorld.Instance.FindOpenPoint(0,center+Vector3.forward*1.5f+Vector3.right*(i-1)*1.45f,.7f);
                 var go=Instantiate(AstralSession.Instance.EnemyPrefab,point,Quaternion.identity);
                 var enemy=go.GetComponent<AstralEnemy>();enemy.RoleIndex=attackers ? i%Catalog.Enemies.Length : 0;enemy.HomeZoneIndex=0;
-                go.GetComponent<NetworkObject>().Spawn();enemy.TrainingTarget.Value=!attackers;enemy.Health.Value=attackers ? 250 : 1000;
+                go.GetComponent<NetworkObject>().Spawn();enemy.TrainingTarget.Value=!attackers;enemy.Health.Value=attackers ? 250 : 1000;enemy.HealthCap.Value=enemy.Health.Value;
                 adminTargets.Add(enemy.NetworkObjectId);
             }
             run.Remaining.Value=3;Recover(1);

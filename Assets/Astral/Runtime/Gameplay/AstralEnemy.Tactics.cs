@@ -23,40 +23,71 @@ namespace Astral
         {
             if(trackedTarget && trackedTarget.Health.Value>0 && FlatDistance(trackedTarget.transform.position,homePosition)<Spec.AwarenessRange && Time.time<nextTargetAt) return trackedTarget;
             nextTargetAt=Time.time+.35f;
-            var allies=FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None);
+            var allies=AstralEnemy.Snapshot;
             return RunDirector.Players.Where(p=>p.Health.Value>0 && FlatDistance(p.transform.position,homePosition)<Spec.AwarenessRange)
                 .OrderBy(p=>FlatDistance(p.transform.position,transform.position)+allies.Count(e=>e!=this && e.trackedTarget==p)*3-(p==trackedTarget ? 2 : 0)).FirstOrDefault();
         }
+        // Windowed motion samples: owner-authoritative remote transforms arrive in bursts, so a
+        // frame-to-frame difference is noise. The estimate spans ~0.3 s and reports how steady it is.
+        const int AimSampleCapacity=10;
+        const float AimWindow=.32f,MaxObservedSpeed=11,MaxTurnRate=1.8f,MaxLeadSweep=1.1f,AbsoluteLeadCap=7;
+        readonly Vector3[] aimSamplePosition=new Vector3[AimSampleCapacity];
+        readonly float[] aimSampleTime=new float[AimSampleCapacity];
+        int aimSampleCount,aimSampleHead;
+        float aimSteadiness=1;
+        public float AimSteadiness => aimSteadiness;
+        void PushAimSample(Vector3 position,float time)
+        {
+            aimSampleHead=(aimSampleHead+1)%AimSampleCapacity;
+            aimSamplePosition[aimSampleHead]=position;aimSampleTime[aimSampleHead]=time;
+            aimSampleCount=Mathf.Min(aimSampleCount+1,AimSampleCapacity);
+        }
+        int AimSample(int age) => (aimSampleHead-age+AimSampleCapacity*2)%AimSampleCapacity;
         void ObserveTarget(AstralPlayer target)
         {
-            float dt=Time.time-previousTargetAt;
-            if(target==trackedTarget && dt<.065f) return;
-            Vector3 movement=target.transform.position-previousTargetPosition;
+            float now=Time.time,dt=now-previousTargetAt;
+            if(target==trackedTarget && dt<.05f) return;
+            Vector3 position=target.transform.position;
+            Vector3 movement=position-previousTargetPosition;
             if(target!=trackedTarget || dt>.55f || movement.magnitude>32*dt+.45f)
             {
-                observedSince=Time.time;
+                observedSince=now;
                 targetVelocity=lastSampleVelocity=Vector3.zero;
-                turnRate=0;
+                turnRate=0;aimSteadiness=1;aimSampleCount=0;
+                PushAimSample(position,now);
             }
             else
             {
-                // Sample displacement on the host, including owner-authoritative remote transforms.
-                // A short dash is evidence of a new heading, not sustained travel at dash speed.
-                movement.y=0;
-                Vector3 sample=Vector3.ClampMagnitude(movement/dt,12);
-                float rate=0;
-                if(sample.sqrMagnitude>9 && lastSampleVelocity.sqrMagnitude>9)
+                PushAimSample(position,now);
+                // The oldest sample inside the window, and one near its middle.
+                int oldest=0;
+                for(int age=1;age<aimSampleCount;age++) { if(now-aimSampleTime[AimSample(age)]>AimWindow) break;oldest=age; }
+                if(oldest>=2)
                 {
-                    float angle=Vector3.SignedAngle(lastSampleVelocity,sample,Vector3.up);
-                    if(Mathf.Abs(angle)<23) rate=Mathf.Clamp(angle*Mathf.Deg2Rad/dt,-2.6f,2.6f);
+                    int middle=oldest/2;
+                    Vector3 a=aimSamplePosition[AimSample(oldest)],m=aimSamplePosition[AimSample(middle)],b=position;
+                    float ta=aimSampleTime[AimSample(oldest)],tm=aimSampleTime[AimSample(middle)];
+                    Vector3 early=m-a,late=b-m;early.y=late.y=0;
+                    early/=Mathf.Max(.02f,tm-ta);late/=Mathf.Max(.02f,now-tm);
+                    Vector3 window=b-a;window.y=0;window/=Mathf.Max(.04f,now-ta);
+                    // A dash is evidence of a heading, not sustained travel at dash speed.
+                    Vector3 sample=Vector3.ClampMagnitude(window*.4f+late*.6f,MaxObservedSpeed);
+                    float rate=0,steady;
+                    if(early.sqrMagnitude>2.25f && late.sqrMagnitude>2.25f)
+                    {
+                        float angle=Vector3.SignedAngle(early,late,Vector3.up);
+                        steady=Mathf.Clamp01(Vector3.Dot(early.normalized,late.normalized));
+                        if(Mathf.Abs(angle)<35) rate=Mathf.Clamp(angle*Mathf.Deg2Rad/Mathf.Max(.04f,(now-ta)*.5f),-MaxTurnRate,MaxTurnRate);
+                    }
+                    else steady=early.sqrMagnitude<2.25f && late.sqrMagnitude<2.25f ? 1 : .45f; // standing still is predictable; starting/stopping is not
+                    float blend=1-Mathf.Exp(-14*dt);
+                    targetVelocity=Vector3.Lerp(targetVelocity,sample,blend);
+                    turnRate=Mathf.Lerp(turnRate,rate,1-Mathf.Exp(-6*dt));
+                    aimSteadiness=Mathf.Lerp(aimSteadiness,steady,1-Mathf.Exp(-5*dt));
+                    lastSampleVelocity=sample;
                 }
-                turnRate=Mathf.Lerp(turnRate,rate,1-Mathf.Exp(-9*dt));
-                // Trust a changed heading quickly. A stale velocity sends the next attack
-                // toward a path the player has already abandoned.
-                targetVelocity=Vector3.Lerp(targetVelocity,sample,1-Mathf.Exp(-32*dt));
-                lastSampleVelocity=sample;
             }
-            trackedTarget=target;previousTargetPosition=target.transform.position;previousTargetAt=Time.time;
+            trackedTarget=target;previousTargetPosition=position;previousTargetAt=now;
         }
         bool HasAimHistory()
         {
@@ -68,18 +99,21 @@ namespace Astral
         }
         Vector3 Forecast(AstralPlayer target,float seconds)
         {
-            float t=seconds*Spec.AimLead;
-            Vector3 velocity=targetVelocity;
+            float t=Mathf.Max(0,seconds)*Spec.AimLead;
+            // Lead only as far as the observed motion is steady and recent: erratic strafing is
+            // aimed at the body, so the danger marker stays attached to the player.
+            float trust=Mathf.Lerp(.3f,1,aimSteadiness)*Mathf.Clamp01((Time.time-observedSince)/.45f);
+            Vector3 velocity=targetVelocity*trust;
             Vector3 lead=velocity*t;
-            if(Mathf.Abs(turnRate)>.27f)
+            if(Mathf.Abs(turnRate)>.3f && velocity.sqrMagnitude>2.25f)
             {
-                // Orient the averaged sample at the present tangent, then integrate a constant turn.
-                float sampleAge=Time.time-previousTargetAt;
-                velocity=Quaternion.AngleAxis(turnRate*(sampleAge+.052f)*Mathf.Rad2Deg,Vector3.up)*velocity;
-                float sweep=turnRate*t;
-                lead=(velocity*Mathf.Sin(sweep)+Vector3.Cross(Vector3.up,velocity)*(1-Mathf.Cos(sweep)))/turnRate;
+                // Integrate a bounded constant turn. An unbounded sweep wraps behind the player.
+                float sweep=Mathf.Clamp(turnRate*t,-MaxLeadSweep,MaxLeadSweep),rate=sweep/Mathf.Max(.001f,t);
+                lead=(velocity*Mathf.Sin(sweep)+Vector3.Cross(Vector3.up,velocity)*(1-Mathf.Cos(sweep)))/rate;
             }
-            return target.transform.position+Vector3.ClampMagnitude(lead,Spec.MaxLeadDistance);
+            Vector3 position=target.transform.position;
+            float cap=Mathf.Min(Spec.MaxLeadDistance,AbsoluteLeadCap,2.5f+.32f*FlatDistance(transform.position,position));
+            return position+Vector3.ClampMagnitude(lead,cap);
         }
         public Vector3 PredictTarget(AstralPlayer target) => PredictTarget(target,EffectiveWindup);
         Vector3 PredictTarget(AstralPlayer target,float windup)
@@ -100,8 +134,10 @@ namespace Astral
                 }
                 time+=hi;
             }
-            else if(Spec.Archetype==EnemyArchetype.InfectedBeetle || Spec.Archetype==EnemyArchetype.EnergyCube)
+            else if(Lobs || Spec.Archetype==EnemyArchetype.EnergyCube)
                 time+=Spec.TravelTime;
+            else if(Spec.Archetype==EnemyArchetype.InfectedBeetle)
+                time+=FlatDistance(transform.position,target.transform.position)/BeetleDartSpeed;
             return PredictedFooting(target.transform.position,Forecast(target,time));
         }
         Vector3 PredictLaserTarget(AstralPlayer target,float windup)
@@ -145,7 +181,7 @@ namespace Astral
             if(Spec.Role!=EnemyRole.Artillery) return true;
             Vector3 from=CombatCenter,to=IsCemeteryStar ? aim : aim+Vector3.up*.9f;
             Vector3 d=to-from;
-            foreach(var ally in FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None))
+            foreach(var ally in AstralEnemy.Snapshot)
             {
                 if(ally==this || !ally.IsSpawned || ally.Health.Value<=0) continue;
                 float t=Vector3.Dot(ally.CombatCenter-from,d)/Mathf.Max(.01f,d.sqrMagnitude);
@@ -181,7 +217,7 @@ namespace Astral
             Vector3 waypoint=SectorWorld.Instance.Route(transform.position,tacticalPosition,controller.radius+.12f);
             Vector3 direction=waypoint-transform.position;direction.y=0;
             Vector3 separation=Vector3.zero;
-            foreach(var other in FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None))
+            foreach(var other in AstralEnemy.Snapshot)
             {
                 if(other==this || !other.IsSpawned) continue;
                 Vector3 d=transform.position-other.transform.position;d.y=0;float safe=(Spec.BodySize+other.Spec.BodySize)*.5f+.6f;
@@ -192,15 +228,26 @@ namespace Astral
             float closing=FlatDistance(transform.position,target.transform.position)>Spec.Reach+2 ? 1.22f : 1;
             movement=Vector3.ClampMagnitude(movement,1)*TacticalSpeed*closing*MoveSpeedFactor*(recovering ? .95f : 1);
             if(Spec.Archetype==EnemyArchetype.StarSlime) movement=SlimeCrawlVelocity(movement,Time.deltaTime);
+            else movement=PursuitVelocity(movement,Time.deltaTime);
             Vector3 end=SectorWorld.Instance.ReachablePoint(transform.position,transform.position+movement*Time.deltaTime,controller.radius+.08f);
             Move(end-transform.position);
-            Vector3 facing=Spec.Archetype==EnemyArchetype.StarSlime && movement.sqrMagnitude>.4f ? movement : target.transform.position-transform.position;facing.y=0;
-            if(facing.sqrMagnitude>.01f) transform.rotation=Quaternion.Slerp(transform.rotation,Quaternion.LookRotation(facing),Time.deltaTime*5);
+            // Moving fast: look along the path, then turn to the target when closing in.
+            Vector3 toTarget=target.transform.position-transform.position;toTarget.y=0;
+            float travel=Mathf.Clamp01((movement.magnitude-1.5f)/4)*Mathf.Clamp01((toTarget.magnitude-Spec.Reach)/6);
+            Vector3 facing=Spec.Archetype==EnemyArchetype.StarSlime && movement.sqrMagnitude>.4f ? movement : Vector3.Slerp(toTarget.normalized,movement.normalized,travel);facing.y=0;
+            if(facing.sqrMagnitude>.01f) transform.rotation=Quaternion.RotateTowards(transform.rotation,Quaternion.LookRotation(facing),Time.deltaTime*Mathf.Lerp(420,160,travel));
+        }
+        // Bounded acceleration and braking: no frame-to-frame snaps when the waypoint changes.
+        Vector3 PursuitVelocity(Vector3 desired,float dt)
+        {
+            bool braking=Vector3.Dot(groundVelocity,desired)<groundVelocity.sqrMagnitude*.5f;
+            groundVelocity=Vector3.MoveTowards(groundVelocity,desired,dt*(braking ? 30 : 19));
+            return groundVelocity;
         }
         void ChooseFormationPosition(AstralPlayer target,Vector3 predicted,bool ranged)
         {
             float preferred=ranged ? Mathf.Min(Spec.PreferredRange,Spec.Reach*.8f) : Circular ? Spec.AreaRadius*.65f : Charging ? 6 : 1.6f;
-            var allies=FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None).Where(e=>e!=this && e.IsSpawned && e.Health.Value>0).ToArray();
+            var allies=AstralEnemy.Snapshot.Where(e=>e!=this && e.IsSpawned && e.Health.Value>0).ToArray();
             int zone=SectorWorld.Instance.NearestRoom(predicted);
             Vector3 current=transform.position-predicted;current.y=0;
             float start=Mathf.Atan2(current.z,current.x),best=float.NegativeInfinity;
@@ -208,6 +255,8 @@ namespace Astral
             int slot=(int)(NetworkObjectId%3)-1;
             float travelAngle=targetVelocity.sqrMagnitude>1 ? Mathf.Atan2(targetVelocity.z,targetVelocity.x) : start;
             float desired=ranged ? travelAngle+Mathf.PI+slot*1.9f : travelAngle+slot*1.25f;
+            Vector3 previousChoice=tacticalPosition;
+            bool keepsChoice=trackedTarget==target && previousChoice!=Vector3.zero && FlatDistance(previousChoice,predicted)<preferred+4;
             tacticalPosition=transform.position;
             // Evaluate a ring, rather than all enemies collapsing onto the player's current position.
             for(int i=0;i<12;i++)
@@ -236,6 +285,8 @@ namespace Astral
                 }
                 // Stable alternating preference creates flanks without frame-random dithering.
                 score+=Mathf.Sin(angle+(NetworkObjectId%7)*.9f)*.8f;
+                // Hysteresis: a slightly better slot is not worth turning around for.
+                if(keepsChoice) score+=Mathf.Max(0,3-FlatDistance(candidate,previousChoice))*.9f;
                 if(score>best) { best=score;tacticalPosition=candidate; }
             }
         }

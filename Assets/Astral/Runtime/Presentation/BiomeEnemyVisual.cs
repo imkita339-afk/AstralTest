@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Astral.Core;
 using UnityEngine;
 
@@ -9,6 +10,12 @@ namespace Astral
         internal Transform ImpactBody => kind==EnemyArchetype.InfectedWyrm || kind==EnemyArchetype.DrillWorm ? head : model;
         readonly Transform[] legs=new Transform[6],wings=new Transform[2];
         Transform[] segments;
+        // Authored skinned worm riding the joints; null for the segmented fallback.
+        AuthoredWormRig wyrmSkin;
+        // Authored skinned beetle; null for the segmented fallback and the crab.
+        AuthoredBeetleRig beetleSkin;
+        // Authored Mushroom Eye or Coil Robot; these have no segmented fallback (the placeholder body shows instead).
+        AuthoredCreatureRig creature;
         readonly Quaternion[] legRest=new Quaternion[6];
         EnemyArchetype kind;
         float phase;
@@ -19,6 +26,18 @@ namespace Astral
         bool spineReady;
         Vector3 lastHead;
         Quaternion headRotation;
+        // For the movement effects (EnemyMotionVfx).
+        internal AuthoredBeetleRig Beetle => beetleSkin;
+        internal AuthoredWormRig WormSkin => wyrmSkin;
+        internal AuthoredCreatureRig Creature => creature;
+        internal Transform WormHead => kind==EnemyArchetype.InfectedWyrm || kind==EnemyArchetype.DrillWorm ? head : null;
+        internal Transform Drill => drill;
+        internal Transform[] WormSegments => segments;
+        internal EnemyArchetype Kind => kind;
+        // The drill's turning speed this frame, degrees per second.
+        internal float DrillSpin { get; private set; }
+        // The attack windup this frame, 0..1.
+        internal float Charge { get; private set; }
         internal int WormRegionCount => model && segments!=null ? segments.Length+1 : 0;
 
         internal void WormRegion(int index,out Vector3 center,out float radius)
@@ -26,6 +45,12 @@ namespace Astral
             head.localPosition=Vector3.up*.35f;
             if(!spineReady || (head.position-lastHead).sqrMagnitude>.000001f)
                 FollowHead(Time.deltaTime,kind==EnemyArchetype.DrillWorm);
+            if(wyrmSkin!=null)
+            {
+                center=wyrmSkin.RegionCenter(index);
+                radius=wyrmSkin.RegionRadius(index)*model.lossyScale.x;
+                return;
+            }
             if(index==0)
             {
                 center=head.position;
@@ -37,11 +62,27 @@ namespace Astral
             radius=segment.lossyScale.x*(kind==EnemyArchetype.DrillWorm ? .29f : .33f);
         }
 
+        // Hands the live model to the death remnant. Worm segments collapse one by one.
+        internal Transform DetachForDeath(List<Transform> parts,out Vector3 headPosition)
+        {
+            headPosition=head ? head.position : transform.position;
+            if(!model) return null;
+            var root=model;
+            if(kind==EnemyArchetype.InfectedWyrm || kind==EnemyArchetype.DrillWorm)
+            {
+                wyrmSkin?.BreakIntoChunks();
+                if(head) parts.Add(head);
+                if(segments!=null) foreach(var segment in segments) if(segment) parts.Add(segment);
+            }
+            if(parts.Count==0) parts.Add(root);
+            model=null;segments=null;head=drill=brush=null;spineReady=false;wyrmSkin=null;beetleSkin=null;creature=null;
+            return root;
+        }
         public bool Configure(EnemyArchetype archetype,float size,float hover)
         {
-            if(model && kind!=archetype) {model.gameObject.SetActive(false);Destroy(model.gameObject);model=null;segments=null;}
+            if(model && kind!=archetype) {model.gameObject.SetActive(false);Destroy(model.gameObject);model=null;segments=null;wyrmSkin=null;beetleSkin=null;creature=null;}
             kind=archetype;
-            if(kind<EnemyArchetype.InfectedWyrm || kind>EnemyArchetype.CleanerCrab) return false;
+            if(kind<EnemyArchetype.InfectedWyrm || kind>EnemyArchetype.CoilRobot) return false;
             if(!model)
             {
                 model=new GameObject(archetype.ToString()){layer=2}.transform;
@@ -49,6 +90,12 @@ namespace Astral
                 lastPosition=transform.position;
                 if(kind==EnemyArchetype.DrillWorm || kind==EnemyArchetype.InfectedWyrm)
                     MakeWorm(kind==EnemyArchetype.DrillWorm);
+                else if(kind==EnemyArchetype.MushroomEye || kind==EnemyArchetype.CoilRobot)
+                {
+                    if((creature=AuthoredCreatureRig.Create(model,kind))==null)
+                    { model.gameObject.SetActive(false);Destroy(model.gameObject);model=null;return false; }
+                    head=creature.Root;
+                }
                 else MakeWalker(kind==EnemyArchetype.CleanerCrab);
             }
             if(!Mathf.Approximately(model.localScale.x,size)) spineReady=false;
@@ -59,6 +106,11 @@ namespace Astral
         void MakeWorm(bool metal)
         {
             spineReady=false;
+            if((wyrmSkin=AuthoredWormRig.Create(model,metal ? AuthoredWormRig.DrillWorm : AuthoredWormRig.MyceliumWyrm))!=null)
+            {
+                head=wyrmSkin.Head;segments=wyrmSkin.Segments;drill=wyrmSkin.Spinner;
+                return;
+            }
             segments=new Transform[metal ? 8 : 13];
             head=EncounterMeshes.Part(model,metal ? "Gearbox" : "Crowned head",Vector3.zero);
             if(metal) drill=EncounterMeshes.Part(head,"Auger",new Vector3(0,0,.25f));
@@ -70,6 +122,7 @@ namespace Astral
         }
         void MakeWalker(bool crab)
         {
+            if(!crab && (beetleSkin=AuthoredBeetleRig.Create(model))!=null) { head=beetleSkin.Root;return; }
             head=EncounterMeshes.Part(model,crab ? "Service chassis" : "Thorax",Vector3.up*.44f);
             for(int i=0;i<legs.Length;i++)
             {
@@ -94,6 +147,7 @@ namespace Astral
         public void Present(EnemyAttackState attack,float charge,float dt)
         {
             if(!model) return;
+            Charge=charge;
             model.localRotation=Quaternion.identity;
             Vector3 travel=transform.position-lastPosition;lastPosition=transform.position;travel.y=0;
             phase+=Mathf.Min(travel.magnitude/model.localScale.x,.45f)*5;
@@ -101,10 +155,13 @@ namespace Astral
             {
                 bool metal=kind==EnemyArchetype.DrillWorm;
                 head.localPosition=Vector3.up*.35f;
-                if(drill) drill.Rotate(Vector3.forward,(100+charge*620+(attack.Phase==EnemyAttackPhase.Executing ? 1080 : 0))*dt,Space.Self);
+                DrillSpin=drill ? 100+charge*620+(attack.Phase==EnemyAttackPhase.Executing || attack.DrillPass!=0 ? 1080 : 0) : 0;
+                if(drill) drill.Rotate(Vector3.forward,DrillSpin*dt,Space.Self);
                 FollowHead(dt,metal);
                 return;
             }
+            if(beetleSkin!=null) { beetleSkin.Present(Time.time*10,charge);return; }
+            if(creature!=null) { creature.Present(attack,charge,dt);return; }
             bool beetle=kind==EnemyArchetype.InfectedBeetle;
             float flight=Time.time*10;
             head.localPosition=Vector3.up*(.43f+(beetle ? Mathf.Sin(flight*.58f)*.047f : Mathf.Cos(phase*2)*.014f)-charge*.065f);
@@ -162,7 +219,8 @@ namespace Astral
             {
                 float u=(i+1f)/segments.Length;
                 float lengthScale=Mathf.Lerp(1,.72f,u);
-                arc+=(metal ? .205f : .30f)*lengthScale*scale;
+                if(wyrmSkin!=null) arc=wyrmSkin.Arc(i+1)*scale;
+                else arc+=(metal ? .205f : .30f)*lengthScale*scale;
                 float sample=(arc-distanceSinceSample)/step;
                 int index=Mathf.FloorToInt(sample);
                 Vector3 at=Vector3.Lerp(spine[(newest+index)%spine.Length],spine[(newest+index+1)%spine.Length],sample-index);
@@ -171,9 +229,10 @@ namespace Astral
                     frame=SpineRotation(forward.normalized,frame);
                 segments[i].rotation=frame;
                 segments[i].position=at;
+                previous=at;
+                if(wyrmSkin!=null) continue;   // the skin carries its own taper
                 float taper=Mathf.Lerp(1,.26f,u*u);
                 segments[i].localScale=new Vector3(taper,taper,lengthScale);
-                previous=at;
             }
         }
         static Quaternion SpineRotation(Vector3 forward,Quaternion previous)

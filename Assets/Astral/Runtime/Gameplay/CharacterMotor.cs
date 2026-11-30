@@ -7,6 +7,9 @@ namespace Astral
     {
         public Vector3 Move;
         public bool Sprint,JumpPressed,JumpHeld,DashPressed;
+        // The body is positioned by an attack this frame (sword lunge): gravity must not
+        // accumulate underneath it, or the stored fall speed releases all at once afterwards.
+        public bool Suspended;
     }
     [RequireComponent(typeof(CharacterController))]
     public sealed class CharacterMotor : MonoBehaviour
@@ -61,6 +64,12 @@ namespace Astral
             if(!Profile || !capsule || !capsule.enabled || deltaTime<=0) return;
             JumpedThisFrame=LandedThisFrame=false;LandingSpeed=0;
             float dt=Mathf.Min(.1f,deltaTime);
+            if(input.Suspended)
+            {
+                clock+=dt;vertical=0;jumpUntil=-100;jumpHeld=input.JumpHeld;airborneTime=0;Velocity=Vector3.zero;
+                ProbeGround();if(Grounded) { lastGrounded=clock;JumpsUsed=0; }
+                return;
+            }
             if(input.JumpPressed) jumpUntil=clock+Profile.JumpBuffer;
             if(jumpHeld && !input.JumpHeld && vertical>0) vertical*=Profile.JumpReleaseVelocity;
             jumpHeld=input.JumpHeld;

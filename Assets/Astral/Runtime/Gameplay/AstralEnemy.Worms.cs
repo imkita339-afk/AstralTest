@@ -8,10 +8,26 @@ namespace Astral
         float WormSize => Spec.BodySize*(Boss.Value ? 1.5f : 1f);
         float DrillDepth => WormSize*2.45f+.55f;
         bool InDrillCombo => Attack.Value.DrillPass!=0;
-        bool DrillHidden => InDrillCombo && SectorWorld.Instance &&
+        internal bool DrillHidden => InDrillCombo && SectorWorld.Instance &&
             CombatCenter.y<SectorWorld.Instance.HeightAt(transform.position);
         bool drillHit,drillWasHidden;
         float wyrmSpeed;
+
+        // When and where the drill worm next breaks the surface: the server time its head crosses the ground
+        // in the current breach (or the one being wound up) and the centre of that breach's damage area.
+        // surfacing: where the head comes out, a little before the damage centre along the breach.
+        internal bool DrillEmergence(out Vector3 point,out Vector3 surfacing,out double at,out float radius)
+        {
+            var s=Attack.Value;
+            point=surfacing=s.Point;radius=Spec.AreaRadius;at=0;
+            if(s.DrillPass==0 || (s.Phase!=EnemyAttackPhase.Windup && s.Phase!=EnemyAttackPhase.Executing)) return false;
+            // The head follows y = lerp(-depth, 1.4, sin(pi t)) through the breach (TickDrillBreach).
+            float depth=DrillDepth;
+            float rise=Mathf.Asin(Mathf.Clamp01(depth/(1.40f+depth)))/Mathf.PI;
+            at=s.At+rise*DrillBreachTime;
+            surfacing=s.Point+s.Direction*(2*rise-1);
+            return true;
+        }
 
         void FlyWyrm()
         {

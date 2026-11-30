@@ -1,0 +1,14 @@
+C:\Users\Averno\Desktop\Astral\Docs\Reports\2026-11-26-polish\PlanetsChecks\Math\bin\net8.0\EarthMathCheck.exe
+C:\Users\Averno\Desktop\Astral\Docs\Reports\2026-11-26-polish\PlanetsChecks\Math\bin\net8.0\EarthMathCheck.deps.json
+C:\Users\Averno\Desktop\Astral\Docs\Reports\2026-11-26-polish\PlanetsChecks\Math\bin\net8.0\EarthMathCheck.runtimeconfig.json
+C:\Users\Averno\Desktop\Astral\Docs\Reports\2026-11-26-polish\PlanetsChecks\Math\bin\net8.0\EarthMathCheck.dll
+C:\Users\Averno\Desktop\Astral\Docs\Reports\2026-11-26-polish\PlanetsChecks\Math\bin\net8.0\EarthMathCheck.pdb
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\EarthMathCheck.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\EarthMathCheck.AssemblyInfoInputs.cache
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\EarthMathCheck.AssemblyInfo.cs
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\EarthMathCheck.csproj.CoreCompileInputs.cache
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\EarthMathCheck.dll
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\refint\EarthMathCheck.dll
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\EarthMathCheck.pdb
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\EarthMathCheck.genruntimeconfig.cache
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\ref\EarthMathCheck.dll

@@ -8,10 +8,12 @@
 
 ## Подготовка следующего релиза
 
-1. Собери Windows x64 в новую папку. В пакетном режиме используй `Astral.Editor.InventoryFlightReviewBuild.Build` и передай `-astralBuildPath` с путём к `Astral.exe`. Этот метод берёт текущую игровую сцену.
-2. Упакуй содержимое папки игрока в `Astral-Windows-x64.zip`. `Astral.exe`, `UnityPlayer.dll`, `Astral_Data` и `MonoBleedingEdge` должны лежать в корне архива. Включи остальные файлы Unity, исключив папки с пометкой `DoNotShip`.
-3. При изменениях лаунчера собери его через `pwsh -File Tools/AstralLauncher/Build-Launcher.ps1`. Для запуска нужен Windows x64 с .NET Framework 4.8. Лаунчер обновляет игру. Новую версию самого лаунчера можно скачать вручную из релиза.
-4. Создай черновик релиза с новым тегом в [AstralTest](https://github.com/imkita339-afk/AstralTest/releases). Прикрепи `Astral-Windows-x64.zip` и `AstralLauncher.exe`, затем опубликуй как предварительный релиз. После публикации лаунчер увидит сборку при следующей проверке.
+1. Собери релизную Windows x64 в новую папку: `Unity.exe -batchmode -quit -projectPath <проект> -executeMethod Astral.Editor.PrototypeSetup.BuildWindows -astralBuildPath <папка>\Astral.exe`. Этот метод проверяет каталог, применяет настройки производительности и собирает без `Development`.
+2. При изменениях лаунчера подними `AssemblyVersion` в `Launcher.cs` и собери его: `powershell -File Tools/AstralLauncher/Build-Launcher.ps1 -OutputDirectory Builds/AstralLauncher-v<версия>`. Скрипт работает в Windows PowerShell 5.1 и PowerShell 7, для запуска лаунчера нужен .NET Framework 4.8.
+3. Опубликуй игру: `powershell -File Tools/AstralLauncher/Publish-Release.ps1 -Tag v<версия> -NotesFile notes.md -GameBuild <папка сборки> -Launcher <AstralLauncher.exe> -Publish`. Скрипт сам упакует `Astral-Windows-x64.zip` без папок `DoNotShip`, загрузит файлы, сверит SHA-256 и опубликует предварительный релиз. Без `-Publish` остаётся черновик.
+4. Новый лаунчер публикуется тем же скриптом с тегом `launcher-v<версия>` и только `-Launcher`: такой релиз становится **Latest**.
+
+Первый абзац описания релиза лаунчер показывает под строкой статуса как «что нового», поэтому начинай описание с короткой сводки изменений.
 
 Выпускайте обновления лаунчера с тегом `launcher-v<версия>` и файлом `AstralLauncher.exe`. Опубликуйте такой релиз как обычный и отметьте как **Latest**, чтобы постоянная ссылка вела на новый EXE. Игровые сборки публикуются как предварительные релизы с архивом `Astral-Windows-x64.zip`.
 

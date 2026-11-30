@@ -63,7 +63,7 @@ namespace Astral
         public static void RequirePopulation(int expectedSlimes,string stage)
         {
             RequireResources(stage);
-            var slimes=UnityEngine.Object.FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None).Where(e=>e.IsSpawned && e.Spec.Archetype==EnemyArchetype.StarSlime).ToArray();
+            var slimes=AstralEnemy.Snapshot.Where(e=>e.IsSpawned && e.Spec.Archetype==EnemyArchetype.StarSlime).ToArray();
             Require(slimes.Length==expectedSlimes,stage,"spawned liquid count expected="+expectedSlimes+" actual="+slimes.Length);
             foreach(var enemy in slimes) RequireEnemy(enemy,stage);
             Require(CohesiveSlimeVisual.ActiveCount>=expectedSlimes,stage,"live liquid components fewer than spawned enemies");

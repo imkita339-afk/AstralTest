@@ -86,6 +86,15 @@ namespace Astral
             Emit(point+normal*.04f,kick,(metal ? 3 : 7)+Mathf.RoundToInt(Mathf.Min(speed,10)*.35f),
                 metal ? .055f : .099f,spores ? .64f : metal ? .19f : .32f,dust,
                 Quaternion.FromToRotation(Vector3.up,normal),spores ? .45f : metal ? 1.45f : 1);
+            // The step leaves a soft print of the hero's light, a ripple and a few rising motes.
+            float weight=Mathf.Lerp(.7f,1.25f,Mathf.InverseLerp(2,9,speed));
+            WeaponSwingVfx.Footfall(point,normal,tint,dust,weight);
+            if(metal)
+            {
+                // Metal throws a couple of quick sparks instead of soft dust.
+                for(int i=0;i<2;i++)
+                    Emit(point+normal*.05f,normal*1.6f+Random.insideUnitSphere*1.2f,1,.04f,.16f,new Color(1,.78f,.45f),null,.3f);
+            }
         }
         public void Jump(Vector3 point,int count)
         {
@@ -127,6 +136,7 @@ namespace Astral
             float power=Mathf.Clamp01((speed-3)/15);
             if(!Reduced) Emit(point+normal*.08f,normal*(.7f+power),16+Mathf.RoundToInt(power*16),.1f+power*.06f,.45f);
             Pulse(point,normal,.55f+power*.55f);
+            WeaponSwingVfx.Footfall(point,normal,tint,new Color(.68f,.59f,.75f),1.5f+power*1.5f);
         }
         void Emit(Vector3 position,Vector3 velocity,int count,float size,float life,Color? color=null,
             Quaternion? surfaceRotation=null,float spread=1)

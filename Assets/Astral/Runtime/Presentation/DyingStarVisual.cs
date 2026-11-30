@@ -137,9 +137,28 @@ namespace Astral
         public Vector3 HeadPosition { get; private set; }
         public uint Sequence { get; private set; }
         public bool Visible => bolt && bolt.gameObject.activeSelf;
+        // Final pass: a light at the head, two strands twisting around a long glowing wake, shed sparkles,
+        // a muzzle flash when a bolt leaves and a burst of sparks where it ends.
+        EnemyVfxKit.Halo glow;
+        LineRenderer wake;
+        LineRenderer[] strands;
+        bool wasActive;
+        uint flashed;
+        Vector3 lastHead,lastDirection;
+        float sparkleDebt,twist;
+        static readonly Color Violet=new Color(.62f,.32f,1,1),Hot=new Color(1,.9f,1,1);
         public void Initialize(Transform networkRoot)
         {
             block=new MaterialPropertyBlock();
+            glow=new EnemyVfxKit.Halo("Laser head light",networkRoot);
+            wake=EnemyVfxKit.Ribbon("Laser long wake",networkRoot,12);
+            wake.widthCurve=new AnimationCurve(new Keyframe(0,1),new Keyframe(.25f,.55f),new Keyframe(1,0));
+            strands=new LineRenderer[2];
+            for(int i=0;i<strands.Length;i++)
+            {
+                strands[i]=EnemyVfxKit.Ribbon("Laser twisting strand",networkRoot,16);
+                strands[i].widthCurve=new AnimationCurve(new Keyframe(0,1),new Keyframe(1,.1f));
+            }
             head=CemeteryPolishGeometry.Renderer("Travelling laser head",networkRoot,CemeteryPolishGeometry.Sphere,CemeteryPolishGeometry.Material("LaserEnergy"),out bolt);
             auraRenderer=CemeteryPolishGeometry.Renderer("Laser swept envelope",bolt,CemeteryPolishGeometry.Sphere,CemeteryPolishGeometry.Material("LaserEnergy"),out aura);
             var go=new GameObject("Short laser wake"){layer=2};go.transform.SetParent(networkRoot,false);
@@ -153,7 +172,19 @@ namespace Astral
         {
             if(!bolt) return;
             bool active=shot.Active && shot.Speed>0;bolt.gameObject.SetActive(active);trail.enabled=active;
-            if(!active) return;Sequence=shot.Sequence;
+            if(!active)
+            {
+                // The bolt just ended: sparks scatter off what it met (or where it gave out).
+                if(wasActive && shot.Sequence==Sequence && EnemyVfxKit.Near(shot.Position,60))
+                {
+                    Vector3 at=shot.Hit ? shot.Position : lastHead;
+                    EnemyVfxKit.Emit(EnemyVfxKit.Fx.Flash,at,Vector3.zero,.22f,shot.Hit ? 1.1f : .6f,Violet);
+                    EnemyVfxKit.Burst(EnemyVfxKit.Fx.Spark,shot.Hit ? 18 : 8,at,-lastDirection,1.1f,new Vector2(2.5f,6.5f),new Vector2(.18f,.4f),new Vector2(.025f,.05f),Violet,Hot);
+                    EnemyVfxKit.Burst(EnemyVfxKit.Fx.Mote,shot.Hit ? 14 : 6,at,Vector3.zero,1,new Vector2(.6f,2.2f),new Vector2(.35f,.7f),new Vector2(.04f,.08f),Violet,Hot);
+                }
+                wasActive=false;HideExtras();return;
+            }
+            Sequence=shot.Sequence;
             Vector3 path=shot.End-shot.Origin;float length=path.magnitude;
             Vector3 direction=length>.0001f ? path/length : Vector3.forward;
             // At most one 20 Hz network tick of extrapolation, always capped at the swept endpoint.
@@ -166,8 +197,70 @@ namespace Astral
             block.SetColor(ColorId,new Color(1.2f,.95f,1.5f,.92f));head.SetPropertyBlock(block);
             aura.localScale=new Vector3(shot.Radius/.105f,shot.Radius/.105f,1.2f);
             block.SetColor(ColorId,new Color(.42f,.16f,.85f,.11f));auraRenderer.SetPropertyBlock(block);
+            Extras(shot,direction,along,reduced);
         }
-        void OnDisable() {if(bolt) bolt.gameObject.SetActive(false);if(trail) trail.enabled=false;}
-        void OnDestroy() { if(bolt) Destroy(bolt.gameObject);if(trail) Destroy(trail.gameObject); }
+        void Extras(CemeteryLaserState shot,Vector3 direction,float along,bool reduced)
+        {
+            float dt=Mathf.Max(Time.deltaTime,1e-4f);
+            if(flashed!=shot.Sequence)
+            {
+                flashed=shot.Sequence;
+                // Muzzle flash at the star: the bolt tears out of it.
+                EnemyVfxKit.Emit(EnemyVfxKit.Fx.Flash,shot.Origin,Vector3.zero,.2f,.85f,Violet);
+                EnemyVfxKit.Burst(EnemyVfxKit.Fx.Mote,10,shot.Origin,direction,.5f,new Vector2(2,5),new Vector2(.15f,.3f),new Vector2(.04f,.07f),Violet,Hot);
+            }
+            wasActive=true;lastHead=HeadPosition;lastDirection=direction;
+            float flicker=.9f+.1f*Mathf.Sin(Time.time*61)+.08f*Mathf.Sin(Time.time*37);
+            glow.Show(HeadPosition,reduced ? .7f : 1.05f,Violet,1.25f*flicker);
+            // Long glowing wake behind the travelling head.
+            float length=Mathf.Min(along,reduced ? 1.1f : 2.6f);
+            wake.enabled=length>.05f;
+            if(wake.enabled)
+            {
+                for(int i=0;i<wake.positionCount;i++) wake.SetPosition(i,HeadPosition-direction*(length*i/(wake.positionCount-1)));
+                wake.widthMultiplier=.24f;
+                wake.colorGradient=EnemyVfxKit.Gradient((0,new Color(1,.85f,1,.95f)),(.3f,new Color(.7f,.4f,1,.55f)),(1,new Color(.3f,.1f,.7f,0)));
+            }
+            // Two strands of plasma twisting around the wake.
+            twist+=dt*26;
+            Vector3 x=Vector3.Cross(direction,Mathf.Abs(direction.y)<.95f ? Vector3.up : Vector3.right).normalized,y=Vector3.Cross(direction,x);
+            for(int s=0;s<strands.Length;s++)
+            {
+                var line=strands[s];
+                line.enabled=!reduced && length>.1f;
+                if(!line.enabled) continue;
+                int n=line.positionCount;
+                for(int k=0;k<n;k++)
+                {
+                    float u=k/(n-1f);
+                    float a=twist+u*10+s*Mathf.PI;
+                    float r=.1f*Mathf.Sqrt(u)*(1-u*.35f)+.015f;
+                    line.SetPosition(k,HeadPosition-direction*(length*.85f*u)+(x*Mathf.Cos(a)+y*Mathf.Sin(a))*r);
+                }
+                line.widthMultiplier=.045f;
+                line.colorGradient=EnemyVfxKit.Gradient((0,new Color(1,.92f,1,.9f)),(.5f,new Color(.75f,.45f,1,.5f)),(1,new Color(.4f,.15f,.9f,0)));
+            }
+            // Sparkles shed into the air behind it.
+            sparkleDebt+=(reduced ? 12 : 34)*dt;
+            while(sparkleDebt>=1)
+            {
+                sparkleDebt--;
+                Vector3 at=HeadPosition-direction*Random.Range(0,length*.5f)+Random.insideUnitSphere*.08f;
+                EnemyVfxKit.Emit(EnemyVfxKit.Fx.Mote,at,Random.insideUnitSphere*.6f+direction*.8f,Random.Range(.25f,.5f),Random.Range(.03f,.06f),Color.Lerp(Violet,Hot,Random.value));
+            }
+        }
+        void HideExtras()
+        {
+            glow?.Hide();
+            if(wake) wake.enabled=false;
+            if(strands!=null) foreach(var line in strands) if(line) line.enabled=false;
+        }
+        void OnDisable() {if(bolt) bolt.gameObject.SetActive(false);if(trail) trail.enabled=false;HideExtras();wasActive=false;}
+        void OnDestroy()
+        {
+            if(bolt) Destroy(bolt.gameObject);if(trail) Destroy(trail.gameObject);
+            glow?.Destroy();if(wake) Destroy(wake.gameObject);
+            if(strands!=null) foreach(var line in strands) if(line) Destroy(line.gameObject);
+        }
     }
 }

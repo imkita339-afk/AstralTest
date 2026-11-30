@@ -16,8 +16,8 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("Astral Launcher")]
 [assembly: AssemblyProduct("Astral Launcher")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 namespace AstralLauncher
 {
@@ -120,7 +120,11 @@ namespace AstralLauncher
                 else await Check();
             };
 
-            animation.Tick += (sender, args) => frame.Animate(motionClock.Elapsed.TotalSeconds, true);
+            animation.Tick += (sender, args) => {
+                double seconds = motionClock.Elapsed.TotalSeconds;
+                frame.Animate(seconds, true);
+                view.Animate(seconds, true);
+            };
             IsVisibleChanged += (sender, args) => RefreshAnimation();
             StateChanged += (sender, args) => RefreshAnimation();
             Activated += (sender, args) => RefreshAnimation();
@@ -148,7 +152,11 @@ namespace AstralLauncher
             {
                 animation.Stop();
                 motionClock.Stop();
-                if (!SystemParameters.ClientAreaAnimation) frame.Animate(0, false);
+                if (!SystemParameters.ClientAreaAnimation)
+                {
+                    frame.Animate(0, false);
+                    view.Animate(0, false);
+                }
             }
         }
 
@@ -330,14 +338,18 @@ namespace AstralLauncher
 
         void UpdateButtons()
         {
+            bool busy = operation != null;
             view.SetVersion(installed == null ? "Игра не установлена" : "Установлена " + installed.Tag);
-            view.SetLocation(updater.Root, installed != null, operation != null);
-            view.SetLauncherVersion(Program.LauncherVersion, launcherUpdate == null ? null : launcherUpdate.Version, operation != null);
-            view.Primary.IsEnabled = operation == null;
-            view.Primary.Content = update != null ? (installed == null ? "Установить" : "Обновить") :
-                (installed == null ? "Проверить" : "Играть");
-            view.Secondary.Visibility = operation != null || installed != null ? Visibility.Visible : Visibility.Collapsed;
-            view.Secondary.Content = operation != null ? "Отмена" : update != null ? "Играть сейчас" : "Проверить обновления";
+            view.SetLocation(updater.Root, installed != null, busy);
+            view.SetLauncherVersion(Program.LauncherVersion, launcherUpdate == null ? null : launcherUpdate.Version, busy);
+            view.SetNotes(update == null || busy ? null : update.Notes);
+            view.Primary.IsEnabled = !busy;
+            if (update != null) view.SetPrimary(installed == null ? "Установить" : "Обновить", Glyph.Download);
+            else if (installed != null) view.SetPrimary("Играть", Glyph.Play);
+            else view.SetPrimary("Проверить", Glyph.Refresh);
+            view.SetIndicator(busy ? Indicator.Busy : update != null ? Indicator.Update : installed != null ? Indicator.Ready : Indicator.None);
+            view.Secondary.Visibility = busy || installed != null ? Visibility.Visible : Visibility.Collapsed;
+            view.Secondary.Content = busy ? "Отмена" : update != null ? "Играть сейчас" : "Проверить обновления";
         }
 
         void SetStatus(string message, bool error = false) { view.SetStatus(message, error); }

@@ -57,9 +57,11 @@ Material:
     - _PathGlow: 0
     - _ReducedEffects: 0
     - _Scale: 0.22
+    - _ZoneBlend: 0
     m_Colors:
     - _GlintColor: {r: 0.95, g: 0.85, b: 0.72, a: 1}
     - _PathTint: {r: 0.5, g: 0.4, b: 0.3, a: 1}
     - _SurfaceTint: {r: 1, g: 1, b: 1, a: 1}
+    - _ZoneSeam: {r: 0.8, g: 0.7, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

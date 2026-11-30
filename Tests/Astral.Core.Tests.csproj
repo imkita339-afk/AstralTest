@@ -11,5 +11,6 @@
     <Compile Include="FieldCases.cs" />
     <Compile Include="ProgressionCases.cs" />
     <Compile Include="InventoryPolishCases.cs" />
+    <Compile Include="BiomeZoneCases.cs" />
   </ItemGroup>
 </Project>

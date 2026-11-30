@@ -1,0 +1,14 @@
+C:\Users\Averno\Desktop\Astral\Docs\Reports\2026-11-26-polish\PlanetsChecks\HandshakeFix\TestBin\net8.0\MailboxCheck.exe
+C:\Users\Averno\Desktop\Astral\Docs\Reports\2026-11-26-polish\PlanetsChecks\HandshakeFix\TestBin\net8.0\MailboxCheck.deps.json
+C:\Users\Averno\Desktop\Astral\Docs\Reports\2026-11-26-polish\PlanetsChecks\HandshakeFix\TestBin\net8.0\MailboxCheck.runtimeconfig.json
+C:\Users\Averno\Desktop\Astral\Docs\Reports\2026-11-26-polish\PlanetsChecks\HandshakeFix\TestBin\net8.0\MailboxCheck.dll
+C:\Users\Averno\Desktop\Astral\Docs\Reports\2026-11-26-polish\PlanetsChecks\HandshakeFix\TestBin\net8.0\MailboxCheck.pdb
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\MailboxCheck.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\MailboxCheck.AssemblyInfoInputs.cache
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\MailboxCheck.AssemblyInfo.cs
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\MailboxCheck.csproj.CoreCompileInputs.cache
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\MailboxCheck.dll
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\refint\MailboxCheck.dll
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\MailboxCheck.pdb
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\MailboxCheck.genruntimeconfig.cache
+C:\Users\Averno\Desktop\Astral\Tools\PlanetPolish\obj\Debug\net8.0\ref\MailboxCheck.dll

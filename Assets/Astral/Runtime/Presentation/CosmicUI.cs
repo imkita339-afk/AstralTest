@@ -8,6 +8,8 @@ namespace Astral
     internal sealed class CosmicUI : IDisposable
     {
         public readonly Texture2D Fragment, ResourceShell, MapShell, Star, Disc, Planet, Shard, ShardOutline,FieldShell,Flow,ResourceCloud,DashedRing,Ring;
+        // Item VFX: a ray-free soft halo, thin diffraction spikes and a feathered light ring.
+        public readonly Texture2D Halo, Spikes, SoftRing;
         Material livingMaterial,panelMaterial,connectionMaterial;
         readonly Dictionary<(Color,Color),Texture2D> connectionTextures=new Dictionary<(Color,Color),Texture2D>();
         readonly Texture2D artistField,artistAtlas,artistPlanet;
@@ -47,6 +49,14 @@ namespace Astral
                 return new Color(1,1,1,Mathf.Clamp01((.019f-Mathf.Abs(radius-.96f))*180)*(phase<.52f ? 1 : 0));
             });
             Ring=Make(128,128,(x,y)=>new Color(1,1,1,Mathf.Clamp01((.022f-Mathf.Abs(Mathf.Sqrt(x*x+y*y)-.94f))*100)));
+            Halo=Make(96,96,(x,y)=>{ float r2=x*x+y*y;return new Color(1,1,1,r2>=1 ? 0 : Mathf.Exp(-r2*4.2f)*(1-r2)); });
+            Spikes=Make(128,128,(x,y)=>
+            {
+                float r=Mathf.Sqrt(x*x+y*y);if(r>=1) return Color.clear;
+                float along=Mathf.Pow(1-r,2.2f),thin=Mathf.Exp(-Mathf.Abs(x)*90)+Mathf.Exp(-Mathf.Abs(y)*90);
+                return new Color(1,1,1,Mathf.Clamp01(thin*along*.9f+Mathf.Exp(-r*r*90)*.6f));
+            });
+            SoftRing=Make(192,192,(x,y)=>{ float d=Mathf.Sqrt(x*x+y*y)-.86f;return new Color(1,1,1,Mathf.Exp(-d*d*260)*(d<.12f ? 1 : 0)); });
             FieldShell=Cloud(512,512,true);
             ResourceCloud=Cloud(256,256,false);
             for(int layer=0;layer<3;layer++)
@@ -228,7 +238,7 @@ namespace Astral
         public void Dispose()
         {
             foreach(var texture in connectionTextures.Values) UnityEngine.Object.Destroy(texture);
-            foreach(var texture in new[]{Fragment,ResourceShell,MapShell,Star,Disc,Planet,Shard,ShardOutline,FieldShell,Flow,ResourceCloud,DashedRing,Ring}) if(texture && texture!=artistField && texture!=artistAtlas && texture!=artistPlanet) UnityEngine.Object.Destroy(texture);
+            foreach(var texture in new[]{Fragment,ResourceShell,MapShell,Star,Disc,Planet,Shard,ShardOutline,FieldShell,Flow,ResourceCloud,DashedRing,Ring,Halo,Spikes,SoftRing}) if(texture && texture!=artistField && texture!=artistAtlas && texture!=artistPlanet) UnityEngine.Object.Destroy(texture);
             foreach(var texture in living) if(texture) { texture.Release();UnityEngine.Object.Destroy(texture); }
             if(livingMaterial) UnityEngine.Object.Destroy(livingMaterial);
             if(panelMaterial) UnityEngine.Object.Destroy(panelMaterial);

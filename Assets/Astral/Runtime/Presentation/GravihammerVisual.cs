@@ -4,6 +4,7 @@ namespace Astral
 {
     public sealed partial class GravihammerVisual : MonoBehaviour
     {
+        readonly SwingEdgeTracker hammerEdge=new SwingEdgeTracker();
         AstralPlayer owner;
         Transform model,grip,offhand,core,orbit,motes,headOrigin,leftImpact,rightImpact;
         GameObject equippedPrefab;
@@ -158,6 +159,11 @@ namespace Astral
                 // The ribbon spreads across the swinging haft in its actual attack plane.
                 matter.Stroke(trail,Holding ? StrikingPoint : model.TransformPoint(flightCenter),Holding ? model.up : frame*Vector3.right,state.Sequence,state.Ricochets);
             }
+            // Stardust and wind shed by the hammer head while a stroke trail is live.
+            Vector3 swingTip=Holding ? StrikingPoint : model.TransformPoint(flightCenter);
+            Color swingTint=trail==HammerTrail.Face || trail==HammerTrail.Blade || trail==HammerTrail.Return ? new Color(1,.72f,.4f) : new Color(.76f,.52f,1);
+            hammerEdge.Sample(state.Sequence,Holding ? model.position : swingTip,swingTip,trail!=HammerTrail.None,swingTint,
+                trail==HammerTrail.Slam || trail==HammerTrail.Plunge || trail==HammerTrail.Spin ? 1.6f : 1.2f,PlanetVfxStyle.Opacity(owner));
         }
 
         GripPose Ordinary(HammerState state,double now,Vector3 carrierVelocity,GripPose rest,int side,ref HammerTrail trail)

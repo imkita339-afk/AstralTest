@@ -24,7 +24,7 @@ namespace Astral
             if(at<0 || folder<0 || at+1>=args.Length || folder+1>=args.Length) return;
             var review=new GameObject("Progression integration review").AddComponent<ProgressionVerification>();
             review.mode=args[at+1];review.output=args[folder+1];Directory.CreateDirectory(review.output);
-            review.deadline=Time.realtimeSinceStartupAsDouble+240;review.work.Push(review.Exercise());review.running=true;
+            review.deadline=Time.realtimeSinceStartupAsDouble+400;review.work.Push(review.Exercise());review.running=true;
         }
         void Update()
         {
@@ -90,6 +90,7 @@ namespace Astral
             player=AstralPlayer.Local;run=RunDirector.Instance;hud=session.GetComponent<AstralHUD>();
             Screen.SetResolution(1440,900,FullScreenMode.Windowed);yield return Wait(.4f);
             Check(player.Inventory.Count==0 && player.Items.Count==0,"new run starts with zero stars and zero stored items");
+            yield return StartingWeapon(solo);
             if(!solo) yield return Until(()=>RunDirector.Players.Length==2,90);
             yield return TreasureRoom(solo);
             if(solo) { yield return TreasureNextFloor();yield break; }
@@ -130,6 +131,7 @@ namespace Astral
             Check(merged==1 && player.Inventory.Count==before-1 && player.Inventory.Any(i=>i.Spec.Id=="anchor_1"),"floor-transition hook upgrades the prepared pair once");
             Signal("HostMerged");yield return Until(()=>Signaled("ClientDone"));
             run.BossDropReady.Value=false;yield return PlanetAbilities();
+            yield return Rework();
             Fixture(null,"shell");
             player.Recover(1);
             float beforeFall=player.Health.Value;
@@ -154,7 +156,9 @@ namespace Astral
             Signal("ClientSnapshot");yield return Until(()=>Signaled("HostMerged"));
             yield return Until(()=>host.Inventory.Count==7 && host.Inventory.Any(i=>i.Spec.Id=="anchor_1"));
             Check(StarProgression.FusionPairs(host.Inventory).Count==0,"client sees the merged tier and consumed pair after the server transition");
-            player.ReleaseItem(id);yield return Until(()=>!player.Inventory[0].Detached);Signal("ClientDone");yield return Until(()=>Signaled("HostComplete"),90);
+            player.ReleaseItem(id);yield return Until(()=>!player.Inventory[0].Detached);Signal("ClientDone");
+            yield return ClientRework();
+            yield return Until(()=>Signaled("HostComplete"),120);
         }
         IEnumerator PlanetAbilities()
         {
@@ -184,10 +188,16 @@ namespace Astral
             Check(typeof(AstralEnemy).GetField("planetFear",Hidden).GetValue(target)==null,"bosses are immune to Phobos fear");target.Boss.Value=false;
             Position(target.gameObject,SectorWorld.Instance.SurfacePoint(player.transform.position+Vector3.forward*1.5f,.02f));
             Fixture("neptune","lumen");hp=target.Health.Value;
+            // The target stands 1.5 m along +Z. A wave aimed away from it must not reach it.
+            Set(player,"planetAim",Vector3.back);
             for(int i=0;i<14;i++) Call(player,"RegisterPlanetWeaponHit");
             Check(target.Health.Value==hp,"Neptune does not fire before the fifteenth successful weapon hit");
-            Call(player,"RegisterPlanetWeaponHit");
-            Check(target.Health.Value<hp && typeof(AstralEnemy).GetField("planetKnockback",Hidden).GetValue(target)!=null,"fifteenth hit causes Neptune wave damage and knockback");
+            Call(player,"RegisterPlanetWeaponHit");yield return Wait(.9f);
+            Check(target.Health.Value==hp,"Neptune wave runs toward the aim, not around the hero");
+            Set(player,"planetAim",Vector3.forward);
+            for(int i=0;i<15;i++) Call(player,"RegisterPlanetWeaponHit");
+            yield return Until(()=>target.Health.Value<hp,2);
+            Check(typeof(AstralEnemy).GetField("planetKnockback",Hidden).GetValue(target)!=null,"Neptune wave reaches an enemy in front along the ground with damage and knockback");
             Fixture("pluto","anchor","lumen");target.Health.Value=1;Vector3 death=target.transform.position;target.TakeDamage(100);
             var clouds=(System.Collections.IList)typeof(AstralPlayer).GetField("plutoClouds",Hidden).GetValue(player);
             Check(clouds.Count==1,"nearby enemy death creates a Pluto cloud through the real death hook");

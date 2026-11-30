@@ -51,12 +51,12 @@ namespace Astral
                 if(!valid) { MarsResolveClientRpc(cast.Token,false);pendingMars.RemoveAt(i);continue; }
                 if(Time.time<cast.At) continue;
                 float damage=CombatDamage.Mars(cast.Spec.Damage).Evaluate(Stats);
-                foreach(var enemy in FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None))
+                foreach(var enemy in AstralEnemy.Snapshot)
                 {
                     if(enemy.IsSpawned && enemy.Health.Value>0 && enemy.HasDistributedBody)
                     {
                         if(!TryDistributedPlanetArea(enemy,cast.Point,cast.Spec.AreaRadius,.3f,out var contact)) continue;
-                        enemy.TakeDamage(damage,this);
+                        enemy.TakeDamage(damage,this,DamageSource.ForItem("mars"));
                         PlanetCueClientRpc((byte)PlanetVfxIdentity.Mars,contact,.45f,false);
                         if(enemy) enemy.ApplySlow(cast.Spec.Slow,cast.Spec.SlowDuration);
                         continue; // One logical enemy is struck once, even when several clots overlap.
@@ -64,7 +64,7 @@ namespace Astral
                     if(!enemy.IsSpawned || enemy.Health.Value<=0 || Mathf.Abs(enemy.transform.position.y-cast.Point.y)>3) continue;
                     Vector3 delta=enemy.transform.position-cast.Point;delta.y=0;
                     if(delta.sqrMagnitude>cast.Spec.AreaRadius*cast.Spec.AreaRadius || Physics.Linecast(cast.Point+Vector3.up*.3f,enemy.transform.position+Vector3.up*.7f,~(1<<2),QueryTriggerInteraction.Ignore)) continue;
-                    enemy.TakeDamage(damage,this);
+                    enemy.TakeDamage(damage,this,DamageSource.ForItem("mars"));
                     PlanetCueClientRpc((byte)PlanetVfxIdentity.Mars,enemy.CombatCenter,.45f,false);
                     if(enemy) enemy.ApplySlow(cast.Spec.Slow,cast.Spec.SlowDuration);
                 }

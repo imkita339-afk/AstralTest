@@ -1,0 +1,134 @@
+{
+ "version": 1,
+ "length": 1.1741,
+ "front": 0.40993,
+ "bottom": 0.0,
+ "joints": [
+  {
+   "bone": "Head",
+   "s": 0.08539,
+   "forward": 0.34035,
+   "up": 0.09798,
+   "tangentForward": 0.70644,
+   "tangentUp": -0.70773,
+   "radius": 0.07492
+  },
+  {
+   "bone": "Neck",
+   "s": 0.21268,
+   "forward": 0.22986,
+   "up": 0.15709,
+   "tangentForward": 0.99404,
+   "tangentUp": -0.10898,
+   "radius": 0.10932
+  },
+  {
+   "bone": "Chest",
+   "s": 0.31741,
+   "forward": 0.12967,
+   "up": 0.13112,
+   "tangentForward": 0.92527,
+   "tangentUp": 0.3793,
+   "radius": 0.10521
+  },
+  {
+   "bone": "Body",
+   "s": 0.44147,
+   "forward": 0.00894,
+   "up": 0.11112,
+   "tangentForward": 0.99817,
+   "tangentUp": -0.06047,
+   "radius": 0.10981
+  },
+  {
+   "bone": "Tail_01",
+   "s": 0.54193,
+   "forward": -0.08667,
+   "up": 0.08422,
+   "tangentForward": 0.91794,
+   "tangentUp": 0.3967,
+   "radius": 0.08441
+  },
+  {
+   "bone": "Tail_02",
+   "s": 0.6204,
+   "forward": -0.16209,
+   "up": 0.06491,
+   "tangentForward": 0.99962,
+   "tangentUp": 0.02347,
+   "radius": 0.06345
+  },
+  {
+   "bone": "Tail_03",
+   "s": 0.69886,
+   "forward": -0.24033,
+   "up": 0.06862,
+   "tangentForward": 0.99871,
+   "tangentUp": -0.04984,
+   "radius": 0.05714
+  },
+  {
+   "bone": "Tail_04",
+   "s": 0.77733,
+   "forward": -0.31687,
+   "up": 0.08357,
+   "tangentForward": 0.95031,
+   "tangentUp": -0.31126,
+   "radius": 0.0541
+  },
+  {
+   "bone": "Tail_05",
+   "s": 0.85579,
+   "forward": -0.39079,
+   "up": 0.10905,
+   "tangentForward": 0.97979,
+   "tangentUp": -0.20003,
+   "radius": 0.05253
+  },
+  {
+   "bone": "Tail_06",
+   "s": 0.93426,
+   "forward": -0.46868,
+   "up": 0.10545,
+   "tangentForward": 0.99302,
+   "tangentUp": 0.11797,
+   "radius": 0.04579
+  },
+  {
+   "bone": "Tail_07",
+   "s": 1.01272,
+   "forward": -0.54382,
+   "up": 0.08367,
+   "tangentForward": 0.96188,
+   "tangentUp": 0.27346,
+   "radius": 0.03425
+  },
+  {
+   "bone": "Tail_08",
+   "s": 1.09119,
+   "forward": -0.61891,
+   "up": 0.06091,
+   "tangentForward": 0.95758,
+   "tangentUp": 0.28815,
+   "radius": 0.0276
+  },
+  {
+   "bone": "Tail_09",
+   "s": 1.16966,
+   "forward": -0.69559,
+   "up": 0.05639,
+   "tangentForward": 0.94318,
+   "tangentUp": -0.33226,
+   "radius": 0.01828
+  },
+  {
+   "bone": "Tail_10",
+   "s": 1.24812,
+   "forward": -0.7552,
+   "up": 0.0995,
+   "tangentForward": 0.28602,
+   "tangentUp": -0.94527,
+   "radius": 0.0121
+  }
+ ]
+}

@@ -1,0 +1,90 @@
+{
+ "version": 1,
+ "length": 1.19972,
+ "front": 0.5499,
+ "bottom": 0.0,
+ "spinner": "Drill",
+ "joints": [
+  {
+   "bone": "Head",
+   "s": 0.22592,
+   "forward": 0.32466,
+   "up": 0.1092,
+   "tangentForward": 0.98956,
+   "tangentUp": -0.14405,
+   "radius": 0.08531
+  },
+  {
+   "bone": "Segment_01",
+   "s": 0.51811,
+   "forward": 0.0343,
+   "up": 0.10473,
+   "tangentForward": 0.99817,
+   "tangentUp": 0.05977,
+   "radius": 0.07872
+  },
+  {
+   "bone": "Segment_02",
+   "s": 0.64362,
+   "forward": -0.09111,
+   "up": 0.10105,
+   "tangentForward": 0.99998,
+   "tangentUp": 0.00617,
+   "radius": 0.07178
+  },
+  {
+   "bone": "Segment_03",
+   "s": 0.7611,
+   "forward": -0.20857,
+   "up": 0.10105,
+   "tangentForward": 1.0,
+   "tangentUp": -0.00179,
+   "radius": 0.06747
+  },
+  {
+   "bone": "Segment_04",
+   "s": 0.87356,
+   "forward": -0.321,
+   "up": 0.10156,
+   "tangentForward": 0.99958,
+   "tangentUp": 0.02907,
+   "radius": 0.0618
+  },
+  {
+   "bone": "Segment_05",
+   "s": 0.97598,
+   "forward": -0.42338,
+   "up": 0.10103,
+   "tangentForward": 0.99936,
+   "tangentUp": 0.03566,
+   "radius": 0.05307
+  },
+  {
+   "bone": "Segment_06",
+   "s": 1.06133,
+   "forward": -0.50866,
+   "up": 0.09888,
+   "tangentForward": 0.99835,
+   "tangentUp": -0.05287,
+   "radius": 0.03973
+  },
+  {
+   "bone": "Segment_07",
+   "s": 1.12659,
+   "forward": -0.57379,
+   "up": 0.09654,
+   "tangentForward": 0.99333,
+   "tangentUp": 0.1131,
+   "radius": 0.02451
+  },
+  {
+   "bone": "Segment_08",
+   "s": 1.1788,
+   "forward": -0.62586,
+   "up": 0.09599,
+   "tangentForward": 0.98994,
+   "tangentUp": -0.13976,
+   "radius": 0.00892
+  }
+ ]
+}

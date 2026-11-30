@@ -8,7 +8,7 @@ namespace Astral.Core
     public enum Affinity { None = 0, Melee = 1, Ranged = 2, Astral = 4, Summon = 8, Nebula = 16 }
     public enum ItemKind { Star, Planet }
     public enum AttributeKind { Gravis, Lux, Reson, Totum }
-    public enum WeaponForm { Core, Heavy, Twin, Emitter, Aegis, Sword }
+    public enum WeaponForm { Core, Heavy, Twin, Emitter, Aegis, Sword, Imprint, Firearm }
     public enum WeaponTechnique { Strike=0, Focus=1, Decay=2 }
 
     [Serializable]

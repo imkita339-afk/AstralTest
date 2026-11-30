@@ -75,6 +75,7 @@ namespace Astral
         public void Interact()
         {
             if(!IsSpawned || !IsOwner) return;
+            if(NearImprintGate(out var gateOwner,out int gate)) { UseImprintGateServerRpc(gateOwner.NetworkObjectId,gate);return; }
             int slot=NearbyTreasureSlot();
             if(slot>=0) CollectTreasureStarServerRpc(TreasureStars[slot].FloorRevision,slot);
             else InteractServerRpc();

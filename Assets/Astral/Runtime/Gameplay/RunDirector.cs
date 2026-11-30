@@ -31,7 +31,22 @@ namespace Astral
         readonly HashSet<ulong> awaitingFloorStart=new HashSet<ulong>();
         float timer;
         bool victoryRecorded;
-        public static AstralPlayer[] Players => FindObjectsByType<AstralPlayer>(FindObjectsSortMode.None).Where(p=>p.IsSpawned).ToArray();
+        // Read dozens of times per frame (AI, culling, HUD): scan the scene at most once per frame.
+        // Every rebuild is a fresh array, so callers that keep or iterate it are never disturbed.
+        static AstralPlayer[] players=System.Array.Empty<AstralPlayer>();
+        static int playersFrame=-1;
+        public static AstralPlayer[] Players
+        {
+            get
+            {
+                if(playersFrame!=Time.frameCount || System.Array.Exists(players,p=>!p || !p.IsSpawned))
+                {
+                    players=FindObjectsByType<AstralPlayer>(FindObjectsSortMode.None).Where(p=>p.IsSpawned).ToArray();
+                    playersFrame=Time.frameCount;
+                }
+                return players;
+            }
+        }
         void Awake() { Instance=this; }
         public override void OnNetworkSpawn()
         {
@@ -75,12 +90,22 @@ namespace Astral
         void CancelFloor()
         {
             Attacks.Clear();
-            foreach(var enemy in FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None))
+            foreach(var enemy in AstralEnemy.Snapshot)
                 if(enemy.IsSpawned) { enemy.CancelAttack();enemy.NetworkObject.Despawn(); }
             foreach(var player in Players) player.CancelFloorEffects();
         }
         public static bool Ended(RunPhase phase) => phase==RunPhase.Won || phase==RunPhase.Lost || phase==RunPhase.SliceComplete;
-        public string BiomeName => AstralSession.Instance.Catalog.Biome(Floor.Value.Biome).DisplayName;
+        public string BiomeName
+        {
+            get
+            {
+                var catalog=AstralSession.Instance.Catalog;var world=SectorWorld.Instance;
+                if(!world || !world.MixedBiomes) return catalog.Biome(Floor.Value.Biome).DisplayName;
+                // The zone around the local hero, plus how many other biomes share this floor.
+                var here=AstralPlayer.Local ? world.BiomeAt(AstralPlayer.Local.transform.position) : Floor.Value.Biome;
+                return catalog.Biome(here).DisplayName+" +"+(world.FloorBiomes.Count()-1);
+            }
+        }
         public string ExitName => Floor.Value.LocalFloor==1 ? "Лифт" : "Портал";
         public bool HasNextStage => Floor.Value.Mode==RunMode.Endless || Floor.Value.Stage<AstralSession.Instance.Catalog.Run.FollowingStages.Length;
         void OnPhase(RunPhase old,RunPhase current)
@@ -99,14 +124,14 @@ namespace Astral
             var players=Players;
             if(players.Length==0) return;
             if(players.All(p=>p.Health.Value<=0)) { CancelFloor(); Phase.Value=RunPhase.Lost; return; }
-            if(AdminTraining.Value) { Phase.Value=RunPhase.Combat;Remaining.Value=FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None).Count(e=>e.IsSpawned && e.Health.Value>0);return; }
+            if(AdminTraining.Value) { Phase.Value=RunPhase.Combat;Remaining.Value=AstralEnemy.Snapshot.Count(e=>e.IsSpawned && e.Health.Value>0);return; }
             if(Phase.Value==RunPhase.Arrival)
             {
                 timer-=Time.deltaTime;
                 if(timer<=0) Phase.Value=RunPhase.Sanctuary;
                 return;
             }
-            var enemies=FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None).Where(e=>e.IsSpawned && e.Health.Value>0).ToArray();
+            var enemies=AstralEnemy.Snapshot.Where(e=>e.IsSpawned && e.Health.Value>0).ToArray();
             var world=SectorWorld.Instance;
             for(int site=1;site<world.Layout.Rooms.Count;site++)
             {
@@ -138,7 +163,7 @@ namespace Astral
                 }
                 else StartCombat(player,players);
             }
-            var alive=FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None).Where(e=>e.IsSpawned && e.Health.Value>0).ToArray();
+            var alive=AstralEnemy.Snapshot.Where(e=>e.IsSpawned && e.Health.Value>0).ToArray();
             Remaining.Value=alive.Length;
             Phase.Value=Remaining.Value>0 ? RunPhase.Combat : RunPhase.Sanctuary;
         }
@@ -165,7 +190,8 @@ namespace Astral
                 Vector3 p=center+new Vector3(Mathf.Cos(angle)*10,1,Mathf.Sin(angle)*10);
                 var go=Instantiate(AstralSession.Instance.EnemyPrefab,p,Quaternion.identity);
                 var enemy=go.GetComponent<AstralEnemy>();
-                var pool=catalog.Biome(Floor.Value.Biome).Enemies;
+                // Mixed floors: each site fights the fauna of its own biome zone.
+                var pool=catalog.Biome(world.RoomBiome(ActiveRoom.Value)).Enemies;
                 // Seeded mixed packs give ranged pressure and close attackers complementary positions.
                 int choice=(TowerRoute.EncounterChoice(Floor.Value.EncounterSeed,ActiveRoom.Value,0,pool.Length)+i)%pool.Length;
                 enemy.RoleIndex=System.Array.IndexOf(catalog.Enemies,pool[choice]);
@@ -208,9 +234,36 @@ namespace Astral
                 next.Stage++;
                 next.LocalFloor=1;
             }
+            AssignZone(ref next,Floor.Value);
             next.Revision++;PublishFloor(next);
             foreach(var p in Players) { p.MergeStarsForFloor();p.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(new Vector3((p.OwnerClientId%4)*2,0,0),3)); p.Recover(.3f); }
             return true;
+        }
+        // Endless mode: the second floor of a stage previews the next biome near its exit; the
+        // first floor of a new stage begins in the remains of the biome the party just left.
+        static void AssignZone(ref RunFloorState next,RunFloorState previous)
+        {
+            next.Zoned=false;next.ZoneAtExit=false;next.ZoneBiome=next.Biome;
+            if(next.Mode!=RunMode.Endless || next.GlobalFloor<2) return;
+            BiomeId zone;bool atExit=next.LocalFloor>=TowerRoute.FloorsPerStage;
+            if(atExit) zone=NextStageBiome(next);
+            else zone=previous.Biome;
+            if(zone==next.Biome)
+            {
+                var primary=next.Biome;
+                var biomes=AstralSession.Instance.Catalog.Biomes.Where(b=>b && b.Id!=primary).Select(b=>b.Id).Distinct().ToArray();
+                if(biomes.Length==0) return;
+                zone=biomes[(int)((uint)next.DressingSeed%(uint)biomes.Length)];
+            }
+            next.Zoned=true;next.ZoneAtExit=atExit;next.ZoneBiome=zone;
+        }
+        static BiomeId NextStageBiome(RunFloorState floor)
+        {
+            var catalog=AstralSession.Instance.Catalog;var stages=catalog.Run.FollowingStages;
+            if(floor.Stage<stages.Length) return stages[floor.Stage].Biome.Id;
+            var biomes=catalog.Biomes.Where(b=>b).Select(b=>b.Id).Distinct().ToArray();
+            int current=System.Array.IndexOf(biomes,floor.Biome);
+            return biomes[(current+1)%biomes.Length];
         }
         public void OnBossDefeated(Vector3 point)
         {

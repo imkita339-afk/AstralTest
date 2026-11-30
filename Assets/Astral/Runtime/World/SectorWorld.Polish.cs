@@ -25,7 +25,8 @@ namespace Astral
             polishResources=scope.GetComponent<WorldPolishResourceOwner>();
             if(!polishResources)polishResources=scope.gameObject.AddComponent<WorldPolishResourceOwner>();
             polishResources.Own(terrainLive);
-            if(terrainLive && terrainLive.HasProperty("_BiomeStyle"))terrainLive.SetFloat("_BiomeStyle",(float)CurrentBiome);
+            // The shared ground keeps the floor's primary style even while a zone is being dressed.
+            if(terrainLive && terrainLive.HasProperty("_BiomeStyle"))terrainLive.SetFloat("_BiomeStyle",(float)PrimaryBiome);
         }
         void TrackWorldMaterial(Material clone) { RefreshPolishScope();polishResources.Own(clone); }
         string ResolveWorldFamily(string requested)

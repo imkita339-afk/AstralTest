@@ -11,15 +11,15 @@ namespace Astral
         static readonly Color Steel=new Color(.44f,.70f,.95f), Opal=new Color(.78f,.98f,1);
         static readonly Color Ink=new Color(.44f,.22f,.71f), Lilac=new Color(.92f,.76f,1);
         static readonly Vector2 WhiteTexel=new Vector2(.5f,.5f);
-        readonly List<Vector3> vertices=new List<Vector3>(256);
-        readonly List<Color32> colors=new List<Color32>(256);
-        readonly List<Vector2> uv=new List<Vector2>(256);
-        readonly List<int> triangles=new List<int>(1280);
+        readonly List<Vector3> vertices=new List<Vector3>(1024);
+        readonly List<Color32> colors=new List<Color32>(1024);
+        readonly List<Vector2> uv=new List<Vector2>(1024);
+        readonly List<int> triangles=new List<int>(4096);
         Mesh mesh;
         MeshRenderer surface;
         Color baseTint,edgeTint;
         float opacity;
-        const float Afterglow=.56f,ReducedAfterglow=.095f;
+        const float Afterglow=.66f,ReducedAfterglow=.095f;
         // At the fastest supported cadence five slots cover the live cut and all fading cuts.
         readonly Trace[] traces=new Trace[5];
         int nextTrace;
@@ -127,6 +127,13 @@ namespace Astral
 
             surface.enabled=triangles.Count>0;
             if(!surface.enabled) return false;
+            // Never upload a broken mesh: one non-finite vertex corrupts the bounds of the whole stroke.
+            for(int i=0;i<vertices.Count;i++)
+            {
+                var v=vertices[i];
+                if(float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z)) continue;
+                surface.enabled=false;return false;
+            }
             mesh.Clear();
             mesh.SetVertices(vertices);mesh.SetColors(colors);mesh.SetUVs(0,uv);
             mesh.SetTriangles(triangles,0,true);
@@ -140,34 +147,49 @@ namespace Astral
             float fade=Mathf.Clamp01((end+memory-phase)/memory);
             bool cut=stroke.Action==SwordAction.Slash || stroke.Blink;
             Vector3 exit=stroke.Blink ? Quaternion.Inverse(drawing.Facing)*(stroke.BlinkDestination-stroke.Origin) : Vector3.zero;
-            int steps=reduced ? 5 : 24;
-            for(int i=0;i<=steps;i++)
+            int steps=reduced ? 5 : 28;
+            Color savedBase=baseTint,savedEdge=edgeTint;
+            // Layer 0 is a wide, faint haze of displaced starlight behind the crisp edge (layer 1).
+            for(int layer=reduced ? 1 : 0;layer<2;layer++)
             {
-                float t=(float)i/steps;
-                float sample=Mathf.Lerp(tail,head,t);
-                BladePose pose=SwordAttackAnimation.Pose(stroke,sample,tier>=2,length,arc);
-                Vector3 axis=pose.Axis;
-                Vector3 foot=stroke.Blink ? exit : cut ? drawing.SlashOffset(sample) : Vector3.forward*SwordMotion.Advance(stroke,sample);
-                float belly=Mathf.Sin(t*Mathf.PI);
-                if(cut)
+                bool haze=layer==0;
+                if(haze) { baseTint=Color.Lerp(savedBase,savedEdge,.35f);edgeTint=Color.Lerp(savedEdge,Color.white,.15f); }
+                else { baseTint=savedBase;edgeTint=savedEdge; }
+                float hazeTail=haze ? Mathf.Max(start,phase-memory*1.35f) : tail;
+                if(head-hazeTail<.001f) continue;
+                for(int i=0;i<=steps;i++)
                 {
-                    bool overhead=!stroke.Blink && stroke.Combo==2;
-                    Vector3 normal=Vector3.ProjectOnPlane(overhead ? Vector3.right : Vector3.up,axis).normalized;
-                    Vector3 center=foot+pose.Grip+axis*(length*(.78f+.16f*t));
-                    float width=length*(reduced ? .068f : .29f)*belly;
-                    Section(center,axis*width,normal*(belly*.075f),fade*(.37f+.63f*t),i);
-                }
-                else
-                {
-                    Vector3 tip=foot+pose.Grip+axis*(length*.98f);
-                    Section(tip,Vector3.right*(belly*(reduced ? .047f : .11f)),Vector3.up*(.054f*belly),fade*(.22f+.78f*t),i);
+                    float t=(float)i/steps;
+                    float sample=Mathf.Lerp(hazeTail,head,t);
+                    BladePose pose=SwordAttackAnimation.Pose(stroke,sample,tier>=2,length,arc);
+                    Vector3 axis=pose.Axis;
+                    Vector3 foot=stroke.Blink ? exit : cut ? drawing.SlashOffset(sample) : Vector3.forward*SwordMotion.Advance(stroke,sample);
+                    float belly=Mathf.Sin(t*Mathf.PI);
+                    // A slightly sharper leading end: most of the light sits just behind the blade.
+                    // sin(pi) is a tiny negative float; a fractional power of it is NaN.
+                    float lead=Mathf.Pow(Mathf.Max(0,belly),.75f)*(.55f+.45f*t);
+                    if(cut)
+                    {
+                        bool overhead=!stroke.Blink && stroke.Combo==2;
+                        Vector3 normal=Vector3.ProjectOnPlane(overhead ? Vector3.right : Vector3.up,axis).normalized;
+                        Vector3 center=foot+pose.Grip+axis*(length*(haze ? .70f+.18f*t : .78f+.16f*t));
+                        float width=length*(reduced ? .068f : haze ? .52f : .33f)*lead;
+                        Section(center,axis*width,normal*(lead*(haze ? .16f : .085f)),fade*(haze ? .30f : 1)*(.37f+.63f*t),i);
+                    }
+                    else
+                    {
+                        Vector3 tip=foot+pose.Grip+axis*(length*.98f);
+                        float spread=haze ? .30f : reduced ? .047f : .13f;
+                        Section(tip,Vector3.right*(lead*spread),Vector3.up*((haze ? .16f : .06f)*lead),fade*(haze ? .34f : 1)*(.22f+.78f*t),i);
+                    }
                 }
             }
+            baseTint=savedBase;edgeTint=savedEdge;
             if(reduced || stroke.Blink || !cut) return;
             // Stars peel away from specific points on the cutting edge and drift a few centimetres.
-            for(int i=0;i<6;i++)
+            for(int i=0;i<10;i++)
             {
-                float birth=Mathf.Lerp(start,end,(i+.5f)/6);
+                float birth=Mathf.Lerp(start,end,(i+.5f)/10);
                 float age=(phase-birth)/.23f;
                 if(age<0 || age>=1) continue;
                 var pose=SwordAttackAnimation.Pose(stroke,birth,tier>=2,length,arc);

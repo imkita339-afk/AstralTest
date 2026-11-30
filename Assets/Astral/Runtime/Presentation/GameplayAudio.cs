@@ -5,28 +5,47 @@ namespace Astral
     internal enum GameSound : byte
     {
         Swing, Pulse, Miss, Hit, HammerLift, HammerSwing, HammerHit, HammerGround,
-        Hurt, Parry, Dash, Land, Inventory, EnemyWindup, EnemyStrike, StepStone, StepSpore, StepMetal
+        Hurt, Parry, Dash, Land, Inventory, EnemyWindup, EnemyStrike, StepStone, StepSpore, StepMetal,
+        Thrust, Blink
     }
 
     internal sealed class GameplayAudio : MonoBehaviour
     {
         sealed class Cue
         {
-            public readonly AudioClip Clip, Alternative;
-            public readonly float Gain, Range, Retrigger;
+            public readonly AudioClip[] Clips;
+            public readonly float Gain, Range, Retrigger, PitchSpread;
             public readonly int Priority, Limit;
             public readonly bool AtPoint;
-            public bool UseAlternative;
+            int last = -1;
 
             public Cue(GameSound sound, float gain, int priority, float range, float retrigger,
-                       int limit = 3, bool atPoint = false, bool variants = false)
+                       int limit = 3, bool atPoint = false, float pitchSpread = .034f)
             {
+                // Variants are optional: Swing, SwingB, SwingC... Picking never repeats the previous take.
                 string path = "GameplayAudio/" + sound;
-                Clip = Resources.Load<AudioClip>(path);
-                Alternative = variants ? Resources.Load<AudioClip>(path + "B") : null;
-                if (!Clip || (variants && !Alternative)) Debug.LogError("Missing gameplay audio: " + path);
+                var found = new System.Collections.Generic.List<AudioClip>();
+                var first = Resources.Load<AudioClip>(path);
+                if (first) found.Add(first);
+                for (char suffix = 'B'; suffix <= 'F'; suffix++)
+                {
+                    var clip = Resources.Load<AudioClip>(path + suffix);
+                    if (!clip) break;
+                    found.Add(clip);
+                }
+                if (found.Count == 0) Debug.LogError("Missing gameplay audio: " + path);
+                Clips = found.ToArray();
                 Gain = gain; Priority = priority; Range = range; Retrigger = retrigger;
-                Limit = limit; AtPoint = atPoint;
+                Limit = limit; AtPoint = atPoint; PitchSpread = pitchSpread;
+            }
+            public AudioClip Clip => Clips.Length > 0 ? Clips[0] : null;
+            public AudioClip Next(System.Random random)
+            {
+                if (Clips.Length <= 1) return Clip;
+                int pick = random.Next(Clips.Length - 1);
+                if (pick >= last) pick++;
+                last = pick;
+                return Clips[pick];
             }
         }
 
@@ -53,31 +72,34 @@ namespace Astral
         void Awake()
         {
             instance = this;
-            cues = new Cue[(int)GameSound.StepMetal + 1];
+            cues = new Cue[System.Enum.GetValues(typeof(GameSound)).Length];
             void Add(GameSound sound, float gain, int priority, float range, float retrigger,
-                     int limit = 3, bool atPoint = false, bool variants = false)
-                => cues[(int)sound] = new Cue(sound, gain, priority, range, retrigger, limit, atPoint, variants);
+                     int limit = 3, bool atPoint = false, float pitch = .034f)
+                => cues[(int)sound] = new Cue(sound, gain, priority, range, retrigger, limit, atPoint, pitch);
 
             // Unity's lower numeric priorities are more important. Leave headroom for
             // damage and telegraphs when several players strike the same pack.
-            Add(GameSound.Swing,       .38f, 98, 20, .060f, variants: true);
+            Add(GameSound.Swing,       .42f, 98, 20, .060f, pitch: .05f);
             Add(GameSound.Pulse,       .42f, 90, 24, .060f);
-            Add(GameSound.Miss,        .28f, 105, 16, .075f);
-            Add(GameSound.Hit,         .66f, 50, 27, .075f, atPoint: true, variants: true);
+            Add(GameSound.Miss,        .26f, 105, 16, .075f, pitch: .06f);
+            Add(GameSound.Hit,         .68f, 50, 27, .075f, atPoint: true, pitch: .05f);
             Add(GameSound.HammerLift,  .32f, 98, 19, .090f);
-            Add(GameSound.HammerSwing, .55f, 80, 29, .100f, variants: true);
-            Add(GameSound.HammerHit,   .78f, 44, 34, .085f, atPoint: true, variants: true);
-            Add(GameSound.HammerGround,.59f, 74, 31, .120f, atPoint: true);
+            Add(GameSound.HammerSwing, .55f, 80, 29, .100f, pitch: .04f);
+            Add(GameSound.HammerHit,   .80f, 44, 34, .085f, atPoint: true, pitch: .04f);
+            Add(GameSound.HammerGround,.62f, 74, 31, .120f, atPoint: true);
             Add(GameSound.Hurt,        .76f, 12, 23, .115f);
             Add(GameSound.Parry,       .60f, 32, 24, .090f);
-            Add(GameSound.Dash,        .53f, 73, 23, .110f);
-            Add(GameSound.Land,        .54f, 96, 19, .150f, variants: true);
+            Add(GameSound.Dash,        .53f, 73, 23, .110f, pitch: .045f);
+            Add(GameSound.Land,        .56f, 96, 19, .150f, pitch: .05f);
             Add(GameSound.Inventory,   .47f, 40,  0, .130f, 1);
             Add(GameSound.EnemyWindup, .60f, 23, 33, .110f, atPoint: true);
-            Add(GameSound.EnemyStrike, .49f, 70, 27, .090f, atPoint: true);
-            Add(GameSound.StepStone, .37f, 118, 14, .055f, atPoint: true);
-            Add(GameSound.StepSpore, .35f, 118, 14, .055f, atPoint: true);
-            Add(GameSound.StepMetal, .35f, 118, 17, .055f, atPoint: true);
+            Add(GameSound.EnemyStrike, .49f, 70, 27, .090f, atPoint: true, pitch: .05f);
+            // Steps rotate through several takes with a wider pitch spread, so a run never ticks.
+            Add(GameSound.StepStone,   .36f, 118, 14, .055f, atPoint: true, pitch: .08f);
+            Add(GameSound.StepSpore,   .34f, 118, 14, .055f, atPoint: true, pitch: .08f);
+            Add(GameSound.StepMetal,   .33f, 118, 17, .055f, atPoint: true, pitch: .07f);
+            Add(GameSound.Thrust,      .72f, 72, 25, .080f, pitch: .035f);
+            Add(GameSound.Blink,       .62f, 70, 27, .080f, pitch: .03f);
 
             if (Camera.main) listener = Camera.main.transform;
             for (int i = 0; i < voices.Length; i++)
@@ -118,11 +140,10 @@ namespace Astral
             source.spatialBlend = spatial ? 1 : 0;
             source.maxDistance = Mathf.Max(8, cue.Range);
             source.priority = priority;
-            source.pitch = .966f + (float)variation.NextDouble() * .068f;
+            source.pitch = 1 + ((float)variation.NextDouble() * 2 - 1) * cue.PitchSpread;
             voice.Gain = MixGain * cue.Gain * strength * (focus ? 1 : .59f);
             source.volume = voice.Gain * (priority >= BackgroundPriority ? backgroundGain : 1);
-            source.clip = cue.UseAlternative && cue.Alternative ? cue.Alternative : cue.Clip;
-            cue.UseAlternative = !cue.UseAlternative;
+            source.clip = cue.Next(variation);
             // Hitscan decides in the swing frame. Let a whiff trail the blade so
             // its air hiss is audible as the outcome of the stroke.
             if (sound == GameSound.Miss) delay += .055f;

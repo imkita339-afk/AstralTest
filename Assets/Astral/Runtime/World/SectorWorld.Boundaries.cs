@@ -7,6 +7,8 @@ namespace Astral
     public sealed partial class SectorWorld
     {
         Material boundaryLive,sealLive,sealTransitionLive;
+        readonly List<Material> boundaryZoneLive=new List<Material>();
+        int ZoneOf(Vector3 point) { ZoneWeights(point,out int first,out _,out _);return first; }
         static readonly float[] boundaryHeights={0,.65f,1.5f,3,6,12,24,48,80};
         readonly List<(int site,int neighbor,GameObject root,Vector3 center,CosmicSealAnimator animation)> combatSeals=new List<(int,int,GameObject,Vector3,CosmicSealAnimator)>();
         public bool IsExitSealed(int site,int neighbor) => combatSeals.Any(g=>g.site==site && g.neighbor==neighbor && g.animation && g.animation.LogicallyClosed);
@@ -42,13 +44,26 @@ namespace Astral
             TrackWorldMaterial(boundaryLive);TrackWorldMaterial(sealLive);TrackWorldMaterial(sealTransitionLive);
             boundaryLive.SetColor("_FogTint",biome.Fog*.65f);
             sealLive.SetColor("_FogTint",biome.Fog*.65f);
+            boundaryZoneLive.Clear();
+            int zones=MixedBiomes ? zoneBiomes.Length : 1;
+            for(int zone=0;zone<zones;zone++)
             {
+                // Mixed floors: each zone's exterior uses its own biome boundary and mist.
+                var owner=MixedBiomes ? zoneBiomes[zone] : biome;
+                var wallMaterial=boundaryLive;
+                if(zone>0)
+                {
+                    if(!owner.BoundaryMaterial) continue;
+                    wallMaterial=new Material(owner.BoundaryMaterial){renderQueue=2000};wallMaterial.SetColor("_FogTint",owner.Fog*.65f);
+                    TrackWorldMaterial(wallMaterial);boundaryZoneLive.Add(wallMaterial);
+                }
                 var vertices=new List<Vector3>();var uv=new List<Vector2>();var indices=new List<int>();var solid=new List<Vector3>();var collision=new List<int>();
                 var mist=new List<Vector3>();float distance=0;
                 // Exactly the clipped terrain's exterior, including both sides of every winding passage.
                 // Shared faces have no segment end caps or overlapping solid boxes to catch a capsule.
                 foreach(var edge in landscapeEdges)
                 {
+                    if(MixedBiomes && ZoneOf((edge.a+edge.b)*.5f)!=zone) continue;
                     Vector3 p=edge.a-Vector3.up*.65f,q=edge.b-Vector3.up*.65f;float length=Vector3.Distance(p,q);
                     AddVisualBoundary(vertices,uv,indices,p,q,distance,distance+length);
                     AddCollisionFace(solid,collision,p,q);distance+=length;
@@ -56,8 +71,8 @@ namespace Astral
                 }
                 if(vertices.Count>0)
                 {
-                    var wall=BoundaryRibbon("Shader boundary / "+biome.Id,generated,vertices,uv,indices,solid,collision,boundaryLive);
-                    BiomeAtmosphere.Create(wall.transform,mist.ToArray(),biome.Id,true);
+                    var wall=BoundaryRibbon("Shader boundary / "+owner.Id,generated,vertices,uv,indices,solid,collision,wallMaterial);
+                    BiomeAtmosphere.Create(wall.transform,mist.ToArray(),owner.Id,true);
                 }
             }
             for(int site=0;site<sitePositions.Length;site++)
@@ -110,7 +125,7 @@ namespace Astral
             moving.AddComponent<MeshFilter>().sharedMesh=gate.GetComponent<MeshFilter>().sharedMesh;
             var transition=moving.AddComponent<MeshRenderer>();transition.sharedMaterial=sealTransitionLive;
             transition.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;transition.receiveShadows=false;
-            var mistRoot=BiomeAtmosphere.Create(gate.transform,mist.ToArray(),biome.Id,true).gameObject;
+            var mistRoot=BiomeAtmosphere.Create(gate.transform,mist.ToArray(),RoomBiome(site),true).gameObject;
             var animation=gate.AddComponent<CosmicSealAnimator>();
             animation.Initialize(gate.GetComponent<Collider>(),gate.GetComponent<Renderer>(),transition,mistRoot);
             combatSeals.Add((site,neighbor,gate,center,animation));

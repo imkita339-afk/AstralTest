@@ -84,6 +84,17 @@ namespace Astral
             if(cube) cube.Present(dt,displacement.sqrMagnitude<9 ? visualRoot.InverseTransformVector(displacement) : Vector3.zero,
                 charge,execute,executing,kick,state.Phase==EnemyAttackPhase.Windup);
         }
+        // Hands the live visual to the death remnant. A split slime gives its separate clots.
+        internal Transform DetachForDeath(bool split,List<Transform> parts)
+        {
+            if(!visualRoot) return null;
+            var root=visualRoot;
+            if(split && swarmVisual)
+                for(int i=0;i<3;i++) { var clot=swarmVisual.ClotBody(i);if(clot) parts.Add(clot); }
+            if(parts.Count==0) parts.Add(root);
+            visualRoot=null;slime=null;swarmVisual=null;cube=null;star=null;
+            return root;
+        }
         void Clear()
         {
             // Laser nodes use the unscaled network root. Their component destroys them on removal.

@@ -48,7 +48,7 @@ namespace Astral
             for(int i=0;i<3;i++)
             {
                 var c=state.Clot(i);var clot=clots[i];bool wasActive=clot.gameObject.activeSelf;
-                clot.gameObject.SetActive(!fusing);warnings[i].enabled=!fusing && (c.Phase==SlimeClotPhase.Windup || c.Phase==SlimeClotPhase.Attacking);
+                clot.gameObject.SetActive(!fusing);warnings[i].enabled=AstralEnemy.ShowAttackTelegraphs && !fusing && (c.Phase==SlimeClotPhase.Windup || c.Phase==SlimeClotPhase.Attacking);
                 if(fusing) continue;
                 Vector3 position=wasActive ? Vector3.Lerp(clot.transform.position,c.Position,1-Mathf.Exp(-25*dt)) : c.Position;
                 clot.transform.position=position;clot.transform.rotation=Quaternion.identity;

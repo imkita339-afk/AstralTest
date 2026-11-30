@@ -1,0 +1,19 @@
+{
+ "version": 1,
+ "body": "Body",
+ "nose": "Nose",
+ "noseToBody": 0.50231,
+ "bodyHeight": 0.3,
+ "legs": [
+  "Leg_FL",
+  "Leg_FR",
+  "Leg_ML",
+  "Leg_MR",
+  "Leg_RL",
+  "Leg_RR"
+ ],
+ "wings": [
+  "Wing_L",
+  "Wing_R"
+ ]
+}

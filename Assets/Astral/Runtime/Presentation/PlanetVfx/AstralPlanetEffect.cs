@@ -14,7 +14,7 @@ namespace Astral
         PlanetMatterView view;
         MoonSurfaceLight moon;
         AstralEnemy targetEnemy;
-        Vector3 point,missilePosition,missileVelocity;
+        Vector3 point,end,missilePosition,missileVelocity;
         EarthBallistics.State motion;
         double motionAt=double.NegativeInfinity,motionExpires;
         float gravity,born,duration,radius;
@@ -43,7 +43,7 @@ namespace Astral
         {
             if(!owner) return;
             var e=Initialize(owner,token,item,kind,point,radius,duration,targetId);
-            e.fearBody=body;
+            e.fearBody=body;e.end=end;
             if(kind==AstralPlanetEffectKind.Missile)
             {
                 // Compatibility for the explicitly labelled old presentation shelf only.
@@ -89,7 +89,9 @@ namespace Astral
         void Draw()
         {
             Vector3 location=point,direction=Vector3.forward;
-            if(kind==AstralPlanetEffectKind.Missile)
+            // Neptune's wave runs from point to end along the ground; the view needs the full path, not a unit vector.
+            if(kind==AstralPlanetEffectKind.Wave) direction=end-point;
+            else if(kind==AstralPlanetEffectKind.Missile)
             {
                 float dt=(float)Math.Max(0,Math.Min(EarthBallistics.MaxPrediction,ServerNow-motionAt));
                 var sample=EarthBallistics.Step(motion,gravity,dt);Vector3 candidate=PlanetFlightMath.U(sample.Position);

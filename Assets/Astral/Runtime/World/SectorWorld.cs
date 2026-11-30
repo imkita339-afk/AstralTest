@@ -39,6 +39,7 @@ namespace Astral
             modelMaterials.Clear();routePaint.Clear();
             generated=new GameObject("Generated floor / "+seed).transform; generated.SetParent(transform,false);
             Layout=FloorLayout.GenerateOpen(seed,AstralSession.Instance.Catalog.RoomCount,state.EndBoss);
+            AssignZones();fogInitialized=false;
             PrepareLandscape(seed);
             BuildLandscape();
             var rng=new System.Random(state.DressingSeed);
@@ -46,16 +47,22 @@ namespace Astral
             {
                 Transform root=generated;
                 generated=new GameObject("Biome module "+i).transform;generated.SetParent(root,false);modules.Add((i,generated.gameObject));
+                // Each site is dressed in its own zone's biome; the floor's primary returns after.
+                biome=RoomBiomeAsset(i);
                 BuildLandmark(i,rng);DressRoom(i,rng);CombineDecoration();generated=root;
+                biome=primaryBiome;
             }
+            BuildZoneThresholds();
             PortalPosition=Position(Layout.End)+Vector3.up*.2f;
             portal=new GameObject("Floor exit").transform; portal.SetParent(generated,false);
+            biome=RoomBiomeAsset(Layout.End); // the exit belongs to its own site's zone
             BuildTransition();
             var ring=CosmicVisuals.Line("Exit ring",portal,biome.Accent,.15f);
             CosmicVisuals.Ring(ring,PortalPosition,2.4f);
-            var beacon=CosmicVisuals.Line("Exit beacon",portal,new Color(.48f,.85f,.9f),.12f);
-            beacon.SetPosition(0,PortalPosition); beacon.SetPosition(1,PortalPosition+Vector3.up*14);
+            // The exit reads from across the floor as a soft light column, in the biome of its site.
+            ExitPortalVfx.Create(portal,PortalPosition,Color.Lerp(RoomBiomeAsset(Layout.End).Accent,new Color(.48f,.85f,.9f),.45f),floorState.LocalFloor!=1);
             portal.gameObject.SetActive(false);
+            biome=primaryBiome;
             BuildSky(rng);BuildTower(rng);BuildBoundaryWalls();
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;RenderSettings.ambientLight=new Color(.43f,.4f,.48f);RenderSettings.reflectionIntensity=.15f;
             if(Camera.main) Camera.main.backgroundColor=biome.Fog*.65f;
@@ -64,10 +71,10 @@ namespace Astral
                 light.color=new Color(.96f,.85f,.77f);light.intensity=1.15f;
                 light.shadows=LightShadows.Soft;light.shadowStrength=.36f;
                 light.shadowBias=.045f;light.shadowNormalBias=.3f;
-                light.shadowResolution=UnityEngine.Rendering.LightShadowResolution.High;
+                // Resolution, distance and cascades follow PerformanceDirector's current tier.
+                light.shadowResolution=UnityEngine.Rendering.LightShadowResolution.FromQualitySettings;
             }
-            QualitySettings.shadows=ShadowQuality.All;QualitySettings.shadowResolution=ShadowResolution.High;
-            QualitySettings.shadowDistance=65;QualitySettings.shadowCascades=4;
+            PerformanceDirector.ApplyQuality();
             Physics.SyncTransforms();
         }
         void BuildLandmark(int index,System.Random rng)
@@ -163,7 +170,9 @@ namespace Astral
             CullModules();
             SyncCombatSeals();
             SyncTerrainEffects();
+            BlendZoneAtmosphere();
             if(boundaryLive && AstralSession.Instance) boundaryLive.SetFloat("_Motion",AstralSession.Instance.ReducedEffects ? 0 : 1);
+            if(AstralSession.Instance) foreach(var zoneWall in boundaryZoneLive) if(zoneWall) zoneWall.SetFloat("_Motion",AstralSession.Instance.ReducedEffects ? 0 : 1);
             if(Camera.main)
             {
                 Camera.main.farClipPlane=170;

@@ -23,6 +23,7 @@ namespace AstralLauncher
         public string published_at { get; set; }
         public bool draft { get; set; }
         public bool prerelease { get; set; }
+        public string body { get; set; }
         public ReleaseAsset[] assets { get; set; }
     }
 
@@ -57,6 +58,7 @@ namespace AstralLauncher
         public GameVersion Version { get; set; }
         public Uri Download { get; set; }
         public long Size { get; set; }
+        public string Notes { get; set; }
     }
 
     sealed class GameUpdate
@@ -161,8 +163,26 @@ namespace AstralLauncher
                     Digest = asset.digest.ToLowerInvariant()
                 },
                 Download = download,
-                Size = asset.size
+                Size = asset.size,
+                Notes = Summary(release.body)
             };
+        }
+
+        // The first paragraph of the release notes, stripped of Markdown, is
+        // shown under the update status as a short "what's new" line.
+        public static string Summary(string body)
+        {
+            if (string.IsNullOrWhiteSpace(body)) return null;
+            foreach (var line in Regex.Split(body, @"\r?\n"))
+            {
+                string text = line.Trim();
+                if (text.Length == 0 || text.StartsWith("#") || text.StartsWith("<!--")) continue;
+                text = Regex.Replace(text, @"\[([^\]]*)\]\([^)]*\)", "$1");
+                text = Regex.Replace(text, @"[*_`]+", "").TrimStart('-', ' ');
+                if (text.Length > 220) text = text.Substring(0, 217).TrimEnd() + "…";
+                return text.Length == 0 ? null : text;
+            }
+            return null;
         }
 
         public static Uri PublishedAssetUri(ReleaseAsset asset, string name)

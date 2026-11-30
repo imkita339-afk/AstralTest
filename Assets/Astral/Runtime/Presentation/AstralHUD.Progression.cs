@@ -62,9 +62,9 @@ namespace Astral
             }
             else
             {
-                Move("Удар",Player.WeaponImpact(false));
+                Move(Player.HasImprint ? "Печать" : Player.HasFirearm ? (Player.Gun.Pellets>1 ? "Дробина" : "Выстрел") : "Удар",Player.WeaponImpact(false));
                 if(Player.HasSword) Move("Выпад",Player.WeaponImpact(true));
-                else if(Player.Evolution.Value>=3) Move("Усиленный удар",Player.WeaponImpact(true));
+                else if(Player.Evolution.Value>=3 && !Player.HasImprint && !Player.HasFirearm) Move("Усиленный удар",Player.WeaponImpact(true));
                 if(!Player.HasSword && Player.ActiveTechnique==WeaponTechnique.Decay) Move("За 0,5 с распада · 1 слой",CombatDamage.DecayTick);
             }
 
@@ -80,7 +80,7 @@ namespace Astral
                     float rate=actual ? Player.HammerRate : GravihammerRules.AttacksPerSecond(stats.Reson+points)-Player.HammerRate;
                     Effect("Темп",(actual ? "" : "+")+rate.ToString("0.###")+" уд/с");
                 }
-                else Effect("Темп","+"+(points*StarProgression.AttackPerPoint*100).ToString("0.#")+"%");
+                else Effect("Темп","+"+(points*(Player.HasFirearm ? FirearmRules.RatePerReson : StarProgression.AttackPerPoint)*100).ToString("0.#")+"%");
                 Effect("Движение","+"+(points*StarProgression.MovePerPoint*100).ToString("0.#")+"%");
             }
             if(kind==AttributeKind.Totum) Effect("Здоровье",actual ? Player.MaxHealth.ToString("0.#") : "+"+(points*StarProgression.HealthPerPoint).ToString("0.#"));

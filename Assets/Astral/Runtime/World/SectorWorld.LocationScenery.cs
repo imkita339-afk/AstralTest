@@ -109,16 +109,19 @@ namespace Astral
             if (!prop) return null;
             Quaternion ground = biome.Id == BiomeId.Mycelium ? Quaternion.identity : Quaternion.FromToRotation(Vector3.up, SurfaceNormal(surface));
             prop.localRotation = ground * Quaternion.Euler(0, yaw, 0) * Quaternion.Euler(pitch, 0, roll);
-            var box = prop.GetComponent<BoxCollider>();
-            if (box)
+            var boxes = prop.GetComponentsInChildren<BoxCollider>();
+            if (boxes.Length > 0)
             {
-                // Include the offset of the tilted box centre relative to the planted pivot.
-                Vector3 half = box.size * .5f;
+                // Include the offset of the tilted boxes' centre relative to the planted pivot.
                 var bounds = new Bounds(prop.position, Vector3.zero);
-                foreach (int x in new[] { -1, 1 })
-                foreach (int y in new[] { -1, 1 })
-                foreach (int z in new[] { -1, 1 })
-                    bounds.Encapsulate(prop.TransformPoint(box.center + Vector3.Scale(half, new Vector3(x, y, z))));
+                foreach (var box in boxes)
+                {
+                    Vector3 half = box.size * .5f;
+                    foreach (int x in new[] { -1, 1 })
+                    foreach (int y in new[] { -1, 1 })
+                    foreach (int z in new[] { -1, 1 })
+                        bounds.Encapsulate(box.transform.TransformPoint(box.center + Vector3.Scale(half, new Vector3(x, y, z))));
+                }
                 Vector3 offset = bounds.center - prop.position;
                 prop.GetComponent<WorldBiomePropStamp>().ObstacleHalfSize = bounds.extents +
                     new Vector3(Mathf.Abs(offset.x), Mathf.Abs(offset.y), Mathf.Abs(offset.z));
@@ -201,7 +204,7 @@ namespace Astral
                 }
                 else if (finish.name != "env_v2_Gills" && finish.name != "env_v2_Cap" && finish.name != "env_v2_CapEdge") continue;
                 meshes.Add(new CombineInstance { mesh=mesh, transform=model.transform.worldToLocalMatrix * part.transform.localToWorldMatrix });
-                finishes.Add(modelMaterials.TryGetValue(finish, out var material) ? material : finish);
+                finishes.Add(modelMaterials.TryGetValue((biome.Id,finish), out var material) ? material : finish);
             }
             shelfCap = new Mesh { name="Branched mushroom crown" };
             shelfCap.CombineMeshes(meshes.ToArray(), false, true);
@@ -256,7 +259,7 @@ namespace Astral
             var finishes = model.GetComponentsInChildren<Renderer>().SelectMany(r => r.sharedMaterials);
             Material source = finishes.FirstOrDefault(m => m && m.name == finish) ?? finishes.FirstOrDefault(m => m);
             if (!source) return;
-            if (!modelMaterials.TryGetValue(source, out var material)) material = source;
+            if (!modelMaterials.TryGetValue((biome.Id,source), out var material)) material = source;
             var mesh = tubes.Build(label);
             combinedMeshes.Add(mesh);
             var go = new GameObject(label);

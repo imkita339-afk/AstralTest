@@ -16,6 +16,12 @@ namespace Astral
         bool boundary;
         float clock;
         float visualOpacity=1;
+        Bounds extent;
+        int frameOffset;
+        bool hidden;
+        Vector3 viewer;
+        // Beyond this the fog banks are hidden; between Near and Far they update at a lower rate.
+        const float NearUpdate=55,FarVisible=135;
         public void SetVisualOpacity(float value)
         {
             value=Mathf.Clamp01(value);if(Mathf.Abs(value-visualOpacity)<.00001f)return;
@@ -43,11 +49,29 @@ namespace Astral
             fog=System("Soft volume fog",fogMaterial,fogParticles.Length);
             if(!boundary) { moteParticles=new ParticleSystem.Particle[80];motes=System("Moving spores, souls and embers",CosmicVisuals.Particles,80); }
             if(Camera.main) Camera.main.depthTextureMode|=DepthTextureMode.Depth;
+            extent=new Bounds(anchors.Length>0 ? anchors[0] : transform.position,Vector3.zero);
+            foreach(var a in anchors) extent.Encapsulate(a);
+            extent.Expand(new Vector3(24,28,24));
+            frameOffset=(GetInstanceID()&0x7fffffff)%3;
             Tick(0);
         }
         void LateUpdate()
         {
             if(!AstralSession.Instance || !AstralSession.Instance.ReducedEffects) clock+=Time.deltaTime;
+            var view=Camera.main;
+            if(view)
+            {
+                float distance=Mathf.Sqrt(extent.SqrDistance(view.transform.position));
+                bool far=distance>FarVisible;
+                if(far!=hidden)
+                {
+                    hidden=far;
+                    foreach(var r in GetComponentsInChildren<ParticleSystemRenderer>()) r.enabled=!far;
+                }
+                if(far) return;
+                // Slow drift: distant banks look identical at a third of the update rate.
+                if(distance>NearUpdate && (Time.frameCount+frameOffset)%3!=0) return;
+            }
             Tick(clock);
         }
         void Tick(float time)
@@ -56,6 +80,7 @@ namespace Astral
             bool reduced=PlanetVfxStyle.Reduced;
             var player=AstralPlayer.Local;
             Vector3 focus=player ? player.transform.position : Vector3.zero;
+            viewer=Camera.main ? Camera.main.transform.position : focus+Vector3.up*1000;
             Color tint=waste ? new Color(.28f,.36f,.35f,.26f) : fungus ? new Color(.4f,.34f,.5f,.26f) : new Color(.44f,.34f,.59f,.3f);
             for(int i=0;i<fogParticles.Length;i++)
             {
@@ -68,6 +93,8 @@ namespace Astral
                 float size=upper ? 14 : boundary ? 5 : 5.5f;
                 var color=tint;color.a=(boundary ? upper ? .13f : .19f : .075f)*(reduced ? .45f : 1)*visualOpacity;
                 if(player && !boundary) color.a*=NearPlayerFade(point,focus);
+                // A camera inside a fog sprite sees a flat sheet: thin the bank as it is approached.
+                color.a*=Mathf.Clamp01((Vector3.Distance(point,viewer)-size*.3f)/(size*.6f));
                 fogParticles[i]=new ParticleSystem.Particle{position=point,startColor=color,startSize=size,remainingLifetime=1000,startLifetime=1000,randomSeed=(uint)i+1};
             }
             fog.SetParticles(fogParticles,fogParticles.Length);

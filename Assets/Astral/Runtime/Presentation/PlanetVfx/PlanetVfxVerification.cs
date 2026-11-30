@@ -110,8 +110,12 @@ namespace Astral
                 mars.Resolve(true);yield return new WaitForSeconds(.12f);yield return Capture("Mars-erupt-"+suffix);yield return new WaitForSeconds(1.2f);
                 foreach(var kind in new[]{AstralPlanetEffectKind.Moon,AstralPlanetEffectKind.Wave,AstralPlanetEffectKind.Cloud})
                 {
-                    captureStage=kind+" / onset action fade";float duration=kind==AstralPlanetEffectKind.Wave ? .4f : kind==AstralPlanetEffectKind.Cloud ? 4 : 2;
-                    AstralPlanetEffect.Create(player,100+(int)kind,-1,kind,point,Vector3.zero,kind==AstralPlanetEffectKind.Moon ? 4 : 2,duration,0);
+                    bool wave=kind==AstralPlanetEffectKind.Wave;
+                    // Neptune runs along the ground toward the aim; preview a 6 m lane.
+                    float reach=6,duration=wave ? reach/AstralPlayer.NeptuneWaveSpeed+AstralPlayer.NeptuneWaveFade : kind==AstralPlanetEffectKind.Cloud ? 4 : 2;
+                    captureStage=kind+" / onset action fade";
+                    AstralPlanetEffect.Create(player,100+(int)kind,-1,kind,point,wave ? point+player.transform.forward*reach : Vector3.zero,
+                        kind==AstralPlanetEffectKind.Moon ? 4 : wave ? AstralPlayer.NeptuneWaveHalfWidth : 2,duration,0);
                     yield return new WaitForSeconds(.12f);yield return Capture(kind+"-"+suffix);
                     yield return new WaitForSeconds(Mathf.Max(.15f,duration-.2f));
                     foreach(var e in player.GetComponentsInChildren<AstralPlanetEffect>()) Destroy(e.gameObject);yield return null;

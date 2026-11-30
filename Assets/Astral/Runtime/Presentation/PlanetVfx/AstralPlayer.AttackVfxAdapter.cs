@@ -23,6 +23,15 @@ namespace Astral
             GameplayAudio.Play((WeaponForm)form==WeaponForm.Emitter ? GameSound.Pulse : GameSound.Swing,NetworkObjectId,origin,IsOwner);
             if(heroVisual) heroVisual.WeaponGesture(direction,(WeaponForm)form==WeaponForm.Emitter ? -3.5f : 12,.22f);
             NonHammerAttackVfx.Play(this,origin,direction,range,arc,alternate,(WeaponTechnique)technique,(WeaponForm)form);
+            var shape=(WeaponForm)form;
+            if(shape!=WeaponForm.Emitter)
+            {
+                // Stardust and wind across the actual swing arc of the accepted attack.
+                Color swing=Color.Lerp(AttackImpactVfx.WeaponTint(shape),NonHammerAttackVfx.Tint((WeaponTechnique)technique),.35f);
+                float reach=Mathf.Min(range,2.4f),sweep=Mathf.Clamp(arc,15,180),opacity=PlanetVfxStyle.Opacity(this);
+                WeaponSwingVfx.Arc(origin,direction,reach,sweep,false,swing,alternate ? 1.35f : 1,opacity);
+                if(shape==WeaponForm.Twin || (alternate && shape!=WeaponForm.Aegis)) WeaponSwingVfx.Arc(origin,direction,reach*.9f,sweep,true,swing,.8f,opacity);
+            }
         }
         [ClientRpc] void NonHammerContactVfxClientRpc(Vector3 origin,Vector3 point,byte technique,bool beam,WeaponContact struck,bool first)
         {
@@ -86,7 +95,7 @@ namespace Astral
         void Draw()
         {
             transform.SetPositionAndRotation(origin,Quaternion.identity);
-            float t=Mathf.Clamp01((Time.time-born)/Mathf.Max(.01f,life)),fade=Mathf.Pow(1-t,1.25f);
+            float t=Mathf.Clamp01((Time.time-born)/Mathf.Max(.01f,life)),fade=Mathf.Pow(1-t,1.6f);
             bool reduced=PlanetVfxStyle.Reduced;
             Vector3 forward=direction;forward.y=beam ? direction.y : 0;if(forward.sqrMagnitude<.001f) forward=Vector3.forward;forward.Normalize();
             Vector3 side=Vector3.Cross(Vector3.up,forward).normalized;if(side.sqrMagnitude<.01f) side=Vector3.right;
@@ -123,7 +132,7 @@ namespace Astral
                     float sweep=reduced ? s : Mathf.Lerp(.28f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.50f,1,t)),Mathf.SmoothStep(.20f,1,Mathf.Clamp01(t/.28f)),s);
                     float angle=(-arc*.5f+sweep*arc)*Mathf.Deg2Rad*sign;
                     Vector3 radial=forward*Mathf.Cos(angle)+side*Mathf.Sin(angle);
-                    float taper=Mathf.Pow(Mathf.Max(0,Mathf.Sin(s*Mathf.PI)),.7f),width=(i%2==0 ? .24f : .40f)*taper*(alternate ? 1.2f : 1);
+                    float taper=Mathf.Pow(Mathf.Max(0,Mathf.Sin(s*Mathf.PI)),.7f),width=(i%2==0 ? .28f : .46f)*taper*(alternate ? 1.2f : 1);
                     float r=range*(i%2==0 ? .92f : .83f);
                     Vector3 p=origin+radial*r+Vector3.up*(form==WeaponForm.Aegis ? -.15f+taper*.16f : sign*(s-.5f)*.45f);
                     Vector3 spread=form==WeaponForm.Aegis ? Vector3.up*width*.8f : radial*width;

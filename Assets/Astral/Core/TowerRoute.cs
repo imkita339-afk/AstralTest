@@ -3,7 +3,7 @@ using System;
 namespace Astral.Core
 {
     public enum BiomeId { StarCemetery, Mycelium, WasteChute }
-    public enum EnemyArchetype { Legacy, FlyingStar, EnergyCube, StarSlime, InfectedWyrm, InfectedBeetle, DrillWorm, CleanerCrab }
+    public enum EnemyArchetype { Legacy, FlyingStar, EnergyCube, StarSlime, InfectedWyrm, InfectedBeetle, DrillWorm, CleanerCrab, MushroomEye, CoilRobot }
     public enum FloorTransition { Lift, Portal }
 
     // Explicit integer mixing: topology, dressing and encounters never consume each other's RNG.
@@ -23,8 +23,8 @@ namespace Astral.Core
         public static FloorTransition Transition(int localFloor) => localFloor==1 ? FloorTransition.Lift : FloorTransition.Portal;
         public static EnemyArchetype[] Enemies(BiomeId biome) => biome==BiomeId.StarCemetery
             ? new[]{EnemyArchetype.FlyingStar,EnemyArchetype.EnergyCube,EnemyArchetype.StarSlime}
-            : biome==BiomeId.Mycelium ? new[]{EnemyArchetype.InfectedWyrm,EnemyArchetype.InfectedBeetle}
-            : new[]{EnemyArchetype.DrillWorm,EnemyArchetype.CleanerCrab};
+            : biome==BiomeId.Mycelium ? new[]{EnemyArchetype.InfectedWyrm,EnemyArchetype.InfectedBeetle,EnemyArchetype.MushroomEye}
+            : new[]{EnemyArchetype.DrillWorm,EnemyArchetype.CleanerCrab,EnemyArchetype.CoilRobot};
         public static int EncounterChoice(int encounterSeed,int room,int slot,int choices) => (int)((uint)Seed(encounterSeed,room,slot,4)%(uint)Math.Max(1,choices));
     }
 }

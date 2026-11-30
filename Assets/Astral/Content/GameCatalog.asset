@@ -46,6 +46,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 078300b8eca0fac4da9af9492c017a17, type: 2}
   - {fileID: 11400000, guid: bc6410c4f07b4274699276c19327491d, type: 2}
   - {fileID: 11400000, guid: aa57e47ec3934a2f8496a69202585333, type: 2}
+  - {fileID: 11400000, guid: 897364a778ab02148887bfb2998aac17, type: 2}
+  - {fileID: 11400000, guid: d0003c25a61f06f41892697c4d6370f9, type: 2}
   Enemies:
   - {fileID: 11400000, guid: ed4e349fb5fe2d842933807d1569224a, type: 2}
   - {fileID: 11400000, guid: b646d1e15e118404d8993a3c2cd7466c, type: 2}
@@ -58,6 +60,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 394f12c3f630cec459bf662a99b42e59, type: 2}
   - {fileID: 11400000, guid: 859b7dc47bf105949aa529536c52b32a, type: 2}
   - {fileID: 11400000, guid: b00f65193ebde4744b512b8f7145e859, type: 2}
+  - {fileID: 11400000, guid: d315a66aacbb37c42823529e745b6c9d, type: 2}
+  - {fileID: 11400000, guid: cff12ed5f9ce203458b4474a754c53c0, type: 2}
   Biomes:
   - {fileID: 11400000, guid: dc3a0ca666fb70d4d972536e4657feaf, type: 2}
   - {fileID: 11400000, guid: ae39a13e2542c024194ec354827e8b47, type: 2}

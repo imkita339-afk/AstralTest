@@ -8,7 +8,7 @@ namespace Astral
         public GameObject SwordModel, KatanaModel, ScabbardModel, ShadowKatanaModel;
         [Min(0)] public float ThrustBaseDamage = 32;
         [Min(.1f)] public float SwordChargeTime = .90f, KatanaChargeTime = .48f;
-        [Min(.1f)] public float LungeDistance = 2.75f;
+        [Min(.1f)] public float LungeDistance = 4.5f;
         [Min(0)] public float SwordSpecialCost = 24;
     }
 }

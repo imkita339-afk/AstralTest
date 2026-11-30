@@ -121,7 +121,7 @@ namespace Astral
                     float remaining=(float)(c.At+c.Duration-Now);
                     if(remaining>AimLockLead && target && target.IsSpawned && target.Health.Value>0)
                     {
-                        c.Point=BoundedClotPoint(c.Position,Forecast(target,remaining+.45f),s.Anchor);
+                        c.Point=Vector3.MoveTowards(c.Point,BoundedClotPoint(c.Position,Forecast(target,remaining+.45f),s.Anchor),AimSlewSpeed*Mathf.Min(Time.deltaTime,.1f));
                         StrikePoint.Value=c.Point;
                     }
                     if(Now>=c.At+c.Duration)

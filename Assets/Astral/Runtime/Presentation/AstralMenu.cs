@@ -54,7 +54,7 @@ namespace Astral
         {
             public int width, height, mode, vsync = 1, fps = 120;
             public float volume = 1, sensitivity = 2.2f, shake = 1;
-            public bool invert, reduced;
+            public bool invert, reduced, enemyHealth = true, damageNumbers = true;
             public string seed = "";
             public Settings Copy() => (Settings)MemberwiseClone();
         }
@@ -407,10 +407,12 @@ namespace Astral
             }
             else if (category == "Game")
             {
-                Label(c, "SeedLabel", "Seed новой экспедиции", 0, 70, 390, 48, 21);
-                var seed = Field(c, "Seed", draft.seed, "Случайный", 420, 68, 370); seed.characterLimit = 11;
+                Switch(c, 0, "Полоска HP врагов", draft.enemyHealth, v => draft.enemyHealth = v);
+                Switch(c, 1, "Числа урона", draft.damageNumbers, v => draft.damageNumbers = v);
+                Label(c, "SeedLabel", "Seed новой экспедиции", 0, 208, 390, 48, 21);
+                var seed = Field(c, "Seed", draft.seed, "Случайный", 420, 206, 370); seed.characterLimit = 11;
                 seed.onValueChanged.AddListener(v => draft.seed = v.Trim());
-                Label(c, "Help", "Пустое поле — случайный этаж. Число задаёт воспроизводимую генерацию следующей экспедиции. Текущий забег сохраняет свой seed.", 0, 158, 800, 130, 21).color = Muted;
+                Label(c, "Help", "Пустое поле seed — случайный этаж, число — воспроизводимая генерация следующей экспедиции. Статистика урона считается и при скрытых числах.", 0, 290, 800, 110, 20).color = Muted;
             }
             else
             {
@@ -425,7 +427,7 @@ namespace Astral
             if (category == "Display") { draft.width = Screen.currentResolution.width; draft.height = Screen.currentResolution.height; draft.mode = (int)FullScreenMode.FullScreenWindow; draft.vsync = 1; draft.fps = 120; }
             else if (category == "Audio") draft.volume = defaults.volume;
             else if (category == "Controls") { draft.sensitivity = defaults.sensitivity; draft.invert = false; }
-            else if (category == "Game") draft.seed = "";
+            else if (category == "Game") { draft.seed = ""; draft.enemyHealth = draft.damageNumbers = true; }
             else { draft.reduced = false; draft.shake = defaults.shake; }
             ChangeCategory(category, true);
         }
@@ -447,6 +449,7 @@ namespace Astral
         {
             QualitySettings.vSyncCount = value.vsync; Application.targetFrameRate = value.fps; AudioListener.volume = value.volume;
             Session.SetReducedEffects(value.reduced);
+            AstralHUD.ShowEnemyHealth = value.enemyHealth; AstralHUD.ShowDamageNumbers = value.damageNumbers;
             PlayerPrefs.SetFloat("Astral.MouseSensitivity", value.sensitivity); PlayerPrefs.SetInt("Astral.InvertMouse", value.invert ? 1 : 0); PlayerPrefs.SetFloat("Astral.CameraShake", value.shake);
             if (value.seed.Length > 0 && int.TryParse(value.seed, out int seed)) Session.RequestedSeed = seed;
             else if (!Environment.GetCommandLineArgs().Contains("-astralSeed")) Session.RequestedSeed = null;

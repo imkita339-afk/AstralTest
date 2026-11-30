@@ -30,5 +30,5 @@ MonoBehaviour:
   ThrustBaseDamage: 32
   SwordChargeTime: 0.9
   KatanaChargeTime: 0.48
-  LungeDistance: 2.75
+  LungeDistance: 4.5
   SwordSpecialCost: 24
