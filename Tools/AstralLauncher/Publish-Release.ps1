@@ -49,7 +49,20 @@ try {
         $files += $launcherCopy
     }
 
-    $credential = "protocol=https`nhost=github.com`n`n" | git credential fill 2>$null
+    # Windows PowerShell 5.1 mangles text piped to native commands, so feed
+    # git credential fill through a process with an explicit UTF-8 stdin.
+    $git = New-Object Diagnostics.ProcessStartInfo 'git', 'credential fill'
+    $git.UseShellExecute = $false
+    $git.RedirectStandardInput = $true
+    $git.RedirectStandardOutput = $true
+    $git.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $helper = [Diagnostics.Process]::Start($git)
+    $stdin = New-Object IO.StreamWriter($helper.StandardInput.BaseStream, (New-Object Text.UTF8Encoding $false))
+    $lf = [string][char]10
+    $stdin.Write('protocol=https' + $lf + 'host=github.com' + $lf + $lf)
+    $stdin.Close()
+    $credential = $helper.StandardOutput.ReadToEnd() -split $lf
+    $helper.WaitForExit()
     $token = ($credential | Where-Object { $_ -like 'password=*' } | Select-Object -First 1) -replace '^password=', ''
     if (-not $token) { throw 'No GitHub credential found.' }
     $headers = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
