@@ -107,7 +107,7 @@ namespace Astral
             {
                 if(!enemy || !enemy.IsSpawned || enemy.Health.Value<=0 || hitSet.Contains(enemy.NetworkObjectId) ||
                     returning && ricochet && hammerOutboundHits.Contains(enemy.NetworkObjectId) ||
-                    !enemy.TryBodySegment(start,end,HammerSpec.ThrowHitRadius,out var body)) continue;
+                    !enemy.TryBodySegment(start,end,HammerSpec.ThrowHitRadius+MeleeReachPadding*.5f,out var body)) continue;
                 float progress=Mathf.Clamp01(Vector3.Dot(body-start,segment)/Mathf.Max(.00001f,segment.sqrMagnitude));
                 if(ricochet && !returning)
                 {
@@ -134,6 +134,9 @@ namespace Astral
             ulong id=enemy.NetworkObjectId;
             if(enemy.TakeWeaponDamage(damage,this,DamageMove.Throw)<=0) return false;
             hits.Add(id);HammerFlightHits++;RegisterPlanetWeaponHit();
+            // Every further target of one throw returns a little Flow.
+            int struck=hammerOutboundHits.Count+hammerReturnHits.Count-1;
+            if(struck>0 && struck<MeleeFlowTargets) Flow.Value=Mathf.Min(MaxFlow,Flow.Value+1.5f);
             if(enemy && enemy.IsSpawned) enemy.HammerReaction(.16f);
             HammerContactClientRpc(contact,travel,kind,at);
             return true;

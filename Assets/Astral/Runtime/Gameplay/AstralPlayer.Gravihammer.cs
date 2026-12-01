@@ -16,7 +16,7 @@ namespace Astral
         public bool HammerBusy => Form.Value==WeaponForm.Heavy && Hammer.Value.Action!=HammerAction.Idle && CombatTime<Hammer.Value.Ends;
         public bool HammerIsAxe => HammerSpecialization.Value==HammerBranch.Axe;
         public bool HammerSpin => HammerBusy && Hammer.Value.Action==HammerAction.Spin;
-        public float HammerMoveFactor => !HammerBusy ? 1 : HammerSpin ? GravihammerRules.SpinMoveFactor : Hammer.Value.Action==HammerAction.Charge ? .72f : CombatTime<Hammer.Value.HitAt ? .65f : .82f;
+        public float HammerMoveFactor => !HammerBusy ? 1 : HammerSpin ? GravihammerRules.SpinMoveFactor : Hammer.Value.Action==HammerAction.Charge ? .72f : CombatTime<Hammer.Value.HitAt ? .42f : .6f;
         public float HammerCharge => HammerSpec && Hammer.Value.Action==HammerAction.Charge ? Mathf.Clamp01((float)(CombatTime-Hammer.Value.Began)/HammerSpec.FullCharge) : 0;
         public bool HammerReady => HammerCharge>=1;
         public float HammerRate => GravihammerRules.AttacksPerSecond(Stats[AttributeKind.Reson]);
@@ -36,7 +36,6 @@ namespace Astral
         public float HammerSpecialDamage => HammerSpecialFormula.Evaluate(HammerStats);
         public int HammerImpacts { get; private set; }
         public int HammerSpinTicks { get; private set; }
-        readonly List<WeaponContact> lightContacts=new List<WeaponContact>();
         int hammerSequence,hammerCombo;
         double hammerComboUntil,hammerHeldAt,hammerSpinSample,hammerNextSpinHit;
         float hammerFallPreviousY;
@@ -129,6 +128,8 @@ namespace Astral
             if(!HammerAllowed || !HammerValidAim(aim)) return false;
             NotePlanetAim(aim);
             if(Time.time<serverNextAttack || HammerBusy) return false;
+            // No charge without the Flow to release it.
+            if(special && Flow.Value<HammerSpecialCost) return false;
             var state=new HammerState{Sequence=++hammerSequence,Began=CombatTime,Aim=aim.normalized,Origin=transform.position};
             if(special)
             {
@@ -258,14 +259,12 @@ namespace Astral
             float damage=spin ? CombatDamage.SpinTick.Evaluate(HammerStats) : state.Action==HammerAction.Light ? HammerOrdinaryDamage :
                 state.Action==HammerAction.Falling ? CombatDamage.FallingHammer.Evaluate(HammerStats) : HammerSpecialDamage;
             float radius=state.Action==HammerAction.Falling ? HammerSpec.FallRadius : HammerIsAxe ? (state.Action==HammerAction.Light ? HammerSpec.AxeReach : HammerSpec.AxeRadius) : HammerSpec.Reach;
-            int hits=0;
+            float drawnRadius=radius;
+            radius+=MeleeReachPadding;
             bool light=state.Action==HammerAction.Light;
             Vector3 swingOrigin=point+Vector3.up*.92f;
             Quaternion swingFrame=light ? Quaternion.LookRotation(state.Aim) : Quaternion.identity;
-            lightContacts.Clear();
-            Vector3 nearestContact=point+Vector3.up;
-            float nearestDistance=float.PositiveInfinity;
-            float nearestSkin=0;
+            var found=new List<(AstralEnemy Enemy,Vector3 Contact,float Skin,float Order)>();
             foreach(var enemy in AstralEnemy.Snapshot)
             {
                 if(!enemy.IsSpawned || enemy.Health.Value<=0) continue;
@@ -273,44 +272,88 @@ namespace Astral
                 float skin;
                 if(light)
                 {
-                    if(!enemy.TryBodySector(swingOrigin,state.Aim,radius,HammerSpec.Arc*.5f,out contact,out skin,.98f)) continue;
+                    if(!enemy.TryBodySector(swingOrigin,state.Aim,radius,(HammerSpec.Arc+MeleeArcPadding)*.5f,out contact,out skin,.98f)) continue;
                 }
                 else if(!enemy.TryBodyArea(point+Vector3.up,point+Vector3.up*(enemy.HasDistributedBody ? 1 : .35f),
                     radius,enemy.HasDistributedBody ? 0 : 2.7f,out contact,out skin)) continue;
-                var struck=light ? new WeaponContact(enemy,contact) : default;
-                if(enemy.TakeWeaponDamage(damage,this,spin ? DamageMove.Spin : light ? DamageMove.Hit : state.Action==HammerAction.Falling ? DamageMove.Fall : DamageMove.Special)<=0) continue;
-                if(light) lightContacts.Add(struck);
-                float distance=(contact-point).sqrMagnitude;
-                if(distance<nearestDistance)
-                {
-                    nearestContact=contact;nearestDistance=distance;
-                    nearestSkin=skin;
-                }
-                hits++;RegisterPlanetWeaponHit();
-                if(enemy && enemy.IsSpawned) enemy.HammerReaction(state.Action==HammerAction.Light ? .12f : .23f);
+                // Light swings land along the arc (combo 0 left to right, combo 1 back); area blows spread outwards.
+                float order=light ? SweepOrder(state.Aim,contact-swingOrigin,(state.Combo&1)==0) : (contact-point).sqrMagnitude;
+                found.Add((enemy,contact,skin,order));
             }
-            if(state.Action==HammerAction.Light && hits>0) Flow.Value=Mathf.Min(MaxFlow,Flow.Value+3);
-            if(state.Action==HammerAction.Light || HammerIsAxe)
+            if(spin)
             {
-                if(hits>0)
+                ResolveHammerSpin(found,point,damage);
+                return;
+            }
+            found.Sort((a,b)=>a.Order.CompareTo(b.Order));
+            var move=light ? DamageMove.Hit : state.Action==HammerAction.Falling ? DamageMove.Fall : DamageMove.Special;
+            float reaction=light ? .12f : .23f;
+            bool blade=light || HammerIsAxe;
+            var kind=HammerIsAxe ? HammerContact.Blade : HammerContact.Face;
+            double hitAt=state.HitAt;
+            bool reverse=light && (state.Combo&1)!=0;
+            Vector3 center=light ? swingOrigin : point+Vector3.up;
+            int chain=NewImpactChain();
+            for(int i=0;i<found.Count;i++)
+            {
+                var (enemy,contact,skin,_)=found[i];
+                int index=i;
+                QueueImpact(chain,()=>
                 {
-                    Vector3 radial=(nearestContact-(light ? swingOrigin : point+Vector3.up)).normalized;
+                    if(!Alive(enemy)) return;
+                    var struck=new WeaponContact(enemy,contact);
+                    if(enemy.TakeWeaponDamage(damage,this,move)<=0) return;
+                    RegisterPlanetWeaponHit();
+                    if(light) GainMeleeFlow(index);
+                    if(enemy && enemy.IsSpawned) enemy.HammerReaction(reaction);
+                    Vector3 radial=(contact-center).normalized;
                     Vector3 cut=Vector3.Cross(swingFrame*Vector3.up,radial);
-                    if(state.Action==HammerAction.Light && (state.Combo&1)!=0) cut=-cut;
-                    var kind=spin ? HammerContact.Spin : HammerIsAxe ? HammerContact.Blade : HammerContact.Face;
-                    var surface=nearestContact-radial*nearestSkin;
-                    if(light) LightHammerContactClientRpc(surface,cut,kind,state.HitAt,lightContacts.ToArray());
-                    else HammerContactClientRpc(surface,cut,kind,spin ? CombatTime : state.HitAt);
-                }
-                else PlayerSoundClientRpc(GameSound.Miss,point+Vector3.up);
+                    if(reverse) cut=-cut;
+                    if(blade && index==0)
+                    {
+                        var surface=contact-radial*skin;
+                        if(light) LightHammerContactClientRpc(surface,cut,kind,System.Math.Max(hitAt,CombatTime),new[]{struck});
+                        else HammerContactClientRpc(surface,cut,kind,System.Math.Max(hitAt,CombatTime));
+                    }
+                    else HammerFollowContactClientRpc(struck,center,radial,index==0);
+                });
+            }
+            if(blade)
+            {
+                if(found.Count==0) PlayerSoundClientRpc(GameSound.Miss,point+Vector3.up);
             }
             else
             {
                 state.GroundContact=HammerStrikeSurface(point,state.Aim,out state.GroundNormal);
-                if(hits>0) PlayerSoundClientRpc(GameSound.HammerHit,nearestContact);
-                HammerWaveClientRpc(state.GroundContact,state.GroundNormal,point,radius,
+                if(found.Count>0) PlayerSoundClientRpc(GameSound.HammerHit,found[0].Contact);
+                HammerWaveClientRpc(state.GroundContact,state.GroundNormal,point,drawnRadius,
                     state.Action==HammerAction.Falling ? HammerContact.Plunge : HammerContact.Ground,state.HitAt,state.Sequence);
             }
+        }
+        // The axe spin ticks continuously: every target of a tick is struck at once.
+        void ResolveHammerSpin(List<(AstralEnemy Enemy,Vector3 Contact,float Skin,float Order)> found,Vector3 point,float damage)
+        {
+            Vector3 nearestContact=point+Vector3.up;
+            float nearestDistance=float.PositiveInfinity,nearestSkin=0;
+            int hits=0;
+            foreach(var (enemy,contact,skin,_) in found)
+            {
+                if(enemy.TakeWeaponDamage(damage,this,DamageMove.Spin)<=0) continue;
+                float distance=(contact-point).sqrMagnitude;
+                if(distance<nearestDistance) { nearestContact=contact;nearestDistance=distance;nearestSkin=skin; }
+                hits++;RegisterPlanetWeaponHit();
+                if(enemy && enemy.IsSpawned) enemy.HammerReaction(.23f);
+            }
+            if(hits==0) { PlayerSoundClientRpc(GameSound.Miss,point+Vector3.up);return; }
+            Vector3 radial=(nearestContact-(point+Vector3.up)).normalized;
+            Vector3 cut=Vector3.Cross(Vector3.up,radial);
+            HammerContactClientRpc(nearestContact-radial*nearestSkin,cut,HammerContact.Spin,CombatTime);
+        }
+        // A further target of a multi-target hammer blow: its own flash, recoil and hit-stop beat.
+        [ClientRpc] void HammerFollowContactClientRpc(WeaponContact contact,Vector3 origin,Vector3 direction,bool first)
+        {
+            if(!first) GameplayAudio.Play(GameSound.Hit,NetworkObjectId,origin+direction,IsOwner);
+            ShowWeaponContact(contact,origin,direction,first,true);
         }
         [ClientRpc] void HammerContactClientRpc(Vector3 point,Vector3 direction,HammerContact kind,double at)
         {

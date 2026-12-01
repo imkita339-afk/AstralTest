@@ -50,7 +50,7 @@ namespace Astral
         public const float EdgeStart=.22f, SlashStart=.27f, SlashEnd=.72f, ThrustStart=.20f, ThrustEnd=.68f;
         public const float ThrustDuration=.52f;
         public const float BlinkPhase=.30f;
-        public const float BlinkCutRadius=1.48f;
+        public const float BlinkCutRadius=1.75f;
         public static Vector3 ChestOffset(Quaternion facing) => (Vector3.up-facing*Vector3.up)*.92f;
         public const float ReboundSpeed=6.5f, ReboundLift=8.4f;
         public static readonly Vector3 Mouth=new Vector3(-.63f,.82f,.09f);
@@ -63,6 +63,14 @@ namespace Astral
             // Front-load the step so the blade extends from a moving shoulder, then settles.
             float remaining=1-Mathf.InverseLerp(ThrustStart,ThrustEnd,p);
             return Mathf.Min(stroke.StopAt,stroke.Travel*(1-remaining*remaining*remaining));
+        }
+
+        // The lunge path, never below the ground: a lunge aimed down from the air runs on along the surface.
+        public static Vector3 LungeFoot(SwordStroke stroke,float advance)
+        {
+            Vector3 foot=stroke.Origin+stroke.Aim*advance;
+            if(SectorWorld.Instance) foot.y=Mathf.Max(foot.y,SectorWorld.Instance.HeightAt(foot));
+            return foot;
         }
 
         public static BladePose Pose(SwordStroke stroke,float p,bool katana,float length,float arc) =>

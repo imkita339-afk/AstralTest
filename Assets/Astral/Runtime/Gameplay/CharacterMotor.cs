@@ -37,14 +37,31 @@ namespace Astral
         {
             planar=Vector3.zero;dashUntil=clock;wasDashing=false;
         }
+        // A decaying shove added on top of steering: weapon weight, a lunge's slide.
+        // It never replaces player input, so the body keeps answering the stick.
+        public void Surge(Vector3 velocity,float seconds,float delay=0)
+        {
+            velocity.y=0;
+            if(seconds<=0 || velocity.sqrMagnitude<.0001f) return;
+            surge=velocity;surgeFrom=clock+Mathf.Max(0,delay);surgeDuration=seconds;
+        }
+        public void CancelSurge() { surgeDuration=0; }
+        Vector3 SurgeVelocity()
+        {
+            if(surgeDuration<=0 || clock<surgeFrom) return Vector3.zero;
+            float t=(clock-surgeFrom)/surgeDuration;
+            if(t>=1) { surgeDuration=0;return Vector3.zero; }
+            return surge*(1-t);
+        }
         public void Rebound(Vector3 away,float lift)
         {
-            StopPlanarMotion();planar=away;vertical=lift;
+            StopPlanarMotion();CancelSurge();planar=away;vertical=lift;
             Grounded=false;lastGrounded=jumpUntil=-100;ignoreGroundUntil=clock+.12f;
             JumpsUsed=1;jumpHeld=false;
         }
         CharacterController capsule;
-        Vector3 planar,dashDirection;
+        Vector3 planar,dashDirection,surge;
+        float surgeFrom,surgeDuration;
         float vertical,clock,lastGrounded=-100,jumpUntil=-100,dashUntil=-100,nextDash,ignoreGroundUntil,airborneTime;
         bool jumpHeld,wasDashing;
         const int TerrainMask=~(1<<2);
@@ -57,7 +74,7 @@ namespace Astral
         public void ResetMotion()
         {
             planar=Velocity=Vector3.zero;vertical=airborneTime=0;Grounded=false;GroundNormal=Vector3.up;
-            lastGrounded=jumpUntil=dashUntil=-100;ignoreGroundUntil=clock+.08f;JumpsUsed=0;wasDashing=false;
+            lastGrounded=jumpUntil=dashUntil=-100;ignoreGroundUntil=clock+.08f;JumpsUsed=0;wasDashing=false;surgeDuration=0;
         }
         public void Tick(MotorInput input,float moveSpeed,float sprintMultiplier,float jumpHeight,float dashSpeed,float dashCooldown,float deltaTime)
         {
@@ -78,7 +95,7 @@ namespace Astral
             {
                 dashDirection=input.Move.sqrMagnitude>.01f ? input.Move.normalized : transform.forward;
                 dashDirection.y=0;dashDirection.Normalize();dashUntil=clock+Profile.DashDuration;nextDash=clock+dashCooldown;
-                vertical=Mathf.Clamp(vertical,-3,3);Dashed?.Invoke();
+                vertical=Mathf.Clamp(vertical,-3,3);surgeDuration=0;Dashed?.Invoke();
             }
             int steps=Mathf.CeilToInt(dt/(1f/120));float step=dt/steps;
             Vector3 start=transform.position;
@@ -111,7 +128,7 @@ namespace Astral
             if(Dashing) planar=dashDirection*dashSpeed;
             else planar=Vector3.MoveTowards(planar,target,acceleration*dt);
             wasDashing=Dashing;
-            Vector3 travel=planar;
+            Vector3 travel=planar+(Dashing ? Vector3.zero : SurgeVelocity());
             if(Grounded && travel.sqrMagnitude>.001f) travel=Vector3.ProjectOnPlane(travel,GroundNormal).normalized*travel.magnitude;
             float gravity=Profile.Gravity;
             if(vertical<0) gravity*=Profile.FallMultiplier;

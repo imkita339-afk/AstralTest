@@ -78,6 +78,7 @@ namespace Astral
                 nextAttack=Time.time+spec.Interval/(1+Stats[AttributeKind.Reson]*StarProgression.AttackPerPoint);
                 Vector3 point=ImprintAimPoint(spec.SealRange);
                 if(heroVisual) heroVisual.WeaponGesture(point-transform.position,-3.5f,.14f);
+                ApplyFormWeight(point-transform.position,false);
                 ImprintSealServerRpc(point);
             }
             if(Input.GetMouseButtonDown(1))

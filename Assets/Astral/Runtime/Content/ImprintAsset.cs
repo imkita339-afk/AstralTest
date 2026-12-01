@@ -9,7 +9,7 @@ namespace Astral
         public GameObject ImprintModel, ThresholdModel, PassageModel, DecoyModel, MasqueradeModel;
         public Material Finish;
         [Header("I · Печатник")]
-        [Min(.1f)] public float SealRange = 5, SealArming = .35f, SealLifetime = 4, SealRadius = 1.25f;
+        [Min(.1f)] public float SealRange = 5, SealArming = .35f, SealLifetime = 4, SealRadius = 1.6f;
         [Header("II · Порог / III · Переход")]
         [Min(1)] public float LineRange = 6, LineLength = 4.5f, LineLifetime = 4, HasteBonus = .25f, HasteSeconds = 1.5f, LineCost = 18, LineCooldown = 7;
         [Min(1)] public float GateRange = 7, GateLifetime = 5, GatePairWindow = 4, GateCost = 26, GateCooldown = 10;

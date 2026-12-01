@@ -36,7 +36,7 @@ MonoBehaviour:
   SealRange: 5
   SealArming: 0.35
   SealLifetime: 4
-  SealRadius: 1.25
+  SealRadius: 1.6
   LineRange: 6
   LineLength: 4.5
   LineLifetime: 4
