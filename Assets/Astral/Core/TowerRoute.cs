@@ -3,7 +3,7 @@ using System;
 namespace Astral.Core
 {
     public enum BiomeId { StarCemetery, Mycelium, WasteChute }
-    public enum EnemyArchetype { Legacy, FlyingStar, EnergyCube, StarSlime, InfectedWyrm, InfectedBeetle, DrillWorm, CleanerCrab, MushroomEye, CoilRobot }
+    public enum EnemyArchetype { Legacy, FlyingStar, EnergyCube, StarSlime, InfectedWyrm, InfectedBeetle, DrillWorm, CleanerCrab, MushroomEye, CoilRobot, Cibarius }
     public enum FloorTransition { Lift, Portal }
 
     // Explicit integer mixing: topology, dressing and encounters never consume each other's RNG.

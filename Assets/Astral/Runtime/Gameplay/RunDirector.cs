@@ -183,6 +183,7 @@ namespace Astral
                 companion.TeleportOwnerClientRpc(world.FindOpenPoint(ActiveRoom.Value,center+entry.normalized*6+offset,.55f)+Vector3.up*.2f);
             }
             world.SyncCombatSeals();Physics.SyncTransforms();
+            if(boss && AstralEnemy.SpawnCibarius(world,ActiveRoom.Value,entry,Floor.Value)) { Remaining.Value=1;Phase.Value=RunPhase.Combat;return; }
             int count=boss ? 4+Mathf.Max(0,players.Length-1) : Mathf.Clamp(catalog.BaseEnemies+Sector.Value-1+players.Length-1,4,10);
             for(int i=0;i<count;i++)
             {

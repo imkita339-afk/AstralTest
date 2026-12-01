@@ -1,0 +1,64 @@
+{
+ "version": 1,
+ "body": "Body",
+ "front": "Front",
+ "cap": "Cap",
+ "bellMount": "BellMount",
+ "bell": "Bell",
+ "rims": [
+  "CapRim_0",
+  "CapRim_1",
+  "CapRim_2"
+ ],
+ "plates": [
+  "Plate_L",
+  "Plate_R"
+ ],
+ "upperLegs": [
+  "Leg_0_Upper",
+  "Leg_1_Upper",
+  "Leg_2_Upper"
+ ],
+ "lowerLegs": [
+  "Leg_0_Lower",
+  "Leg_1_Lower",
+  "Leg_2_Lower"
+ ],
+ "slots": [
+  "Body",
+  "Leg_0",
+  "Leg_1",
+  "Leg_2",
+  "Bell"
+ ],
+ "height": 0.93487,
+ "hipHeight": 0.4,
+ "capRadius": 0.47176,
+ "capLow": 0.6,
+ "rimHeight": 0.7115,
+ "bellTop": 0.49934,
+ "bellBottom": 0.28843,
+ "bellRadius": 0.04778,
+ "hook": {
+  "x": 0.00702,
+  "y": -0.04995,
+  "z": 0.49934
+ },
+ "feet": [
+  {
+   "x": -0.29126,
+   "y": -0.15712,
+   "z": 0.00405
+  },
+  {
+   "x": 0.28809,
+   "y": -0.15709,
+   "z": 0.00596
+  },
+  {
+   "x": 0.00297,
+   "y": 0.31134,
+   "z": 0.01541
+  }
+ ]
+}

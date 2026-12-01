@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c91cce631f7e05d4ea6d2ea6d113a281, type: 3}
+  m_Name: cibarius
+  m_EditorClassIdentifier: Astral.Runtime::Astral.EnemyAsset
+  Id: cibarius
+  Archetype: 10
+  BodySize: 3.5
+  HoverHeight: 0
+  AreaRadius: 2.4
+  LineWidth: 0.65
+  AttackLength: 12
+  TravelTime: 1.05
+  ChargeSpeed: 15
+  JumpHeight: 3
+  RecoilDistance: 2
+  SectorAngle: 90
+  WindupMultiplier: 0.65
+  AimLead: 0.95
+  PreferredRange: 9
+  MaxLeadDistance: 12
+  AwarenessRange: 40
+  RepositionInterval: 0.4
+  Role: 0
+  TacticalSpeedMultiplier: 1.8
+  RecoveryMultiplier: 0.65
+  DisplayName: "Бог хвори"
+  Health: 260
+  Speed: 1
+  Reach: 4
+  Damage: 17
+  AttackStats:
+    Gravis: 5
+    Reson: 5
+    Totum: 5
+    Lux: 5
+  DamageScaling:
+    Gravis: 0.03
+    Reson: 0.03
+    Totum: 0.03
+    Lux: 0.03
+  Windup: 2.4
+  Recovery: 1.1
+  Tint: {r: 0.74, g: 0.42, b: 0.86, a: 1}
+  Description: "Верни ему его звон."
