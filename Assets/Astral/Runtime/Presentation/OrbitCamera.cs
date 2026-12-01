@@ -36,14 +36,19 @@ namespace Astral
             float noise=(Mathf.PerlinNoise((float)shakeBegan*7.3f,t*18)-.5f)*2;
             return (shakeAxis*spring+Vector3.up*noise*.6f)*shakeAmplitude*envelope;
         }
-        float baseFov=65,movementFov,aimFov;
+        float baseFov=65,movementFov,aimFov,aimBlend,recoil;
         // Degrees the owner's gun scope takes off the field of view; set every frame by the player.
+        // Any scope also brings the camera in over the right shoulder and slows the mouse to match the zoom.
         internal float AimFov;
+        // Gun recoil: the view climbs a little and settles back on its own; the player's aim stays where it was.
+        internal void Kick(float degrees) { if(!AstralSession.Instance.ReducedEffects) recoil=Mathf.Min(recoil+degrees,4); }
         public Vector3 Forward => Quaternion.Euler(0,yaw,0)*Vector3.forward;
         public Vector3 AimDirection => Quaternion.Euler(pitch,yaw,0)*Vector3.forward;
         readonly RaycastHit[] aimHits=new RaycastHit[32];
         public Vector3 SwordSightline(Vector3 chest) => WeaponSightline(chest,100);
-        public Vector3 WeaponSightline(Vector3 chest,float reach)
+        public Vector3 WeaponSightline(Vector3 chest,float reach) => WeaponSightline(chest,reach,out _);
+        // distance: from the chest to the point under the reticle (where a converging volley should meet).
+        public Vector3 WeaponSightline(Vector3 chest,float reach,out float distance)
         {
             Ray ray=cameraComponent.ViewportPointToRay(new Vector3(.5f,.5f));
             // Without a collider under the reticle, converge where the weapon actually reaches.
@@ -61,7 +66,9 @@ namespace Astral
                     Vector3.Dot(hit.point-chest,ray.direction)<=.05f) continue;
                 closest=hit.distance;
             }
-            return (ray.GetPoint(closest)-chest).normalized;
+            Vector3 offset=ray.GetPoint(closest)-chest;
+            distance=offset.magnitude;
+            return offset.normalized;
         }
         internal Vector2 CoreViewport { get; private set; }=new Vector2(.5f,.5f);
         internal float CoreScreenRadius { get; private set; }
@@ -91,16 +98,23 @@ namespace Astral
             Cursor.visible=menu;
             float sensitivity=PlayerPrefs.GetFloat("Astral.MouseSensitivity",Sensitivity);
             float inversion=PlayerPrefs.GetInt("Astral.InvertMouse",0)!=0 ? -1 : 1;
-            if (!menu && !pointerWasFree) { yaw+=Input.GetAxisRaw("Mouse X")*sensitivity; pitch=Mathf.Clamp(pitch-Input.GetAxisRaw("Mouse Y")*sensitivity*inversion,-30,70); }
+            aimBlend=Mathf.MoveTowards(aimBlend,!menu && AimFov>0 ? 1 : 0,Time.deltaTime/.14f);
+            float aimed=Mathf.SmoothStep(0,1,aimBlend);
+            // Scoped, the mouse turns the view by the same share of the screen as unscoped.
+            if(aimFov>.01f) sensitivity*=Mathf.Lerp(1,Mathf.Tan(cameraComponent.fieldOfView*.5f*Mathf.Deg2Rad)/Mathf.Tan(baseFov*.5f*Mathf.Deg2Rad),.85f);
+            if (!menu && !pointerWasFree) { yaw+=Input.GetAxisRaw("Mouse X")*sensitivity; pitch=Mathf.Clamp(pitch-Input.GetAxisRaw("Mouse Y")*sensitivity*inversion,Mathf.Lerp(-30,-42,aimed),70); }
             pointerWasFree=menu;
-            Quaternion rotation=Quaternion.Euler(pitch,yaw,0);
+            recoil=Mathf.Lerp(recoil,0,1-Mathf.Exp(-11*Time.deltaTime));
+            Quaternion rotation=Quaternion.Euler(pitch-recoil,yaw,0);
             Vector3 velocity=player && player.Motor ? player.Motor.Velocity : Vector3.zero;
-            Vector3 lead=new Vector3(velocity.x,0,velocity.z)*(profile ? profile.CameraLookAhead : .15f);
+            // Scoped, the camera does not lead the movement: the reticle stays on what it covers.
+            Vector3 lead=new Vector3(velocity.x,0,velocity.z)*(profile ? profile.CameraLookAhead : .15f)*(1-aimed);
             lookAhead=Vector3.Lerp(lookAhead,Vector3.ClampMagnitude(lead,.85f),1-Mathf.Exp(-6*Time.deltaTime));
             Vector3 pivot=Target.position+Vector3.up*1.25f+lookAhead;
             aimFov=Mathf.Lerp(aimFov,menu ? 0 : AimFov,1-Mathf.Exp(-12*Time.deltaTime));
             float scope=Mathf.Clamp01(aimFov/24);
-            Vector3 desired=pivot+rotation*new Vector3(.55f+.25f*scope,.25f,-6+2.4f*scope);
+            // Over the right shoulder: closer, a little higher and further aside, so the hero never covers the reticle.
+            Vector3 desired=pivot+rotation*new Vector3(.55f+.5f*aimed+.15f*scope,.25f+.12f*aimed,-6+2.6f*aimed+.8f*scope);
             Vector3 ray=desired-pivot;
             // Ignore player/enemy colliders through layer 2, while retaining terrain occlusion.
             bool blocked=Physics.SphereCast(pivot,.2f,ray.normalized,out var hit,ray.magnitude,~(1<<2),QueryTriggerInteraction.Ignore);
@@ -109,7 +123,7 @@ namespace Astral
             orbitPosition=blocked || newTarget ? desired : Vector3.Lerp(orbitPosition,desired,1-Mathf.Exp(-18*Time.deltaTime));
             float planar=new Vector2(velocity.x,velocity.z).magnitude;
             float boost=profile && !reduced ? player && player.Motor && player.Motor.Dashing ? profile.DashFov : Mathf.InverseLerp(7,11,planar)*profile.SprintFov : 0;
-            movementFov=Mathf.Lerp(movementFov,boost,1-Mathf.Exp(-7*Time.deltaTime));
+            movementFov=Mathf.Lerp(movementFov,boost*(1-aimed),1-Mathf.Exp(-7*Time.deltaTime));
             if(menu || reduced) { landingPulse=contactPulse=default;shakeAmplitude=0; }
             float shake=Mathf.Clamp01(PlayerPrefs.GetFloat("Astral.CameraShake",1));
             cameraComponent.fieldOfView=baseFov+movementFov-aimFov+(landingPulse.Value-contactPulse.Value)*shake;
