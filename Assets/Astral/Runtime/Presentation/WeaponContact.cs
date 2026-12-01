@@ -35,10 +35,12 @@ namespace Astral
     {
         void ShowWeaponContact(WeaponContact contact, Vector3 origin, Vector3 direction, bool first, bool hammer, float startsIn = 0)
         {
+            // A few frames of hit-stop on the hero's weapon and on the struck body; the world keeps running.
+            BeginHitStop(hammer, first, startsIn);
             if (NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(contact.Target, out var target) &&
                 target.TryGetComponent(out AstralEnemy enemy))
             {
-                enemy.ShowWeaponRecoil(contact.Clot, origin, direction, hammer, startsIn);
+                enemy.ShowWeaponRecoil(contact.Clot, origin, direction, hammer, startsIn, HitStopHold(hammer, first));
                 // The contact itself: a white-hot flash and sparks thrown along the blow.
                 Vector3 center = contact.Clot >= 0 && enemy.HasDistributedBody ? enemy.DamageCenter(contact.Clot) : enemy.CombatCenter;
                 Vector3 toward = center - origin;
@@ -66,6 +68,17 @@ namespace Astral
         Vector3 flinchRestPosition,flinchLeftPosition;
         Quaternion flinchRestRotation,flinchLeftRotation;
         int recoilClot;
+        double staggerFrom,staggerUntil;
+        float staggerAmplitude;
+
+        // Held at the crest of the recoil, the struck body shivers along the blow.
+        float StaggerShake()
+        {
+            double now = Time.timeAsDouble;
+            if (now < staggerFrom || now >= staggerUntil) return 0;
+            float t = (float)(now - staggerFrom);
+            return Mathf.Sin(t * 115f) * staggerAmplitude * (1 - .5f * (float)(t / (staggerUntil - staggerFrom)));
+        }
 
         // The transform that visibly takes a weapon hit.
         internal Transform ImpactModel(int clot = -1)
@@ -84,17 +97,23 @@ namespace Astral
             flinchBody=null;
         }
 
-        internal void ShowWeaponRecoil(int clot, Vector3 origin, Vector3 attackDirection, bool hammer, float startsIn)
+        internal void ShowWeaponRecoil(int clot, Vector3 origin, Vector3 attackDirection, bool hammer, float startsIn, float hold = 0)
         {
             recoilClot = clot;
             Vector3 center = clot >= 0 && HasDistributedBody ? DamageCenter(clot) : CombatCenter;
             Vector3 away = Vector3.ProjectOnPlane(center - origin, Vector3.up);
             if (away.sqrMagnitude < .001f) away = attackDirection;
             recoilAxis = Vector3.Cross(Vector3.up, away).normalized;
-            weaponRecoil.Play((hammer ? 15 : 10) * (Boss.Value ? .5f : 1), hammer ? .18f : .145f, startsIn);
+            weaponRecoil.Play((hammer ? 15 : 10) * (Boss.Value ? .5f : 1), hammer ? .18f : .145f, startsIn, hold);
             // The body is also pushed back along the blow, then springs home.
             flinchAxis = away.normalized;
-            flinch.Play((hammer ? .3f : .17f) * (Boss.Value ? .45f : 1), hammer ? .22f : .16f, startsIn);
+            flinch.Play((hammer ? .3f : .17f) * (Boss.Value ? .45f : 1), hammer ? .22f : .16f, startsIn, hold);
+            if (hold > 0)
+            {
+                staggerFrom = Time.timeAsDouble + startsIn + .16f * (hammer ? .22f : .16f);
+                staggerUntil = staggerFrom + hold;
+                staggerAmplitude = (hammer ? .032f : .02f) * (Boss.Value ? .5f : 1);
+            }
         }
 
         void LateUpdate()
@@ -110,7 +129,8 @@ namespace Astral
             Transform model = ImpactModel(recoilClot);
             if (!model) return;
             bool reduced = AstralSession.Instance.ReducedEffects;
-            if (reduced) { angle *= .4f; push *= .4f; }
+            float shake = StaggerShake();
+            if (reduced) { angle *= .4f; push *= .4f; shake *= .4f; }
             flinchBody = model;
             flinchRestPosition = model.localPosition; flinchRestRotation = model.localRotation;
             // Tilt about the body's visible centre, not its pivot, so the mesh stays on its hitbox.
@@ -121,6 +141,7 @@ namespace Astral
                 model.SetPositionAndRotation(pivot + tilt * (model.position - pivot), tilt * model.rotation);
             }
             if (push > 0) model.position += flinchAxis * push;
+            if (shake != 0) model.position += recoilAxis * shake;
             flinchLeftPosition = model.localPosition; flinchLeftRotation = model.localRotation;
         }
     }

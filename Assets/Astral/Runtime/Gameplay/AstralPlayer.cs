@@ -265,6 +265,7 @@ namespace Astral
                 }
                 TickMars();
                 TickPlanets();TryClaimBossReward();
+                TickQueuedImpacts();
                 TickHammer();
                 TickSword();
                 TickImprint();
@@ -287,11 +288,16 @@ namespace Astral
                 // The remote owner can load the swing while the accepted attack travels back.
                 if(!IsServer && heroVisual && RunDirector.Instance.Phase.Value==RunPhase.Combat && Flow.Value>=Weapon.FlowCost)
                     heroVisual.WeaponGesture(aim,-3.25f,.11f);
-                AttackServerRpc(aim,false);
+                AttackServerRpc(aim,false);ApplyFormWeight(aim,false);
             }
             if(Form.Value!=WeaponForm.Heavy && !HasSword && Form.Value!=WeaponForm.Imprint && !HasFirearm && Input.GetMouseButtonDown(1))
             {
-                if(Evolution.Value>=3) AttackServerRpc(orbitCamera.WeaponSightline(transform.position+Vector3.up,Weapon.Range*1.7f),true);
+                if(Evolution.Value>=3)
+                {
+                    Vector3 aim=orbitCamera.WeaponSightline(transform.position+Vector3.up,Weapon.Range*1.7f);
+                    if(Flow.Value>=Weapon.FlowCost+24) ApplyFormWeight(aim,true);
+                    AttackServerRpc(aim,true);
+                }
                 else GuardServerRpc();
             }
             if(Input.GetKeyDown(KeyCode.F)) GuardServerRpc();
@@ -308,7 +314,8 @@ namespace Astral
         {
             Vector3 forward=orbitCamera.Forward,right=Vector3.Cross(Vector3.up,forward);
             var input=new MotorInput{Move=forward*Input.GetAxisRaw("Vertical")+right*Input.GetAxisRaw("Horizontal"),Sprint=Input.GetKey(KeyCode.LeftShift),JumpPressed=Input.GetKeyDown(KeyCode.Space),JumpHeld=Input.GetKey(KeyCode.Space),DashPressed=Input.GetKeyDown(KeyCode.LeftControl)};
-            float speed=Catalog.MoveSpeed*(1+Stats[AttributeKind.Reson]*StarProgression.MovePerPoint)*HammerMoveFactor*PlanetMoveMultiplier*ImprintHasteFactor*FirearmMoveFactor;
+            float speed=Catalog.MoveSpeed*(1+Stats[AttributeKind.Reson]*StarProgression.MovePerPoint)*HammerMoveFactor*PlanetMoveMultiplier*ImprintHasteFactor*FirearmMoveFactor*MeleeMoveFactor;
+            TickWeaponWeight();
             bool thrust=DriveSwordMovement(ref input);
             Motor.Tick(input,speed,Catalog.SprintMultiplier,Catalog.JumpHeight,Catalog.DashSpeed,Catalog.DashCooldown,Time.deltaTime);
             Vector3 movement=Motor.Velocity;movement.y=0;
@@ -327,8 +334,8 @@ namespace Astral
         [ServerRpc] void DashServerRpc()
         {
             if(Health.Value<=0 || Time.time<serverNextDash) return;
-            InterruptHammer();
-            CancelSwordCharge();
+            // A dash keeps a held weapon charge (sword, hammer); it still cancels a committed swing.
+            if(Hammer.Value.Action!=HammerAction.Charge) InterruptHammer();
             CancelGunCharge();
             serverNextDash=Time.time+Catalog.DashCooldown; invulnerableUntil=Time.time+.16f;MarkAction();TriggerDashItems();
             RemoteMovementSoundClientRpc(GameSound.Dash,255);
@@ -392,7 +399,7 @@ namespace Astral
             MarkAction();Flow.Value-=cost;
             serverNextAttack=Time.time+Weapon.Interval/(1+Stats[AttributeKind.Reson]*StarProgression.AttackPerPoint)*(alternate ? 1.4f : 1);
             bool ranged=Form.Value==WeaponForm.Emitter;
-            float range=Weapon.Range*(alternate ? 1.7f : 1), angle=(ranged ? 16 : Weapon.Arc)*.5f;
+            float range=Weapon.Range*(alternate ? 1.7f : 1)+(ranged ? 0 : MeleeReachPadding), angle=(ranged ? 16 : Weapon.Arc+MeleeArcPadding)*.5f;
             Vector3 source=transform.position+Vector3.up;
             Vector3 direction=aim.normalized;
             if(!ranged) direction=RaisedMeleeAim(direction);
@@ -401,7 +408,6 @@ namespace Astral
             float damage=WeaponImpact(alternate).Evaluate(stats);
             float decay=technique==WeaponTechnique.Decay ? CombatDamage.DecayTick.Evaluate(stats) : 0;
             PresentNonHammerAttack(source,direction,range,angle*2,alternate,technique);
-            int hits=0;
             var contacts=new List<(AstralEnemy Enemy,Vector3 Point)>();
             foreach(var enemy in AstralEnemy.Snapshot)
             {
@@ -409,18 +415,8 @@ namespace Astral
                 if(!enemy.TryBodySector(source,direction,range,angle,out var contact,out _)) continue;
                 contacts.Add((enemy,contact));
             }
-            foreach(var (enemy,contact) in contacts.OrderBy(hit=>(hit.Point-source).sqrMagnitude))
-            {
-                if(!enemy || !enemy.IsSpawned || enemy.Health.Value<=0) continue;
-                var struck=new WeaponContact(enemy,contact);
-                if(enemy.TakeWeaponDamage(damage,this,alternate ? DamageMove.Alternate : DamageMove.Hit)<=0) continue;
-                PresentNonHammerContact(source,contact,technique,struck,hits==0);
-                if(decay>0 && enemy && enemy.IsSpawned) enemy.ApplyDecay(decay,this,WeaponDamage(DamageMove.Decay));
-                hits++;RegisterPlanetWeaponHit();
-                if(ranged && !alternate) break;
-            }
-            if(hits>0) Flow.Value=Mathf.Min(MaxFlow,Flow.Value+3);
-            else PlayerSoundClientRpc(GameSound.Miss,source);
+            // Targets are struck in swing order with a short beat between them; Flow grows per target.
+            if(StrikeSector(source,direction,contacts,damage,decay,alternate,ranged,technique)==0) PlayerSoundClientRpc(GameSound.Miss,source);
             if(alternate && Form.Value==WeaponForm.Aegis) { guardUntil=Time.time+1.5f; parryUntil=Time.time+.3f; }
         }
         [ServerRpc] void InteractServerRpc()

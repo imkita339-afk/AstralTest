@@ -57,8 +57,9 @@ namespace Astral
                 shownTier=tier;
             }
 
-            double now=Owner.CombatTime;
             var stroke=Owner.Sword.Value;
+            // Hit-stop holds the weapon pose; a blink stays on the gameplay clock so the body never snaps back.
+            double now=stroke.Blink ? Owner.CombatTime : Owner.PresentationTime;
             float phase=stroke.Phase(now);
             bool busy=stroke.Action!=SwordAction.Idle;
             bool reduced=PlanetVfxStyle.Reduced;
@@ -83,7 +84,7 @@ namespace Astral
                 bodyRoot.rotation=Quaternion.Slerp(bodyRoot.rotation,facing*Stance(stroke,pose,phase),weight);
                 if(stroke.Action==SwordAction.Thrust && !stroke.Blink && !stroke.Hit)
                 {
-                    Vector3 path=stroke.Origin+stroke.Aim*SwordMotion.Advance(stroke,phase);
+                    Vector3 path=SwordMotion.LungeFoot(stroke,SwordMotion.Advance(stroke,phase));
                     foot=Vector3.Lerp(path,foot,Ease(SwordMotion.ThrustEnd,1,phase));
                 }
                 foot+=SwordMotion.ChestOffset(facing);
@@ -211,7 +212,7 @@ namespace Astral
                 float phase=echo.Phase(now);
                 var facing=Quaternion.LookRotation(echo.Aim);
                 Vector3 foot=echo.Blink ? (phase<SwordMotion.BlinkPhase ? echo.Origin : echo.BlinkDestination)
-                    : echo.Origin+echo.Aim*SwordMotion.Advance(echo,phase);
+                    : SwordMotion.LungeFoot(echo,SwordMotion.Advance(echo,phase));
                 if(!echo.Blink && echo.Hit && echo.Remaining==1)
                 {
                     float t=Mathf.Max(0,phase-echo.ContactPhase)*echo.Duration;
@@ -221,6 +222,7 @@ namespace Astral
                 ghost.Root.SetPositionAndRotation(foot,facing);
                 foot+=SwordMotion.ChestOffset(facing);
                 ghost.Root.position=foot;
+                PresentShadowEcho(echo,phase,foot,now,reduced,visibility);
                 ghost.Form.gameObject.SetActive(!InBlink(echo,phase,reduced));
                 var pose=SwordAttackAnimation.Pose(echo,phase,true,spec.Range,spec.Arc);
                 float weight=StanceWeight(echo,phase);

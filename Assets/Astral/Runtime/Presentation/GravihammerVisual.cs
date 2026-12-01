@@ -75,7 +75,7 @@ namespace Astral
             model.gameObject.SetActive(visible);Holding=visible;LightDrive=false;GroundPlanted=false;
             if(!visible) { wasVisible=coasting=false;return; }
 
-            var state=owner.Hammer.Value;double now=owner.CombatTime;
+            var state=owner.Hammer.Value;double now=owner.PresentationTime;
             var action=owner.HammerBusy ? state.Action : HammerAction.Idle;
             var carrier=transform.parent;
             Vector3 previousPivot=pivot;

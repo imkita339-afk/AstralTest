@@ -28,9 +28,10 @@ namespace Astral
             _ => "I · Одноручный меч"
         };
         public float SwordChargeTime => HasKatana ? Blade.KatanaChargeTime : Blade.SwordChargeTime;
-        public float SwordCost => HasShadow ? 40+2*Stats.Lux : HasKatana ? 40 : Blade.SwordSpecialCost;
+        // Katana: one blink per ПКМ. Shadow: the same blink repeated by the Shadow a second later.
+        public float SwordCost => HasShadow ? 30+Stats.Lux : HasKatana ? 26 : Blade.SwordSpecialCost;
         public int SwordCharges => Sword.Value.Action==SwordAction.Charge ? ReadyCharges(Sword.Value) : 0;
-        public const int MaxKatanaStrokes=3;
+        public const int MaxKatanaStrokes=1;
         public DamageFormula SwordFormula(bool thrust) => thrust
             ? new DamageFormula(Blade.ThrustBaseDamage,gravis:.65f,reson:.35f,totum:.25f,lux:.5f)
             : new DamageFormula(Blade.Damage,gravis:.55f,reson:.45f);
@@ -70,13 +71,15 @@ namespace Astral
         const int SwordWorldMask=~(1<<2);
         const float BlinkDistanceMultiplier=2.2f;
         float BladeReach => Blade.Range+.34f;
+        // Hit test only: the blade's reach and thickness are padded beyond the drawn model.
+        float BladeHitReach => BladeReach+.2f;
+        const float SlashHitRadius=.44f, ThrustHitRadius=.34f, MinGroundLunge=2.2f;
         bool SwordAllowed => IsServer && IsSpawned && HasSword && Health.Value>0 && RunDirector.Instance && !RunDirector.Ended(RunDirector.Instance.Phase.Value);
 
         int ReadyCharges(SwordStroke stroke)
         {
             int prepared=Mathf.FloorToInt((float)(CombatTime-stroke.Began)/stroke.Duration);
-            int affordable=HasKatana ? Mathf.Min(MaxKatanaStrokes,Mathf.FloorToInt(Flow.Value/40)) : 1;
-            return Flow.Value<SwordCost ? 0 : Mathf.Clamp(prepared,0,affordable);
+            return Flow.Value<SwordCost ? 0 : Mathf.Clamp(prepared,0,1);
         }
         void ReadSwordInput()
         {
@@ -134,6 +137,8 @@ namespace Astral
                 return;
             }
             if(current.Action!=SwordAction.Idle || Time.time<serverNextAttack) return;
+            // No charge without the Flow to release it.
+            if(special && Flow.Value<SwordCost) return;
             var stroke=new SwordStroke { Sequence=++swordSequence,Aim=direction,Origin=transform.position,Began=CombatTime };
             if(special)
             {
@@ -156,9 +161,9 @@ namespace Astral
             if(TrySwordAim(aim,true,out _)) NotePlanetAim(aim);
             int count=ReadyCharges(Sword.Value);
             if(count==0 || CombatTime-chargeHeartbeat>.9 || !TrySwordAim(aim,true,out var direction)) { CancelSwordCharge();return; }
-            Flow.Value-=HasKatana && !HasShadow ? 40*count : SwordCost;
+            Flow.Value-=SwordCost;
             recordedThrusts.Clear();activeBladeDamage=SwordFormula(true).Evaluate(Stats);
-            BeginThrust(direction,0,count);MarkAction();
+            BeginThrust(LungeAim(direction),0,count);MarkAction();
         }
         void BeginThrust(Vector3 aim,int index,int remaining,Vector3? chainOrigin=null)
         {
@@ -170,14 +175,28 @@ namespace Astral
                 ClipBlinkPath(ref stroke,false);
                 stroke.ContactPhase=SwordMotion.BlinkPhase;
             }
-            else stroke.StopAt=SwordLungeDistance(aim);
+            else stroke.StopAt=SwordLungeDistance(aim,LungeGrounded);
             stroke.Travel=stroke.StopAt;
             Sword.Value=stroke;previousBladePhase=0;
             PlayerSoundClientRpc(stroke.Blink ? GameSound.Blink : GameSound.Thrust,stroke.Origin+Vector3.up);
         }
-        float SwordLungeDistance(Vector3 aim)
+        bool LungeGrounded => HammerGround(out _,.5f) || IsOwner && Motor && Motor.Grounded;
+        // On a surface a lunge aimed into the floor runs along it instead of digging in.
+        Vector3 LungeAim(Vector3 aim)
         {
-            float distance=BladeRayDistance(transform.position,aim,Blade.LungeDistance);
+            if(aim.y>=0 || !LungeGrounded) return aim;
+            Vector3 flat=Vector3.ProjectOnPlane(aim,Vector3.up);
+            if(flat.sqrMagnitude<.04f) flat=Vector3.ProjectOnPlane(transform.forward,Vector3.up);
+            return flat.sqrMagnitude>.0001f ? flat.normalized : aim;
+        }
+        float SwordLungeDistance(Vector3 aim,bool grounded)
+        {
+            float limit=Blade.LungeDistance;
+            // Only walls stop the lunge. Floors and slopes are slid along: the body follows the ground.
+            float wall=limit;
+            foreach(var hit in Physics.RaycastAll(transform.position+Vector3.up*.92f,aim,limit,SwordWorldMask,QueryTriggerInteraction.Ignore))
+                if(hit.normal.y<=.55f && !hit.collider.transform.IsChildOf(transform)) wall=Mathf.Min(wall,Mathf.Max(0,hit.distance-.025f));
+            float distance=wall;
             var center=transform.TransformPoint(controller.center);
             float radius=controller.radius*.94f;
             var half=Vector3.up*(controller.height*.5f-controller.radius);
@@ -185,8 +204,12 @@ namespace Astral
             foreach(var hit in Physics.CapsuleCastAll(center-half+Vector3.up*.09f,center+half,radius,aim,distance,~0,QueryTriggerInteraction.Ignore))
             {
                 if(hit.collider.transform.IsChildOf(transform) || hit.normal.y>.55f) continue;
-                distance=Mathf.Min(distance,Mathf.Max(0,hit.distance-.035f));
+                float stop=Mathf.Max(0,hit.distance-.035f);
+                distance=Mathf.Min(distance,stop);
+                if(hit.collider.gameObject.layer!=2) wall=Mathf.Min(wall,stop);
             }
+            // On a surface the lunge always covers a minimum distance unless a wall is in the way.
+            if(grounded) distance=Mathf.Max(distance,Mathf.Min(MinGroundLunge,Mathf.Min(wall,limit)));
             return distance;
         }
         static float BladeRayDistance(Vector3 feet,Vector3 aim,float limit)
@@ -244,7 +267,7 @@ namespace Astral
                 if(SweepBlade(ref stroke,previousBladePhase,phase,activeBladeDamage,false)) Sword.Value=stroke;
                 float contactEnd=stroke.Blink ? SwordMotion.BlinkPhase :
                     stroke.Action==SwordAction.Slash ? SwordMotion.SlashEnd : SwordMotion.ThrustEnd;
-                if(previousBladePhase<contactEnd && phase>=contactEnd && !(stroke.Action==SwordAction.Slash ? slashHit : stroke.Hit))
+                if(previousBladePhase<contactEnd && phase>=contactEnd && !(stroke.Action==SwordAction.Slash ? slashHit || slashTargets.Count>0 : stroke.Hit))
                     PlayerSoundClientRpc(GameSound.Miss,transform.position+Vector3.up);
                 previousBladePhase=phase;
                 if(phase>=1)
@@ -305,19 +328,26 @@ namespace Astral
                 float advance=thrust ? SwordMotion.Advance(stroke,p) : 0;
                 if(advance<minAdvance) continue;
                 var pose=SwordMotion.Pose(stroke,p,HasKatana,Blade.Range,Blade.Arc);
-                var foot=thrust ? stroke.Origin+stroke.Aim*advance : transform.position;
+                var foot=thrust ? SwordMotion.LungeFoot(stroke,advance) : transform.position;
                 var hilt=foot+SwordMotion.ChestOffset(facing)+facing*pose.Grip;
                 var axis=facing*pose.Axis;
-                var heel=hilt+axis*SwordMotion.EdgeStart;var tip=hilt+axis*BladeReach;
+                var heel=hilt+axis*SwordMotion.EdgeStart;var tip=hilt+axis*BladeHitReach;
                 AstralEnemy closest=null;Vector3 nearest=default;float best=float.PositiveInfinity;
                 foreach(var enemy in enemies)
                 {
                     if(!enemy || !enemy.IsSpawned || enemy.Health.Value<=0 || !thrust && slashTargets.Contains(enemy.NetworkObjectId)) continue;
-                    if(!enemy.TryBodySegment(heel,tip,thrust ? .22f : .30f,out var point,sightOrigin:foot+Vector3.up*.92f)) continue;
+                    if(!enemy.TryBodySegment(heel,tip,thrust ? ThrustHitRadius : SlashHitRadius,out var point,sightOrigin:foot+Vector3.up*.92f)) continue;
                     if(!thrust)
                     {
+                        // Targets land in the order the edge reaches them, a beat apart; Flow grows per target.
                         slashTargets.Add(enemy.NetworkObjectId);
-                        if(ApplyBladeContact(enemy,hilt,point,damage,!slashHit,DamageMove.Slash)) slashHit=true;
+                        int index=slashTargets.Count-1;
+                        var target=enemy;var contact=point;var grip=hilt;float amount=damage;
+                        QueueImpact(stroke.Sequence,()=>
+                        {
+                            if(!Alive(target) || !ApplyBladeContact(target,grip,contact,amount,index==0,DamageMove.Slash)) return;
+                            slashHit=true;GainMeleeFlow(index);
+                        });
                         continue;
                     }
                     float distance=(point-hilt).sqrMagnitude;
@@ -359,10 +389,22 @@ namespace Astral
             int room=world.RoomAt(stroke.Origin);
             Vector3 start=stroke.Origin+Vector3.up*.92f,end=start+stroke.CutDisplacement;
             // Each network enemy is visited once, including a slime with several damageable clots.
+            var cut=new List<(AstralEnemy Enemy,Vector3 Point,float Along)>();
             foreach(var enemy in AstralEnemy.Snapshot)
             {
                 if(!enemy || !enemy.IsSpawned || enemy.Health.Value<=0 || !enemy.TryBodySegment(start,end,SwordMotion.BlinkCutRadius,out var point,room)) continue;
-                if(ApplyBladeContact(enemy,start,point,damage,!stroke.Hit,echo ? DamageMove.Echo : DamageMove.Blink,stroke.Origin)) stroke.Hit=true;
+                cut.Add((enemy,point,Vector3.Dot(point-start,stroke.Aim)));
+            }
+            // The cut lands along the route: the nearest target first.
+            cut.Sort((a,b)=>a.Along.CompareTo(b.Along));
+            if(cut.Count>0) stroke.Hit=true;
+            var move=echo ? DamageMove.Echo : DamageMove.Blink;
+            Vector3 origin=stroke.Origin;
+            for(int i=0;i<cut.Count;i++)
+            {
+                var target=cut[i].Enemy;var point=cut[i].Point;
+                bool first=i==0;
+                QueueImpact(stroke.Sequence,()=>{ if(Alive(target)) ApplyBladeContact(target,start,point,damage,first,move,origin); });
             }
         }
         bool ApplyBladeContact(AstralEnemy enemy,Vector3 from,Vector3 point,float damage,bool first,DamageMove move,Vector3? attackOrigin=null)
@@ -390,13 +432,23 @@ namespace Astral
         {
             var stroke=Sword.Value;
             if(!HasSword || stroke.Action!=SwordAction.Thrust || stroke.Sequence<=ownerReboundSequence) return false;
-            Motor.StopPlanarMotion();
+            TrackLungeStart(stroke);
+            float phase=stroke.Phase(CombatTime);
             if(!stroke.Blink)
             {
-                float advance=SwordMotion.Advance(stroke,stroke.Phase(CombatTime));
+                if(Motor.Grounded && phase>SwordMotion.ThrustStart+.03f) slideTouched=true;
+                // A lunge that came down onto a surface glides on instead of halting at the end of its path.
+                if(phase>=SwordMotion.ThrustEnd && slideAirborneStart && slideTouched && !stroke.Hit)
+                { StartLungeSlide(stroke.Aim);return false; }
+                Motor.StopPlanarMotion();
+                float advance=SwordMotion.Advance(stroke,phase);
                 MoveSwordBody(stroke.Origin+stroke.Aim*advance,stroke.Aim);
+                input=new MotorInput{Suspended=true};return true;
             }
-            input=new MotorInput{Suspended=!stroke.Blink};return true;
+            Motor.StopPlanarMotion();
+            // A blink from the air that ends on a surface slides out of the exit.
+            if(phase>=SwordMotion.BlinkPhase+.06f && slideAirborneStart && !slideDone && HammerGround(out _,.6f)) StartLungeSlide(stroke.Aim);
+            input=new MotorInput{Suspended=false};return true;
         }
         void ResetSwordCombat()
         {
