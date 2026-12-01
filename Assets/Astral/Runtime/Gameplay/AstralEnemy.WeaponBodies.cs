@@ -25,6 +25,7 @@ namespace Astral
 
         bool TryWeaponBody(int index,out Vector3 center,out float radius)
         {
+            if(IsCibarius) return CibariusWeaponBody(out center,out radius);
             if(HasDistributedBody)
             {
                 center=DamageCenter(index);

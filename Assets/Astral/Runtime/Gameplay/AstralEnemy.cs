@@ -62,7 +62,7 @@ namespace Astral
         public EnemyAsset Spec => AstralSession.Instance.Catalog.Enemies[Mathf.Clamp(Role.Value,0,AstralSession.Instance.Catalog.Enemies.Length-1)];
         public float AttackDamage => CombatDamage.Enemy(Spec.Damage,Spec.DamageScaling).Evaluate(Spec.AttackStats)*(Boss.Value ? 1.4f : 1);
         public float MoveSpeedFactor => (Time.time<slowUntil ? 1-slowAmount : 1)*PlanetSlowMultiplier;
-        public Vector3 CombatCenter => transform.position+Vector3.up*((Charging ? WormSize*.35f : Spec.BodySize*.5f)+Spec.HoverHeight);
+        public Vector3 CombatCenter => IsCibarius ? CibariusCenter : transform.position+Vector3.up*((Charging ? WormSize*.35f : Spec.BodySize*.5f)+Spec.HoverHeight);
         bool Charging => Spec.Archetype==EnemyArchetype.InfectedWyrm || Spec.Archetype==EnemyArchetype.DrillWorm;
         // Body-rooted area attacks: the slime's slam and the coil robot's ground ring.
         bool Circular => Spec.Archetype==EnemyArchetype.StarSlime || Spec.Archetype==EnemyArchetype.Legacy || Spec.Archetype==EnemyArchetype.CoilRobot;
@@ -103,6 +103,7 @@ namespace Astral
         void ConfigureVisual()
         {
             body=transform.Find("Visual");if(!body) return;
+            if(ConfigureCibarius()) return;
             float size=Spec.BodySize*(Boss.Value ? 1.5f : 1);
             body.localScale=Vector3.one*size;body.localRotation=Quaternion.identity;
             body.localPosition=Vector3.up*(size*.5f+Spec.HoverHeight);
@@ -127,6 +128,7 @@ namespace Astral
             if(IsServer && Spec.Archetype==EnemyArchetype.InfectedWyrm && SectorWorld.Instance && controller.enabled && !TrainingTarget.Value)
                 FlyWyrm();
             if(deathPresented) return;
+            if(IsCibarius) { TickCibarius();return; }
             if(!Charging) DrawAttack();
             if(cemeteryVisual && !cemeteryVisual.Slime) cemeteryVisual.Present(Attack.Value,Now,EffectiveWindup,Spec.TravelTime,CemeteryLaser.Value,SlimeSwarm.Value);
             if(!IsServer || Health.Value<=0) return;
@@ -623,6 +625,7 @@ namespace Astral
         float ApplyDamage(float amount,AstralPlayer source,Vector3? attackOrigin,bool visibleWeaponContact,DamageSource kind,AstralPlayer credit=null)
         {
             if(!IsServer || !IsSpawned || Health.Value<=0 || !visibleWeaponContact && DrillHidden) return 0;
+            if(IsCibarius && !((amount=CibariusDamage(amount))>0)) return 0;
             bool guarded=source && Spec.Role==EnemyRole.Warden && !Telegraph.Value &&
                 Vector3.Dot(transform.forward,((attackOrigin ?? source.transform.position)-transform.position).normalized)>.4f;
             float before=Health.Value;
@@ -683,6 +686,7 @@ namespace Astral
             if(deathPresented) return;
             deathPresented=true;
             var entrance=GetComponent<EnemySpawnVfx>();if(entrance) entrance.Cancel();
+            if(PresentCibariusDeath(blow)) return;
             if(dangerZone) dangerZone.Hide();
             if(warning) warning.enabled=false;
             if(beam) beam.enabled=false;
