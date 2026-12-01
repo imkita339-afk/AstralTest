@@ -69,6 +69,19 @@ namespace Astral
             PublishFloor(first);
             foreach(var p in Players) { p.PendingReward.Value=0;p.ResetRunEconomy();p.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(new Vector3((p.OwnerClientId%4)*2,0,0),3)); }
         }
+        // Quick start (-astralBoss): the last floor of a mycelium stage, whose end site holds Cibarius.
+        internal void JumpToBossFloor()
+        {
+            if(!IsServer) return;
+            CancelFloor();
+            var next=new RunFloorState{RunSeed=Floor.Value.RunSeed,Stage=0,LocalFloor=TowerRoute.FloorsPerStage,Biome=BiomeId.Mycelium,
+                Mode=RunMode.Standard,Revision=Floor.Value.Revision+1};
+            AssignZone(ref next,next);
+            PublishFloor(next);
+            var world=SectorWorld.Instance;
+            Vector3 door=world.ApproachPoint(world.Layout.End);
+            foreach(var p in Players) { p.TeleportOwnerClientRpc(door+Vector3.right*(p.OwnerClientId%4)*1.5f);p.Recover(1); }
+        }
         void PublishFloor(RunFloorState floor)
         {
             BossDropReady.Value=false;

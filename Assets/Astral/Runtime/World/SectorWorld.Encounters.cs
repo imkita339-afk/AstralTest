@@ -90,5 +90,19 @@ namespace Astral
             if(offset.magnitude>limit) offset=offset.normalized*limit;
             return FindOpenPoint(site,center+offset,radius)+Vector3.up*.2f;
         }
+
+        // Just outside a site's door, on the passage from its first neighbour.
+        public Vector3 ApproachPoint(int site)
+        {
+            if(Layout==null || Layout.Rooms[site].Neighbors.Count==0) return SurfacePoint(Position(site),.3f);
+            int n=Layout.Rooms[site].Neighbors[0];
+            var path=paths[site<n ? (site,n) : (n,site)];bool fromSite=site<n;
+            for(int k=0;k<path.Length;k++)
+            {
+                var p=path[fromSite ? k : path.Length-1-k];
+                if(EncounterRoomAt(p)!=site && RoomAt(p)!=site) return SurfacePoint(p,.3f);
+            }
+            return SurfacePoint(path[path.Length/2],.3f);
+        }
     }
 }
