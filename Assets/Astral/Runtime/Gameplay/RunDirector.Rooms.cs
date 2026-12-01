@@ -77,27 +77,11 @@ namespace Astral
             else StartCombat(entrant,players);
         }
 
-        // The room's own biomes weigh double; single-biome rooms now and then admit a stray.
-        EnemyAsset MixedEnemy(int room,int slot,int count)
+        // Each room fights the fauna of its own biome zone; seeded packs mix that pool's archetypes.
+        EnemyAsset RoomEnemy(int room,int slot)
         {
-            var catalog=AstralSession.Instance.Catalog;var world=SectorWorld.Instance;
-            var biomes=world.RoomBiomes(room).Distinct().ToList();
-            int seed=Floor.Value.EncounterSeed;
-            var sequence=new List<BiomeId>{biomes[0],biomes[0]};sequence.AddRange(biomes.Skip(1));
-            if(biomes.Count==1 && count>=4)
-            {
-                var others=catalog.Biomes.Where(b=>b && b.Id!=biomes[0] && b.Enemies!=null && b.Enemies.Length>0).Select(b=>b.Id).Distinct().ToList();
-                if(others.Count>0 && (uint)TowerRoute.Seed(seed,room,0,18)%2u==0)
-                    sequence.Add(others[(int)((uint)TowerRoute.Seed(seed,room,0,19)%(uint)others.Count)]);
-                else sequence.Add(biomes[0]);
-                sequence.Add(biomes[0]);
-            }
-            int offset=(int)((uint)TowerRoute.Seed(seed,room,0,20)%(uint)sequence.Count);
-            bool boss=room==world.Layout.End;
-            var biome=boss && slot==0 ? biomes[0] : sequence[(slot+offset)%sequence.Count];
-            var pool=catalog.Biome(biome).Enemies;
-            if(pool==null || pool.Length==0) pool=catalog.Biome(biomes[0]).Enemies;
-            int choice=(TowerRoute.EncounterChoice(seed,room,0,pool.Length)+slot)%pool.Length;
+            var pool=AstralSession.Instance.Catalog.Biome(SectorWorld.Instance.RoomBiome(room)).Enemies;
+            int choice=(TowerRoute.EncounterChoice(Floor.Value.EncounterSeed,room,0,pool.Length)+slot)%pool.Length;
             return pool[choice];
         }
 
@@ -127,7 +111,7 @@ namespace Astral
             {
                 float angle=baseAngle+(i-(count-1)*.5f)*.65f;
                 Vector3 p=center+new Vector3(Mathf.Cos(angle)*10,1,Mathf.Sin(angle)*10);
-                var spec=MixedEnemy(site,i+wave*7,count);
+                var spec=RoomEnemy(site,i+wave*7);
                 var go=Instantiate(AstralSession.Instance.EnemyPrefab,p,Quaternion.identity);
                 var enemy=go.GetComponent<AstralEnemy>();
                 enemy.RoleIndex=Array.IndexOf(catalog.Enemies,spec);

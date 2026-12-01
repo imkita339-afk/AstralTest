@@ -106,16 +106,7 @@ namespace Astral
                 if(n.y<.87f)continue;
                 points.Add(generated.InverseTransformPoint(p-Vector3.up*.022f));normals.Add(n);
             }
-            // Mixed rooms: every biome zone grows its own vegetation.
-            var groups=new Dictionary<BiomeId,(List<Vector3> p,List<Vector3> n)>();
-            for(int i=0;i<points.Count;i++)
-            {
-                var zone=MixedBiomes ? BiomeAt(generated.TransformPoint(points[i])) : CurrentBiome;
-                if(!groups.TryGetValue(zone,out var group)) groups[zone]=group=(new List<Vector3>(),new List<Vector3>());
-                group.p.Add(points[i]);group.n.Add(normals[i]);
-            }
-            foreach(var group in groups)
-                WorldVegetationPatch.Create(generated,generated.InverseTransformPoint(center),group.Value.p.ToArray(),group.Value.n.ToArray(),group.Key,TowerRoute.Seed(floorState.DressingSeed,site,(int)group.Key,39));
+            WorldVegetationPatch.Create(generated,generated.InverseTransformPoint(center),points.ToArray(),normals.ToArray(),CurrentBiome,TowerRoute.Seed(floorState.DressingSeed,site,0,39));
         }
     }
 }

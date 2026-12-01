@@ -195,8 +195,8 @@ namespace Astral
                 Vector3 p=center+new Vector3(Mathf.Cos(angle)*10,1,Mathf.Sin(angle)*10);
                 var go=Instantiate(AstralSession.Instance.EnemyPrefab,p,Quaternion.identity);
                 var enemy=go.GetComponent<AstralEnemy>();
-                // Mixed rooms: the pack draws on every biome of the room, plus the odd stray.
-                var spec=MixedEnemy(ActiveRoom.Value,i,count);
+                // Mixed floors: each site fights the fauna of its own biome zone.
+                var spec=RoomEnemy(ActiveRoom.Value,i);
                 enemy.RoleIndex=System.Array.IndexOf(catalog.Enemies,spec);
                 p=world.FindOpenPoint(ActiveRoom.Value,p,spec.BodySize*.5f+.15f);
                 go.transform.position=p;

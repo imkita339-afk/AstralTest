@@ -29,7 +29,6 @@ namespace Astral
                 sitePositions[i]=new Vector3(p.X*RoomSpacing+(i==0 ? 0 : ((float)rng.NextDouble()*6-3)*RoomWidthScale),0,p.Z*RoomSpacing+(i==0 ? 0 : ((float)rng.NextDouble()*6-3)*RoomWidthScale));
                 siteRadii[i]=(14+(float)rng.NextDouble()*3)*RoomWidthScale;
             }
-            BuildZoneSeeds();
             for(int i=0;i<sitePositions.Length;i++) sitePositions[i]=SurfacePoint(sitePositions[i]);
             for(int i=0;i<sitePositions.Length;i++) foreach(int n in Layout.Rooms[i].Neighbors) if(n>i)
             {
