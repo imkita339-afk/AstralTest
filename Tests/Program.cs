@@ -19,6 +19,7 @@ static class Program
         CheckCombatDamage();
         InventoryPolishCases.Run(Check);
         BiomeZoneCases.Run(Check);
+        ActivityRoomCases.Run(Check);
         Check(!StarGraph.Compatible(Spec(affinity:Affinity.Ranged),Spec(affinity:Affinity.Summon)),"Incompatible types never link");
         Check(Eval(Star(0,0,0,Spec(reach:1.5f)),Star(1,2,0)).Links.Count==0,"Both stars must reach each other");
         Check(Eval(Star(0,0,0,Spec(ports:0)),Star(1,1,0)).Links.Count==0,"Zero-port stars never link");

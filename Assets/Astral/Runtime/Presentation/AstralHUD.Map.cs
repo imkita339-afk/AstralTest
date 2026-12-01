@@ -72,13 +72,13 @@ namespace Astral
             foreach(int i in indices)
             {
                 Vector2 p=MapPoint(world.Position(i),center);
-                Color tint=rooms[i].Kind==RoomKind.Boss ? CosmicVisuals.Danger : rooms[i].Kind==RoomKind.Treasure ? new Color(1,.74f,.35f) : new Color(.65f,.5f,.85f);
+                Color tint=rooms[i].Kind==RoomKind.Boss ? CosmicVisuals.Danger : rooms[i].Kind==RoomKind.Treasure || rooms[i].Kind==RoomKind.Merchant ? new Color(1,.74f,.35f) : new Color(.65f,.5f,.85f);
                 // Mixed endless floors: ordinary sites glow in their own zone's accent.
-                if(world.MixedBiomes && rooms[i].Kind!=RoomKind.Boss && rooms[i].Kind!=RoomKind.Treasure)
+                if(world.MixedBiomes && rooms[i].Kind!=RoomKind.Boss && rooms[i].Kind!=RoomKind.Treasure && rooms[i].Kind!=RoomKind.Merchant)
                     tint=Color.Lerp(Session.Catalog.Biome(world.RoomBiome(i)).Accent,Color.white,.25f);
                 tint.a=(run.IsVisited(i) ? .25f : .08f)*Reveal(i);
                 Glow(p,Mathf.Min(38,26*mapStep),tint);
-                string mark=rooms[i].Kind==RoomKind.Boss ? "Б" : rooms[i].Kind==RoomKind.Exit ? (run.Floor.Value.LocalFloor==1 ? "↑" : "П") : rooms[i].Kind==RoomKind.Treasure ? "+" : "";
+                string mark=rooms[i].Kind==RoomKind.Boss ? "Б" : rooms[i].Kind==RoomKind.Exit ? (run.Floor.Value.LocalFloor==1 ? "↑" : "П") : rooms[i].Kind==RoomKind.Treasure ? "+" : ActivityMark(rooms[i].Kind);
                 var before=GUI.color;GUI.color*=new Color(1,1,1,Reveal(i));
                 GUI.Label(new Rect(p.x-9,p.y-10,18,20),mark,centered);GUI.color=before;
             }

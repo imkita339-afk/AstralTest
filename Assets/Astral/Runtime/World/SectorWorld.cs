@@ -53,6 +53,7 @@ namespace Astral
                 biome=primaryBiome;
             }
             BuildZoneThresholds();
+            BuildActivityRooms();
             PortalPosition=Position(Layout.End)+Vector3.up*.2f;
             portal=new GameObject("Floor exit").transform; portal.SetParent(generated,false);
             biome=RoomBiomeAsset(Layout.End); // the exit belongs to its own site's zone

@@ -25,6 +25,11 @@ namespace Astral
 
         void AssignZones()
         {
+            AssignSiteZones();
+            PlanRoomPatches();
+        }
+        void AssignSiteZones()
+        {
             var catalog=AstralSession.Instance.Catalog;
             primaryBiome=catalog.Biome(floorState.Biome);
             zoneBiomes=new[]{primaryBiome};siteZone=new int[Layout.Rooms.Count];
@@ -47,10 +52,13 @@ namespace Astral
             if(!MixedBiomes) return;
             // Hot path (HeightAt): at most three zones, no allocation.
             float best=float.MaxValue,next=float.MaxValue,n0=float.MaxValue,n1=float.MaxValue,n2=float.MaxValue;
-            for(int i=0;i<sitePositions.Length;i++)
+            // Zone seeds: every site centre plus the biome patches inside rooms.
+            bool seeded=zoneSeeds!=null;int seeds=seeded ? zoneSeeds.Length : sitePositions.Length;
+            for(int i=0;i<seeds;i++)
             {
-                float dx=point.x-sitePositions[i].x,dz=point.z-sitePositions[i].z,d=dx*dx+dz*dz;
-                int z=siteZone[i];
+                float sx=seeded ? zoneSeeds[i].x : sitePositions[i].x,sz=seeded ? zoneSeeds[i].y : sitePositions[i].z;
+                float dx=point.x-sx,dz=point.z-sz,d=dx*dx+dz*dz;
+                int z=seeded ? seedZone[i] : siteZone[i];
                 if(z==0) { if(d<n0) n0=d; } else if(z==1) { if(d<n1) n1=d; } else if(d<n2) n2=d;
             }
             for(int z=0;z<zoneBiomes.Length && z<3;z++)

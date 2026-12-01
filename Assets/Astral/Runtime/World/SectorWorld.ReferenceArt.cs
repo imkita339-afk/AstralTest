@@ -86,6 +86,8 @@ namespace Astral
                 Vector3 p=SurfacePoint(center+new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*radius);
                 if(!OnLandscape(p,1.3f) || NearRoute(p,5.1f*RoomWidthScale) ||
                     occupied.Any(c => (new Vector2(p.x - c.x, p.z - c.z)).sqrMagnitude < 25)) continue;
+                // A room may hold several biomes: each prop belongs to the zone it stands in.
+                var roomBiome=biome;biome=ZoneAssetAt(p);
                 string id=WorldDecorationPolicy.Decoration(biome.Id,placed);float scale=.7f+(float)rng.NextDouble()*.45f;
                 if(id=="GiantMushroom") scale=.56f+(float)rng.NextDouble()*.38f;
                 float yaw = (float)rng.NextDouble()*360;
@@ -97,6 +99,7 @@ namespace Astral
                 if(id=="Sarcophagus" && placed%2==0) EnvironmentFlux.FromProp(generated,prop,EnvironmentFlux.Source.Soul);
                 if(id=="GiantMushroom") EnvironmentFlux.FromProp(generated,prop,EnvironmentFlux.Source.Spores);
                 if(id=="WasteTank") EnvironmentFlux.FromProp(generated,prop,EnvironmentFlux.Source.Vent);
+                biome=roomBiome;
             }
             // Deliberate cover inside the area, with broad routes around it.
             if(site>0 && site%2==0)
@@ -121,6 +124,7 @@ namespace Astral
             Vector3 lamp=SurfacePoint(center+new Vector3(-6,0,-4)*RoomWidthScale);
             PlaceEnvironment("Beacon",lamp,.85f,0,false);AccentLight(lamp+Vector3.up*1.7f,new Color(1,.64f,.38f),14,.9f);
             AddAtmosphere(center,rng);
+            DressRoomPatches(site);
             DressPolishSite(site);
         }
         void BuildReferenceTower()

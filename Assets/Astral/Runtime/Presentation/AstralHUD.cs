@@ -76,7 +76,8 @@ namespace Astral
         }
         internal void HandleEscape()
         {
-            if(adminOpen) SetAdminOpen(false);
+            if(EconomyOpen) CloseStation();
+            else if(adminOpen) SetAdminOpen(false);
             else if(boardOpen || InventoryDepth>0) SetBoardOpen(false);
             else if(worldPointer) worldPointer=false;
             else if(menu && menu.enabled) menu.Escape();
@@ -102,7 +103,7 @@ namespace Astral
         {
             bool ended=RunDirector.Instance && RunDirector.Instance.IsSpawned && RunDirector.Ended(RunDirector.Instance.Phase.Value);
             CapturesInput=!Session || !Session.Connected || !Player || boardOpen || InventoryDepth>0 || pauseOpen || adminOpen || ended ||
-                (menu && menu.IsOpen) || worldPointer || WeaponChoiceOpen;
+                (menu && menu.IsOpen) || worldPointer || WeaponChoiceOpen || EconomyOpen;
             if(CapturesInput) { Cursor.lockState=CursorLockMode.None; Cursor.visible=true; }
         }
         void SetupStyles()
@@ -187,6 +188,7 @@ namespace Astral
             if(inventoryOpacity>0 && !adminOpen && Player.PendingReward.Value==0 && !RunDirector.Ended(phase)) DrawBoard();
             DrawCombatHUD();
             if(!adminOpen && !pauseOpen && !RunDirector.Ended(phase)) DrawZoneBanner();
+            if(!adminOpen && !pauseOpen && !RunDirector.Ended(phase)) DrawEconomy();
             if(boardOpen && Player.PendingReward.Value>0) DrawRewardDraft();
             if(RunDirector.Ended(phase)) DrawEnd(phase==RunPhase.Won);
             else if(adminOpen) DrawAdminPanel();
