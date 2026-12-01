@@ -208,7 +208,7 @@ namespace Astral
         {
             if(!IsServer || !initiator || !initiator.IsSpawned || initiator.Health.Value<=0 ||
                 Vector3.Distance(initiator.transform.position,SectorWorld.Instance.PortalPosition)>=4 ||
-                Phase.Value!=RunPhase.Sanctuary || !FloorCleared || RewardsPending) return false;
+                Phase.Value!=RunPhase.Sanctuary || !FloorCleared || RewardsPending || AstralPlayer.AnyEvolutionPending) return false;
             Phase.Value=RunPhase.Arrival; // Close the guard before any other request can run.
             CancelFloor();
             var next=Floor.Value;
