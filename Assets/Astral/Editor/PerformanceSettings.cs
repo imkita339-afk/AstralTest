@@ -14,25 +14,18 @@ namespace Astral.Editor
             // Lets PerformanceDirector read real CPU/GPU frame cost, so it can step quality back up under vsync.
             PlayerSettings.enableFrameTimingStats=true;
             AssetDatabase.SaveAssets();
+            MeshBudget.Apply();
             Debug.Log("Astral: performance player settings applied (GPU skinning, frame timing stats).");
         }
     }
 
-    // Import rules that shrink models and textures with distance:
-    //  * creature models get generated Mesh LODs (picked at runtime by QualitySettings.meshLodThreshold);
+    // Import rules that shrink textures with distance:
     //  * 3D textures stream mipmaps, so far objects keep only the small mips in memory;
     //  * creature textures are capped at 1024 for the Windows player (they cover little of the screen).
-    // Worm models are excluded from Mesh LOD: AuthoredWormRig rebuilds its own skin from the triangle list.
+    // Creature and weapon models get triangle budgets and Mesh LODs from MeshBudget.
     sealed class PerformanceImport : AssetPostprocessor
     {
         const string Root="Assets/Astral/";
-        static readonly string[] LodModels=
-        {
-            Root+"Resources/InfectedBeetle/InfectedBeetle.fbx",
-            Root+"Resources/MushroomEye/MushroomEye.fbx",
-            Root+"Resources/CoilRobot/CoilRobot.fbx",
-            Root+"Art/Enemies/Cemetery/v2/",
-        };
         static readonly string[] CreatureTextures=
         {
             Root+"Resources/MyceliumWyrm/",Root+"Resources/DrillWorm/",Root+"Resources/InfectedBeetle/",
@@ -48,12 +41,6 @@ namespace Astral.Editor
         {
             foreach(var root in roots) if(path.StartsWith(root,System.StringComparison.OrdinalIgnoreCase)) return true;
             return false;
-        }
-
-        void OnPreprocessModel()
-        {
-            if(!Under(assetPath,LodModels) || !assetPath.EndsWith(".fbx",System.StringComparison.OrdinalIgnoreCase)) return;
-            ((ModelImporter)assetImporter).generateMeshLods=true;
         }
 
         void OnPreprocessTexture()
