@@ -69,13 +69,15 @@ namespace Astral
             }
             if(Input.GetKeyDown(KeyCode.F1) && Player && (!menu || !menu.IsOpen)) SetAdminOpen(!adminOpen);
             if((Input.GetKeyDown(KeyCode.LeftAlt) || Input.GetKeyDown(KeyCode.RightAlt)) && Player && !boardOpen && InventoryDepth==0 && !adminOpen && !pauseOpen && (!menu || !menu.IsOpen)) worldPointer=!worldPointer;
-            if(Input.GetKeyDown(KeyCode.Tab) && Player && (!menu || !menu.IsOpen)) SetBoardOpen(!boardOpen);
+            TickCombatInventoryLock();TickEvolutionModal();
+            if(Input.GetKeyDown(KeyCode.Tab) && Player && (!menu || !menu.IsOpen)) RequestBoardToggle();
             if(Input.GetKeyDown(KeyCode.Escape)) HandleEscape();
             RunDamageLog.Sync();
             TickInterfaceMotion();TickGuidedDrag();RefreshInput();
         }
         internal void HandleEscape()
         {
+            if(CloseEvolutionModal()) return;
             if(adminOpen) SetAdminOpen(false);
             else if(boardOpen || InventoryDepth>0) SetBoardOpen(false);
             else if(worldPointer) worldPointer=false;
@@ -102,7 +104,7 @@ namespace Astral
         {
             bool ended=RunDirector.Instance && RunDirector.Instance.IsSpawned && RunDirector.Ended(RunDirector.Instance.Phase.Value);
             CapturesInput=!Session || !Session.Connected || !Player || boardOpen || InventoryDepth>0 || pauseOpen || adminOpen || ended ||
-                (menu && menu.IsOpen) || worldPointer || WeaponChoiceOpen;
+                (menu && menu.IsOpen) || worldPointer || WeaponChoiceOpen || EvolutionModalVisible;
             if(CapturesInput) { Cursor.lockState=CursorLockMode.None; Cursor.visible=true; }
         }
         void SetupStyles()
@@ -181,7 +183,7 @@ namespace Astral
             var phase=RunDirector.Instance.Phase.Value;
             // Give the toggle a stable IMGUI control ID even as field controls appear in flight.
             if(!adminOpen && !pauseOpen && !RunDirector.Ended(phase) &&
-                GUI.Button(new Rect(28,40,264,75),GUIContent.none,GUIStyle.none)) SetBoardOpen(!boardOpen);
+                GUI.Button(new Rect(28,40,264,75),GUIContent.none,GUIStyle.none)) RequestBoardToggle();
             if(!adminOpen && !pauseOpen) DrawCombatOverlay();
             if(InventoryDepth>0) DrawInventoryInterior();
             if(inventoryOpacity>0 && !adminOpen && Player.PendingReward.Value==0 && !RunDirector.Ended(phase)) DrawBoard();
@@ -192,7 +194,8 @@ namespace Astral
             else if(adminOpen) DrawAdminPanel();
             else if(pauseOpen) { if(!menu || !menu.enabled) DrawPause(); }
             else if(!boardOpen && phase==RunPhase.Sanctuary) DrawSanctuaryPrompt();
-            if(!RunDirector.Ended(phase)) DrawWeaponChoice();
+            if(!RunDirector.Ended(phase)) { DrawWeaponChoice();DrawEvolutionModal(); }
+            if(!adminOpen && !pauseOpen && !RunDirector.Ended(phase)) DrawInventoryDenied();
             DrawHudTooltip();
         }
         void DrawMenu()
@@ -226,7 +229,7 @@ namespace Astral
                 Glow(spark,25,new Color(.78f,.90f,1,Mathf.Sin(t*Mathf.PI)));
             }
             LabelShadow(new Rect(126,49,170,30),"Инвентарь",body);
-            LabelShadow(new Rect(126,82,205,25),boardOpen ? "Tab · закрыть" : "Tab · поле    Alt · курсор",small);
+            LabelShadow(new Rect(126,82,205,25),InventoryHint,small);
             DrawFloorMap();
             float y=330;
             foreach(var p in RunDirector.Players.Where(p=>p!=Player))
@@ -268,6 +271,7 @@ namespace Astral
                 LabelShadow(new Rect(width*.5f-230,height*.68f,460,36),"E · Забрать "+spec.Name+" · "+TreasureStarVisual.QualityMark(spec),centered);
                 return;
             }
+            if(DrawEvolutionGatePrompt()) return;
             if(!run.RewardsPending && (!run.FloorCleared || Vector3.Distance(Player.transform.position,SectorWorld.Instance.PortalPosition)>5)) return;
             Fill(new Rect(430,170,580,139),panel);
             bool cube=run.BossDropReady.Value && !Player.BossRewardClaimed.Value;

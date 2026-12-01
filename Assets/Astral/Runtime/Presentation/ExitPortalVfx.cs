@@ -14,7 +14,7 @@ namespace Astral
         LineRenderer column;
         Color accent;
         bool vertical;
-        float clock,appear;
+        float clock,appear,seal;
         Vector3 center;
         public static ExitPortalVfx Create(Transform parent,Vector3 center,Color accent,bool vertical)
         {
@@ -53,13 +53,15 @@ namespace Astral
             bool reduced=PlanetVfxStyle.Reduced;
             if(!reduced) clock+=Time.deltaTime;
             appear=Mathf.MoveTowards(appear,1,Time.deltaTime/(reduced ? .01f : .8f));
+            // A pending weapon evolution seals the exit: the light dims and cools until it is chosen.
+            seal=Mathf.MoveTowards(seal,AstralPlayer.AnyEvolutionPending ? 1 : 0,Time.deltaTime/(reduced ? .01f : .5f));
             Tick(clock);
         }
         void Tick(float time)
         {
             bool reduced=PlanetVfxStyle.Reduced;
-            float a=appear*appear*(3-2*appear);
-            Color light=Color.Lerp(accent,Color.white,.3f);
+            float a=appear*appear*(3-2*appear)*(1-.62f*seal);
+            Color light=Color.Lerp(Color.Lerp(accent,Color.white,.3f),new Color(.46f,.42f,.6f),seal*.7f);
             // Column: a feathered beam that fades upward, wider at the base.
             float height=vertical ? 7.5f : 16;
             Vector3 baseCenter=vertical ? center+Vector3.up*2.5f : center;
