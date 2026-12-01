@@ -35,8 +35,14 @@ namespace Astral
             Hazard(new EnemyHazard{Kind=HazardKind.Bolt,Origin=origin,Direction=direction.normalized,At=at,Speed=speed,Radius=radius,
                 Duration=range/Mathf.Max(.1f,speed),Damage=damage,Splash=splash});
         }
+        // A point on a prop (from PredictedFooting) stays on the prop; anything else lands on the ground.
+        static Vector3 HazardFooting(Vector3 point)
+        {
+            var world=SectorWorld.Instance;
+            return point.y>world.HeightAt(point)+.3f ? point : world.SurfacePoint(point);
+        }
         void Blast(Vector3 point,double at,float delay,float radius,float damage)
-            => Hazard(new EnemyHazard{Kind=HazardKind.Blast,Origin=SectorWorld.Instance.SurfacePoint(point),At=at,Delay=delay,Radius=radius,Damage=damage});
+            => Hazard(new EnemyHazard{Kind=HazardKind.Blast,Origin=HazardFooting(point),At=at,Delay=delay,Radius=radius,Damage=damage});
 
         Vector3 Muzzle(Vector3 toward)
         {
@@ -86,7 +92,10 @@ namespace Astral
 
         bool TryVariant(AstralPlayer target,float distance)
         {
-            if(!mainSinceVariant || Now<variantReadyAt || HasDistributedBody || TrainingTarget.Value) return false;
+            if(Now<variantReadyAt || HasDistributedBody || TrainingTarget.Value) return false;
+            // Against a hero on a prop the second attack is the answer: no alternation, and only one that reaches up.
+            bool perched=PerchedAbove(target);
+            if(perched ? !VariantReachesPerch : !mainSinceVariant) return false;
             if(distance>VariantRange || !HasAimHistory()) return false;
             if(Spec.Archetype==EnemyArchetype.StarSlime && distance<3.5f) return false;
             if(VariantNeedsSight && Physics.Linecast(CombatCenter,target.transform.position+Vector3.up*.8f,WorldMask,QueryTriggerInteraction.Ignore)) return false;
@@ -95,7 +104,7 @@ namespace Astral
             var plan=VariantAim(target,new EnemyAttackState{Phase=EnemyAttackPhase.Windup,Variant=1,Origin=transform.position,At=Now+windup});
             SetStrikeWarning(plan,target);
             groundVelocity=Vector3.zero;recoilRemaining=0;struck.Clear();
-            variantReadyAt=Now+windup+VariantCooldown+(NetworkObjectId%5)*.3;
+            variantReadyAt=Now+windup+VariantCooldown*(perched ? .55f : 1)+(NetworkObjectId%5)*.3;
             mainSinceVariant=false;
             return true;
         }
@@ -112,6 +121,7 @@ namespace Astral
 
         void TickVariant(EnemyAttackState state)
         {
+            if(state.Variant==LeapVariant) { TickLeap(state);return; }
             if(state.Phase!=EnemyAttackPhase.Windup) { Recover();return; }
             if(windupTarget && windupTarget.IsSpawned && windupTarget.Health.Value>0 && Now<state.At-AimLockLead)
             {
@@ -160,7 +170,7 @@ namespace Astral
                     Vector3 origin=CombatCenter;
                     for(int i=-1;i<=1;i++)
                     {
-                        Vector3 landing=world.SurfacePoint(world.ReachablePoint(s.Point,s.Point+across*i*2.4f,.3f));
+                        Vector3 landing=i==0 ? HazardFooting(s.Point) : world.SurfacePoint(world.ReachablePoint(s.Point,s.Point+across*i*2.4f,.3f));
                         Hazard(new EnemyHazard{Kind=HazardKind.Lob,Origin=origin,Target=landing,At=Now+Mathf.Abs(i)*.14,Duration=.95f,Speed=3.4f,Radius=1.6f,Damage=damage*.7f});
                     }
                     break;

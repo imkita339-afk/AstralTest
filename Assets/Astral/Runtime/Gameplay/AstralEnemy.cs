@@ -179,9 +179,12 @@ namespace Astral
             bool visible=IsCemeteryStar || Lobs || Spec.Archetype==EnemyArchetype.EnergyCube ||
                 !Physics.Linecast(CombatCenter,target.transform.position+Vector3.up*.8f,WorldMask,QueryTriggerInteraction.Ignore);
             if(TryLuredStrike(target)) return;
+            // A hero on a prop above: leap up to it; a body-rooted slam from below would only miss.
+            bool perched=PerchedAbove(target);
+            if(perched && TryLeap(target)) return;
             if(TryVariant(target,delta.magnitude)) return;
             bool spacing=Spec.Role!=EnemyRole.Artillery || delta.magnitude>=Mathf.Min(Spec.PreferredRange*.4f,Spec.Reach*.4f);
-            if(delta.magnitude<=Spec.Reach+Spec.MaxLeadDistance && spacing && visible && HasAimHistory() &&
+            if(!(perched && GroundRooted) && delta.magnitude<=Spec.Reach+Spec.MaxLeadDistance && spacing && visible && HasAimHistory() &&
                 PlanStrike(target,out var plan) && FiringLaneClear(plan.Point))
             {
                 double execution=Charging ? Spec.AttackLength/Mathf.Max(1,Spec.ChargeSpeed*MoveSpeedFactor)+1 : IsCemeteryStar ? CemeteryBurstDuration : Spec.TravelTime;
@@ -432,7 +435,7 @@ namespace Astral
             windupTarget=null;
             RunDirector.Instance.Attacks.Release(NetworkObjectId,Now);
             nextPositionAt=0;
-            var state=Attack.Value;state.DrillPass=0;state.Phase=EnemyAttackPhase.Recovery;state.At=Now+Mathf.Max(.35f,Spec.Recovery*Spec.RecoveryMultiplier);Attack.Value=state;Telegraph.Value=false;
+            var state=Attack.Value;state.DrillPass=0;state.Phase=EnemyAttackPhase.Recovery;state.At=Now+Mathf.Max(.35f,Spec.Recovery*Spec.RecoveryMultiplier*(Spec.Role==EnemyRole.Artillery ? .8f : 1));Attack.Value=state;Telegraph.Value=false;
             recoilRemaining=Spec.Archetype==EnemyArchetype.CleanerCrab || Spec.Archetype==EnemyArchetype.EnergyCube ? Spec.RecoilDistance : 0;
         }
         public void CancelAttack()
@@ -626,6 +629,7 @@ namespace Astral
             float after=CombatDamage.HealthAfterHit(before,amount,guarded ? .5f : 0);
             if(after>=before) return 0;
             Health.Value=after;
+            Provoke(source ? source : credit);
             ReportDamage(before-after,credit ? credit : source,kind,after<=0,guarded);
             if(after<=0)
             {

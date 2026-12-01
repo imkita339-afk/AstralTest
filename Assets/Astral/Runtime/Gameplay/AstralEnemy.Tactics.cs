@@ -16,16 +16,16 @@ namespace Astral
         public Vector3 EstimatedTargetVelocity => targetVelocity;
         public Vector3 TacticalDestination => tacticalPosition;
         public float TacticalSpeed => Mathf.Clamp(Spec.Speed*Spec.TacticalSpeedMultiplier,4.8f,8.2f);
-        public bool IsEngaged => IsSpawned && Health.Value>0 && RunDirector.Players.Any(p=>p.Health.Value>0 &&
-            FlatDistance(p.transform.position,homePosition)<Spec.AwarenessRange && FlatDistance(p.transform.position,transform.position)<Spec.AwarenessRange);
+        public bool IsEngaged => IsSpawned && Health.Value>0 && RunDirector.Players.Any(Hunts);
         static float FlatDistance(Vector3 a,Vector3 b) { a.y=b.y=0;return Vector3.Distance(a,b); }
         AstralPlayer SelectTarget()
         {
-            if(trackedTarget && trackedTarget.Health.Value>0 && FlatDistance(trackedTarget.transform.position,homePosition)<Spec.AwarenessRange && Time.time<nextTargetAt) return trackedTarget;
+            if(trackedTarget && Hunts(trackedTarget) && Time.time<nextTargetAt) return trackedTarget;
             nextTargetAt=Time.time+.35f;
             var allies=AstralEnemy.Snapshot;
-            return RunDirector.Players.Where(p=>p.Health.Value>0 && FlatDistance(p.transform.position,homePosition)<Spec.AwarenessRange)
-                .OrderBy(p=>FlatDistance(p.transform.position,transform.position)+allies.Count(e=>e!=this && e.trackedTarget==p)*3-(p==trackedTarget ? 2 : 0)).FirstOrDefault();
+            bool provoked=Provoked;
+            return RunDirector.Players.Where(Hunts)
+                .OrderBy(p=>FlatDistance(p.transform.position,transform.position)+allies.Count(e=>e!=this && e.trackedTarget==p)*3-(p==trackedTarget ? 2 : 0)-(provoked && p==provoker ? 4 : 0)).FirstOrDefault();
         }
         // Windowed motion samples: owner-authoritative remote transforms arrive in bursts, so a
         // frame-to-frame difference is noise. The estimate spans ~0.3 s and reports how steady it is.
@@ -200,8 +200,9 @@ namespace Astral
             {
                 nextPositionAt=Time.time+Mathf.Max(.3f,Spec.RepositionInterval)+(NetworkObjectId%3)*.06f;
                 bool ranged=Spec.Role==EnemyRole.Artillery;
-                Vector3 predicted=Forecast(target,ranged ? .48f : .72f);
-                if(Spec.Archetype==EnemyArchetype.StarSlime || Spec.Archetype==EnemyArchetype.CleanerCrab)
+                Vector3 predicted=Forecast(target,PursuitLead(target,ranged));
+                if(PerchedAbove(target) && ShouldTakeCover(target)) ChooseCoverPosition(target);
+                else if(Spec.Archetype==EnemyArchetype.StarSlime || Spec.Archetype==EnemyArchetype.CleanerCrab)
                 {
                     // Cut the chord across a runner's path. These attacks are rooted at the body.
                     float arrival=Mathf.Clamp(FlatDistance(transform.position,target.transform.position)/TacticalSpeed,.25f,1.3f);
@@ -214,7 +215,16 @@ namespace Astral
                 }
                 else ChooseFormationPosition(target,predicted,ranged);
             }
-            Vector3 waypoint=SectorWorld.Instance.Route(transform.position,tacticalPosition,controller.radius+.12f);
+            bool offGround=OffGround;
+            Vector3 waypoint;
+            if(offGround)
+            {
+                // On a prop beside the hero: hold close instead of walking back to a ground slot.
+                Vector3 toHero=Flat(target.transform.position-transform.position);
+                bool sameLevel=Mathf.Abs(target.transform.position.y-transform.position.y)<.6f;
+                waypoint=sameLevel ? transform.position+toHero-toHero.normalized*Mathf.Min(toHero.magnitude,1.3f) : tacticalPosition;
+            }
+            else waypoint=SectorWorld.Instance.Route(transform.position,tacticalPosition,controller.radius+.12f);
             Vector3 direction=waypoint-transform.position;direction.y=0;
             Vector3 separation=Vector3.zero;
             foreach(var other in AstralEnemy.Snapshot)
@@ -224,13 +234,17 @@ namespace Astral
                 if(d.sqrMagnitude>.01f && d.magnitude<safe) separation+=d.normalized*(safe-d.magnitude);
             }
             Vector3 movement=Vector3.ClampMagnitude(direction,.9f)+separation;
-            if(direction.magnitude<.4f && separation.sqrMagnitude<.01f) movement=Vector3.zero;
-            float closing=FlatDistance(transform.position,target.transform.position)>Spec.Reach+2 ? 1.22f : 1;
+            if(direction.magnitude<.4f && separation.sqrMagnitude<.01f) movement=recovering ? Vector3.zero : IdleSway(target);
+            float closing=ClosingFactor(target,FlatDistance(transform.position,target.transform.position));
             movement=Vector3.ClampMagnitude(movement,1)*TacticalSpeed*closing*MoveSpeedFactor*(recovering ? .95f : 1);
             if(Spec.Archetype==EnemyArchetype.StarSlime) movement=SlimeCrawlVelocity(movement,Time.deltaTime);
             else movement=PursuitVelocity(movement,Time.deltaTime);
-            Vector3 end=SectorWorld.Instance.ReachablePoint(transform.position,transform.position+movement*Time.deltaTime,controller.radius+.08f);
-            Move(end-transform.position);
+            if(offGround) MoveOffGround(movement*Time.deltaTime);
+            else
+            {
+                Vector3 end=SectorWorld.Instance.ReachablePoint(transform.position,transform.position+movement*Time.deltaTime,controller.radius+.08f);
+                Move(end-transform.position);
+            }
             // Moving fast: look along the path, then turn to the target when closing in.
             Vector3 toTarget=target.transform.position-transform.position;toTarget.y=0;
             float travel=Mathf.Clamp01((movement.magnitude-1.5f)/4)*Mathf.Clamp01((toTarget.magnitude-Spec.Reach)/6);
@@ -306,6 +320,7 @@ namespace Astral
             if(Spec.Archetype==EnemyArchetype.InfectedWyrm) { GlideWyrm(homePosition,true);return; }
             if(IsCemeteryStar) { ReturnStarHome();return; }
             if(FlatDistance(transform.position,homePosition)<1) return;
+            if(OffGround) { MoveOffGround(Vector3.ClampMagnitude(Flat(homePosition-transform.position),Spec.Speed*Time.deltaTime));return; }
             Vector3 waypoint=SectorWorld.Instance.Route(transform.position,homePosition,controller.radius+.12f);
             Vector3 d=waypoint-transform.position;d.y=0;Move(Vector3.ClampMagnitude(d,Spec.Speed*Time.deltaTime));
         }
