@@ -17,6 +17,9 @@ namespace Astral
     //   At 50%: a series of two stomps, marked by one and two notches; both waves must come back.
     //   At 25%: spores burst into two sectors, the wave of the third must come back; it clears a path and splits
     //     the bell, which falls on its side near the floor. Then he fights on foot to the end.
+    // His special attacks on foot: spore mortars at a far hero, a line of erupting roots toward one at
+    // middle range, the bell's toll (a jumpable ring) around him when they crowd him.
+    public enum CibariusCast : byte { None, Mortar, Roots, Toll }
     public enum CibariusMode : byte { Rest, Ring, Sag, Window, Rise, Roam, Gather }
 
     public struct CibariusState : INetworkSerializeByMemcpy
@@ -51,6 +54,10 @@ namespace Astral
         public byte LimbLeg;
         public double LimbFrom,LimbAt;
         public Vector3 LimbPoint;
+        // The current special attack (CibariusCast) and when its windup ends; clients pose it.
+        public byte Cast;
+        public double CastFrom,CastAt;
+        public Vector3 CastPoint;
 
         public const byte NoSector=255;
         public double SporeAt(int sector) => sector==0 ? Spore0 : sector==1 ? Spore1 : Spore2;
@@ -86,6 +93,7 @@ namespace Astral
         public const float LimbReach=6.5f,LimbRadius=2.8f,RageLimbRadius=3.4f,LimbDamage=15,RageLimbDamage=21;
         public const float LimbWindup=1.1f,RageLimbWindup=.72f,LimbRest=2.6f,RageLimbRest=1.15f;
         public const float RageTime=11,WindowBonus=1.35f;
+        public const float MortarWindup=.95f,RootsWindup=.75f,TollWindup=.85f,SpecialRest=4.2f,RageSpecialRest=2.4f;
         // Window bell: centre height and distance from the trunk axis.
         public const float BellLowHeight=1.25f,BellLowRadius=1.9f,BellCrackedRadius=3.5f,BellCrackedHeight=.75f,BellRadius=.95f;
         // Where the health bar and generic targeting look: the trunk under the cap.

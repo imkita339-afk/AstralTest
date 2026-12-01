@@ -80,6 +80,7 @@ namespace Astral
             foreach(var enemy in AstralEnemy.Live)
             {
                 if(!enemy || !enemy.IsSpawned || enemy.DeathPresented || enemy.Spawning || enemy.Health.Value<=0 || enemy.DrillHidden) continue;
+                if(enemy.IsCibarius) continue;   // his bar runs along the bottom (AstralHUD.Boss)
                 bool boss=enemy.Boss.Value;
                 float size=enemy.Spec.BodySize*(boss ? 1.5f : 1);
                 Vector3 top=enemy.CombatCenter+Vector3.up*(size*.5f+.42f);

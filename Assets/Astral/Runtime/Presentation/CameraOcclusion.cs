@@ -4,52 +4,62 @@ using UnityEngine;
 namespace Astral
 {
     // The follow camera no longer collides with props and walls (being pushed in front of them made it jitter).
-    // Whatever stands between the lens and the hero, or right in front of the lens, dissolves into a screen-door
-    // dither instead, so the hero and the spot under the reticle stay visible. Faded renderers temporarily wear a
-    // dithered copy of their own material (same texture, tint and normal map) and get their originals back once
-    // the view is clear again. Presentation only: colliders and gameplay are untouched.
+    // Instead a soft see-through window opens around the hero and the reticle: whatever stands in front of them
+    // (a prop, a wall, a whole batched room of rocks, mushrooms and roots) dissolves there in a screen-door
+    // dither, and only there. An occluding renderer temporarily wears a copy of its own Standard material on a
+    // shader that cuts that window (same textures, maps and tint); it gets its originals back once the view is
+    // clear. Presentation only: colliders and gameplay are untouched.
     internal sealed class CameraOcclusion
     {
-        const int WorldMask=~(1<<2);
-        const float SeeThrough=.22f,FadeOutSpeed=5.5f,FadeInSpeed=3.2f,MaxObjectSize=48;
-        static Shader ditherShader;
-        static readonly Dictionary<Material,Material> ditherCopies=new Dictionary<Material,Material>();
-        static readonly int FadeId=Shader.PropertyToID("_Fade");
+        const float FadeInSpeed=5f,FadeOutSpeed=2.8f,WindowRadius=1.7f,Range=45;
+        static Shader windowShader;
+        static readonly Dictionary<Material,Material> copies=new Dictionary<Material,Material>();
+        static readonly int FadeId=Shader.PropertyToID("_Fade"),HoleId=Shader.PropertyToID("_AstralHole"),ReticleId=Shader.PropertyToID("_AstralHoleReticle");
 
         sealed class Faded
         {
             public Renderer Renderer;
             public Material[] Originals;
-            public float Alpha=1,Target=1;
+            public float Strength,Target;
         }
         readonly Dictionary<Renderer,Faded> faded=new Dictionary<Renderer,Faded>();
-        readonly Dictionary<int,Renderer[]> colliderRenderers=new Dictionary<int,Renderer[]>();
+        readonly List<Renderer> candidates=new List<Renderer>();
         readonly HashSet<Renderer> occluding=new HashSet<Renderer>();
         readonly List<Renderer> finished=new List<Renderer>();
-        readonly RaycastHit[] hits=new RaycastHit[48];
-        readonly Collider[] inside=new Collider[24];
         readonly MaterialPropertyBlock block=new MaterialPropertyBlock();
         SectorWorld world;
+        Transform worldRoot;
+        int scannedChildren=-1;
+        float nextScan;
 
-        public void Update(Vector3 eye,Vector3 pivot,Transform hero,float dt)
+        public void Update(Camera camera,Vector3 eye,Vector3 pivot,Transform hero,float dt)
         {
-            if(!ditherShader) ditherShader=Resources.Load<Shader>("OcclusionDither");
-            if(!ditherShader || !ditherShader.isSupported) return;
-            if(world!=SectorWorld.Instance) { Clear();world=SectorWorld.Instance; }
-            occluding.Clear();
-            Vector3 toEye=eye-pivot;float span=toEye.magnitude;
-            if(span>.05f)
-            {
-                // The sightline to the hero's chest, wide enough to keep the hero and the swing around it clear.
-                Collect(Physics.SphereCastNonAlloc(pivot,.55f,toEye/span,hits,span+.25f,WorldMask,QueryTriggerInteraction.Ignore),hero);
-                // The sightline to the hero's feet: low cover in front of the lens.
-                Vector3 feet=hero ? hero.position+Vector3.up*.65f : pivot;
-                Vector3 low=eye-feet;float lowSpan=low.magnitude;
-                if(lowSpan>.05f) Collect(Physics.SphereCastNonAlloc(feet,.3f,low/lowSpan,hits,lowSpan,WorldMask,QueryTriggerInteraction.Ignore),hero);
-            }
-            int count=Physics.OverlapSphereNonAlloc(eye,.45f,inside,WorldMask,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<count;i++) Mark(inside[i],hero);
+            if(!windowShader) windowShader=Resources.Load<Shader>("OcclusionDither");
+            if(!windowShader || !windowShader.isSupported || !camera) return;
+            var current=SectorWorld.Instance;
+            if(current!=world || !worldRoot) { Clear();world=current;worldRoot=world ? world.transform : null;scannedChildren=-1; }
+            if(!worldRoot) return;
+            if(Time.unscaledTime>=nextScan) { nextScan=Time.unscaledTime+1.5f;Scan(); }
 
+            // The window: centred on the hero's chest and on the reticle, cut only in front of the hero.
+            Vector3 chest=hero ? hero.position+Vector3.up*1.05f : pivot;
+            Vector3 view=camera.WorldToViewportPoint(chest);
+            float depth=Mathf.Max(.5f,view.z);
+            float radius=WindowRadius/(2*depth*Mathf.Tan(camera.fieldOfView*.5f*Mathf.Deg2Rad));
+            Shader.SetGlobalVector(HoleId,new Vector4(view.x,view.y,radius,depth-.45f));
+            Shader.SetGlobalVector(ReticleId,new Vector4(.5f,.5f,radius*.75f,camera.aspect));
+
+            occluding.Clear();
+            Vector3 feet=hero ? hero.position+Vector3.up*.3f : pivot;
+            Vector3 reticle=eye+camera.transform.forward*(depth+1.5f);
+            foreach(var renderer in candidates)
+            {
+                if(!renderer || !renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
+                var bounds=renderer.bounds;
+                if(bounds.SqrDistance(eye)>Range*Range) continue;
+                bounds.Expand(.6f);
+                if(Blocks(bounds,eye,chest) || Blocks(bounds,eye,feet) || Blocks(bounds,eye,reticle) || bounds.Contains(eye)) occluding.Add(renderer);
+            }
             foreach(var renderer in occluding)
             {
                 if(!faded.TryGetValue(renderer,out var state))
@@ -57,88 +67,99 @@ namespace Astral
                     if(!Begin(renderer,out state)) continue;
                     faded[renderer]=state;
                 }
-                state.Target=SeeThrough;
+                state.Target=1;
             }
             finished.Clear();
             foreach(var pair in faded)
             {
                 var state=pair.Value;
                 if(!state.Renderer) { finished.Add(pair.Key);continue; }
-                if(!occluding.Contains(pair.Key)) state.Target=1;
-                state.Alpha=Mathf.MoveTowards(state.Alpha,state.Target,dt*(state.Target<state.Alpha ? FadeOutSpeed : FadeInSpeed));
-                if(state.Alpha>=.999f && state.Target>=1) { Restore(state);finished.Add(pair.Key);continue; }
-                state.Renderer.GetPropertyBlock(block);block.SetFloat(FadeId,state.Alpha);state.Renderer.SetPropertyBlock(block);
+                if(!occluding.Contains(pair.Key)) state.Target=0;
+                state.Strength=Mathf.MoveTowards(state.Strength,state.Target,dt*(state.Target>state.Strength ? FadeInSpeed : FadeOutSpeed));
+                if(state.Strength<=.001f && state.Target<=0) { Restore(state);finished.Add(pair.Key);continue; }
+                state.Renderer.GetPropertyBlock(block);block.SetFloat(FadeId,state.Strength);state.Renderer.SetPropertyBlock(block);
             }
             foreach(var renderer in finished) faded.Remove(renderer);
         }
 
-        void Collect(int count,Transform hero)
+        static bool Blocks(Bounds bounds,Vector3 from,Vector3 to)
         {
-            for(int i=0;i<count;i++) Mark(hits[i].collider,hero);
+            Vector3 d=to-from;float length=d.magnitude;
+            if(length<.05f) return false;
+            return bounds.IntersectRay(new Ray(from,d/length),out float hit) && hit<length-.35f;
         }
 
-        void Mark(Collider collider,Transform hero)
+        // Every opaque Standard-shaded mesh of the floor can stand in the way: props, batched decoration, roots,
+        // walls and blocks. The ground, actors, effects, liquids and custom-shaded surfaces are left alone.
+        void Scan()
         {
-            if(!collider || hero && collider.transform.IsChildOf(hero)) return;
-            if(collider.bounds.size.x>MaxObjectSize || collider.bounds.size.z>MaxObjectSize) return;   // the ground itself
-            if(collider.GetComponentInParent<AstralPlayer>() || collider.GetComponentInParent<AstralEnemy>()) return;
-            foreach(var renderer in RenderersOf(collider)) if(renderer) occluding.Add(renderer);
-        }
-
-        // A prop's fitted collision lives beside its model: climb to the nearest ancestor that owns renderers.
-        Renderer[] RenderersOf(Collider collider)
-        {
-            int id=collider.GetInstanceID();
-            if(colliderRenderers.TryGetValue(id,out var found)) return found;
-            var list=new List<Renderer>();
-            Transform node=collider.transform;
-            for(int depth=0;depth<3 && node && list.Count==0;depth++,node=node.parent)
+            int count=worldRoot.childCount+CountGenerated();
+            if(count==scannedChildren) return;
+            scannedChildren=count;
+            candidates.Clear();
+            foreach(var renderer in worldRoot.GetComponentsInChildren<Renderer>(true))
             {
-                if(world && node==world.EffectsRoot) break;
-                foreach(var r in node.GetComponentsInChildren<Renderer>())
-                {
-                    if(!(r is MeshRenderer || r is SkinnedMeshRenderer) || !r.enabled) continue;
-                    var size=r.bounds.size;
-                    if(size.x>MaxObjectSize || size.z>MaxObjectSize) continue;
-                    if(r.gameObject.layer==2) continue;
-                    list.Add(r);
-                }
-                if(list.Count>24) { list.Clear();break; }   // a whole room module, not one object
+                if(!(renderer is MeshRenderer || renderer is SkinnedMeshRenderer) || renderer.gameObject.layer==2) continue;
+                if(renderer.name.StartsWith("Open biome terrain") || renderer.GetComponentInParent<AstralEnemy>() || renderer.GetComponentInParent<AstralPlayer>()) continue;
+                if(!Eligible(renderer.sharedMaterials)) continue;
+                candidates.Add(renderer);
             }
-            found=list.ToArray();colliderRenderers[id]=found;
-            return found;
+        }
+        int CountGenerated()
+        {
+            int total=0;
+            foreach(Transform child in worldRoot) total+=child.childCount;
+            return total;
+        }
+        static bool Eligible(Material[] materials)
+        {
+            if(materials==null || materials.Length==0) return false;
+            foreach(var m in materials)
+            {
+                if(!m || !m.shader || m.renderQueue>=2500) return false;
+                string name=m.shader.name;
+                if(name!="Standard" && name!="Standard (Specular setup)" && name!="Astral/World/OcclusionDither") return false;
+            }
+            return true;
         }
 
         bool Begin(Renderer renderer,out Faded state)
         {
             state=null;
             var originals=renderer.sharedMaterials;
-            if(originals==null || originals.Length==0) return false;
-            var copies=new Material[originals.Length];
-            for(int i=0;i<originals.Length;i++)
-            {
-                var source=originals[i];
-                if(!source) return false;
-                if(source.renderQueue>=3000) return false;   // already see-through (glass, liquids, glows)
-                copies[i]=DitherCopy(source);
-            }
-            renderer.sharedMaterials=copies;
+            if(!Eligible(originals)) return false;
+            var swapped=new Material[originals.Length];
+            for(int i=0;i<originals.Length;i++) swapped[i]=WindowCopy(originals[i]);
+            renderer.sharedMaterials=swapped;
             state=new Faded{Renderer=renderer,Originals=originals};
             return true;
         }
 
-        static Material DitherCopy(Material source)
+        static Material WindowCopy(Material source)
         {
-            if(ditherCopies.TryGetValue(source,out var copy) && copy) return copy;
-            copy=new Material(ditherShader){name=source.name+" (see-through)",hideFlags=HideFlags.DontSave};
-            Texture main=source.HasProperty("_MainTex") ? source.GetTexture("_MainTex") : source.HasProperty("_BaseMap") ? source.GetTexture("_BaseMap") : null;
-            if(main) { copy.SetTexture("_MainTex",main);copy.SetTextureScale("_MainTex",source.HasProperty("_MainTex") ? source.GetTextureScale("_MainTex") : Vector2.one); }
-            Color tint=source.HasProperty("_Color") ? source.GetColor("_Color") : source.HasProperty("_BaseColor") ? source.GetColor("_BaseColor") : Color.white;
-            copy.SetColor("_Color",tint);
-            if(source.HasProperty("_BumpMap") && source.GetTexture("_BumpMap")) copy.SetTexture("_BumpMap",source.GetTexture("_BumpMap"));
-            if(source.HasProperty("_EmissionColor") && source.IsKeywordEnabled("_EMISSION")) copy.SetColor("_EmissionColor",source.GetColor("_EmissionColor"));
-            if(source.HasProperty("_Glossiness")) copy.SetFloat("_Glossiness",source.GetFloat("_Glossiness"));
-            ditherCopies[source]=copy;
+            if(source.shader==windowShader) return source;
+            if(copies.TryGetValue(source,out var copy) && copy) return copy;
+            copy=new Material(windowShader){name=source.name+" (see-through)",hideFlags=HideFlags.DontSave};
+            void Texture(string name)
+            {
+                if(!source.HasProperty(name) || !source.GetTexture(name)) return;
+                copy.SetTexture(name,source.GetTexture(name));
+                copy.SetTextureScale(name,source.GetTextureScale(name));copy.SetTextureOffset(name,source.GetTextureOffset(name));
+            }
+            void Number(string name) { if(source.HasProperty(name)) copy.SetFloat(name,source.GetFloat(name)); }
+            Texture("_MainTex");Texture("_BumpMap");Texture("_MetallicGlossMap");Texture("_OcclusionMap");
+            copy.SetColor("_Color",source.HasProperty("_Color") ? source.GetColor("_Color") : Color.white);
+            Number("_BumpScale");Number("_Metallic");Number("_Glossiness");Number("_GlossMapScale");Number("_OcclusionStrength");Number("_Cutoff");
+            if(source.IsKeywordEnabled("_EMISSION") && source.HasProperty("_EmissionColor"))
+            {
+                copy.SetColor("_EmissionColor",source.GetColor("_EmissionColor"));
+                Texture("_EmissionMap");
+            }
+            else copy.SetColor("_EmissionColor",Color.black);
+            copy.SetFloat("_MetallicMap",source.HasProperty("_MetallicGlossMap") && source.GetTexture("_MetallicGlossMap") ? 1 : 0);
+            copy.SetFloat("_AlphaClip",source.IsKeywordEnabled("_ALPHATEST_ON") ? 1 : 0);
+            copy.SetFloat("_HasEmissionMap",source.HasProperty("_EmissionMap") && source.GetTexture("_EmissionMap") ? 1 : 0);
+            copies[source]=copy;
             return copy;
         }
 
@@ -148,13 +169,13 @@ namespace Astral
             state.Renderer.sharedMaterials=state.Originals;
             var block=new MaterialPropertyBlock();
             state.Renderer.GetPropertyBlock(block);
-            if(!block.isEmpty) { block.SetFloat(FadeId,1);state.Renderer.SetPropertyBlock(block); }
+            if(!block.isEmpty) { block.SetFloat(FadeId,0);state.Renderer.SetPropertyBlock(block); }
         }
 
         public void Clear()
         {
             foreach(var state in faded.Values) Restore(state);
-            faded.Clear();colliderRenderers.Clear();occluding.Clear();
+            faded.Clear();candidates.Clear();occluding.Clear();scannedChildren=-1;
         }
     }
 }

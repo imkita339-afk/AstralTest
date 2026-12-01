@@ -137,7 +137,7 @@ namespace Astral
             float follow=Mathf.Lerp(18,3.2f,softness);
             orbitPosition=rigid || newTarget ? desired : Vector3.Lerp(orbitPosition,desired,1-Mathf.Exp(-follow*Time.deltaTime));
             occlusion??=new CameraOcclusion();
-            occlusion.Update(orbitPosition,pivot,Target,Time.deltaTime);
+            occlusion.Update(cameraComponent,orbitPosition,pivot,Target,Time.deltaTime);
             float planar=new Vector2(velocity.x,velocity.z).magnitude;
             float boost=profile && !reduced ? player && player.Motor && player.Motor.Dashing ? profile.DashFov : Mathf.InverseLerp(7,11,planar)*profile.SprintFov : 0;
             movementFov=Mathf.Lerp(movementFov,boost*(1-aimed),1-Mathf.Exp(-7*Time.deltaTime));

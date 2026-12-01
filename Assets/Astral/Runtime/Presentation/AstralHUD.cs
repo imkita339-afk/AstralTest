@@ -190,6 +190,7 @@ namespace Astral
             if(inventoryOpacity>0 && !adminOpen && Player.PendingReward.Value==0 && !RunDirector.Ended(phase)) DrawBoard();
             DrawCombatHUD();
             if(!adminOpen && !pauseOpen && !RunDirector.Ended(phase)) DrawZoneBanner();
+            if(!adminOpen && !pauseOpen && !RunDirector.Ended(phase)) DrawBossHud();
             if(!adminOpen && !pauseOpen && !RunDirector.Ended(phase)) DrawEconomy();
             if(boardOpen && Player.PendingReward.Value>0) DrawRewardDraft();
             if(RunDirector.Ended(phase)) DrawEnd(phase==RunPhase.Won);

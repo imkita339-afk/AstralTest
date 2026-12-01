@@ -21,7 +21,7 @@ namespace Astral
         readonly float[] reflectorHeldUntil=new float[3];
         readonly HashSet<ulong>[] waveStruck={new HashSet<ulong>(),new HashSet<ulong>()};
         System.Random cibariusRandom;
-        double nextSporeTick,nextLimbAt;
+        double nextSporeTick,nextLimbAt,nextSpecialAt;
         bool firstStruck,secondStruck,advancePending,gatherPending,limbLanded;
         int failedFirst=-1,failedSecond=-1,lastSector=-1,summonedFor;
         Transform cibariusAnchor;
@@ -60,6 +60,7 @@ namespace Astral
             controller.height=7;controller.radius=1.1f;controller.center=Vector3.up*3.5f;controller.stepOffset=.3f;
             if(!cibariusVisual) cibariusVisual=gameObject.AddComponent<CibariusVisual>();
             cibariusVisual.Bind(this);
+            if(IsClient) CibariusMusic.Ensure();
             return true;
         }
 
@@ -153,7 +154,7 @@ namespace Astral
                 cibariusRandom=new System.Random((int)(NetworkObjectId*7919)+RunDirector.Instance.Seed.Value);
                 s=new CibariusState{Phase=1,Mode=CibariusMode.Roam,ModeAt=now,Lit=7,First=CibariusState.NoSector,Second=CibariusState.NoSector,
                     PathSector=CibariusState.NoSector,DragLeg=(byte)cibariusRandom.Next(3),Home=transform.position,HomeYaw=transform.eulerAngles.y};
-                advancePending=gatherPending=false;summonedFor=0;nextLimbAt=now+2.2;
+                advancePending=gatherPending=false;summonedFor=0;nextLimbAt=now+2.2;nextSpecialAt=now+4.5;
                 Cibarius.Value=s;
             }
             cibariusRandom??=new System.Random((int)NetworkObjectId);
@@ -189,7 +190,7 @@ namespace Astral
                         s.Rage=0;s.Mistakes=0;
                         s.Mode=CibariusMode.Roam;s.ModeAt=now;s.Lit=7;s.Cracked=0;s.Returned=s.Missed=0;
                         s.First=s.Second=CibariusState.NoSector;s.StrikeFirst=s.StrikeSecond=0;
-                        nextLimbAt=now+1.6;
+                        nextLimbAt=now+1.6;nextSpecialAt=now+3;
                     }
                     break;
             }
@@ -236,7 +237,7 @@ namespace Astral
             if(atThreshold && (!raging || now>=s.RageUntil) && (s.LimbAt<=0 || now>=s.LimbAt+.4))
             {
                 gatherPending=false;
-                s.Mode=CibariusMode.Gather;s.ModeAt=now;s.LimbAt=0;
+                s.Mode=CibariusMode.Gather;s.ModeAt=now;s.LimbAt=0;s.Cast=0;s.CastAt=0;
                 EnemySoundClientRpc(GameSound.EnemyWindup,transform.position+Vector3.up*4,ulong.MaxValue);
                 return;
             }
@@ -250,11 +251,14 @@ namespace Astral
                 }
                 return;
             }
+            // A special attack plants him through its windup.
+            if(s.Cast!=0 && now<s.CastAt+.35) return;
             var target=CibariusTarget();
             if(!target) return;
             ObserveTarget(target);
             float distance=FlatDistance(target.transform.position,transform.position);
             float reach=CibariusArena.LimbReach+(raging ? 1 : 0);
+            if(now>=nextSpecialAt && BeginSpecial(ref s,target,distance,now,raging)) return;
             if(now>=nextLimbAt && distance<=reach+1.5f) { BeginLimbStrike(ref s,target,now,raging);return; }
             CibariusWalk(target.transform.position,raging ? CibariusArena.RageWalkSpeed : CibariusArena.WalkSpeed,3.2f);
         }
@@ -279,6 +283,92 @@ namespace Astral
             nextLimbAt=s.LimbAt+(raging ? CibariusArena.RageLimbRest : CibariusArena.LimbRest)+cibariusRandom.NextDouble()*.6;
             if(toward.sqrMagnitude>.01f) transform.rotation=Quaternion.RotateTowards(transform.rotation,Quaternion.LookRotation(toward.normalized),25);
             EnemySoundClientRpc(GameSound.EnemyWindup,point,target.OwnerClientId);
+        }
+
+        bool BeginSpecial(ref CibariusState s,AstralPlayer target,float distance,double now,bool raging)
+        {
+            var world=SectorWorld.Instance;
+            CibariusCast cast;
+            int crowd=0;
+            foreach(var p in RunDirector.Players) if(p && p.Health.Value>0 && FlatDistance(p.transform.position,transform.position)<6) crowd++;
+            if(crowd>0 && (distance<4.5f || crowd>1) && cibariusRandom.NextDouble()<.65) cast=CibariusCast.Toll;
+            else if(distance>9) cast=CibariusCast.Mortar;
+            else if(distance>4) cast=cibariusRandom.NextDouble()<.6 ? CibariusCast.Roots : CibariusCast.Mortar;
+            else return false;
+            float hurry=raging ? .75f : 1;
+            float damage=raging ? 1.3f : 1;
+            Vector3 feet=target.transform.position;
+            switch(cast)
+            {
+                case CibariusCast.Mortar:
+                {
+                    // Spore bombs from the cap: at the hero, ahead of the hero, around the hero. Each leaves a cloud.
+                    float windup=CibariusArena.MortarWindup*hurry;
+                    int count=raging ? 7 : 5;
+                    Vector3 origin=transform.position+Vector3.up*6.6f;
+                    for(int i=0;i<count;i++)
+                    {
+                        float lead=windup+1.1f+(i==0 ? 0 : .35f);
+                        Vector3 aim=PredictedFooting(feet,Forecast(target,lead));
+                        if(i>0)
+                        {
+                            float a=i*2.399963f;Vector3 off=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*(1.8f+i*.55f);
+                            aim=world.ReachablePoint(aim,aim+off,.3f);
+                        }
+                        Vector3 landing=SurfaceAt(aim);
+                        double at=now+windup+i*.12;
+                        Hazard(new EnemyHazard{Kind=HazardKind.Lob,Origin=origin,Target=landing,At=at,Duration=1.1f,Speed=5.5f,Radius=1.8f,Damage=12*damage});
+                        Hazard(new EnemyHazard{Kind=HazardKind.Cloud,Origin=landing,At=at+1.1,Duration=3.5f,Delay=.55f,Radius=1.9f,Damage=3*damage});
+                    }
+                    s.CastAt=now+windup;s.CastPoint=feet;
+                    break;
+                }
+                case CibariusCast.Roots:
+                {
+                    // Roots burst from the floor in a line through the hero (three lines when enraged).
+                    float windup=CibariusArena.RootsWindup*hurry;
+                    Vector3 start=SurfaceAt(transform.position);
+                    Vector3 aim=PredictedFooting(feet,Forecast(target,windup+.4f));
+                    Vector3 toward=Flat(aim-start);
+                    if(toward.sqrMagnitude<.01f) toward=transform.forward;
+                    toward.Normalize();
+                    int lines=raging ? 3 : 1;
+                    for(int line=0;line<lines;line++)
+                    {
+                        Vector3 dir=Quaternion.AngleAxis((line-(lines-1)*.5f)*24,Vector3.up)*toward;
+                        float length=Mathf.Clamp(FlatDistance(start,aim)+4,8,16);
+                        int count=Mathf.RoundToInt(length/1.7f);
+                        for(int i=1;i<=count;i++)
+                        {
+                            Vector3 wanted=start+dir*(2+i*1.7f);
+                            Vector3 point=world.ReachablePoint(start,wanted,.3f);
+                            if(FlatDistance(point,wanted)>.8f) break;
+                            Blast(point,now,windup+i*.08f,1.5f,14*damage);
+                        }
+                    }
+                    s.CastAt=now+windup;s.CastPoint=aim;
+                    // The stomp that sends them: the leg facing the hero.
+                    int leg=0;float best=-2;
+                    for(int i=0;i<3;i++) { float k=Vector3.Dot(CibariusArena.Direction(transform,i),toward);if(k>best) { best=k;leg=i; } }
+                    s.LimbFrom=now;s.LimbAt=now+windup;s.LimbLeg=(byte)leg;s.LimbPoint=SurfaceAt(start+toward*2.4f);limbLanded=false;
+                    break;
+                }
+                default:
+                {
+                    // The toll: the bell rings and a ring of blight rolls out along the floor. Jump it.
+                    float windup=CibariusArena.TollWindup*hurry;
+                    Vector3 center=SurfaceAt(transform.position);
+                    Hazard(new EnemyHazard{Kind=HazardKind.Wave,Origin=center,At=now+windup,Duration=1,Radius=10,Speed=1.3f,Damage=14*damage});
+                    if(raging) Hazard(new EnemyHazard{Kind=HazardKind.Wave,Origin=center,At=now+windup+.55,Duration=1,Radius=10,Speed=1.3f,Damage=10*damage});
+                    s.CastAt=now+windup;s.CastPoint=center;
+                    break;
+                }
+            }
+            s.Cast=(byte)cast;s.CastFrom=now;
+            nextSpecialAt=s.CastAt+(raging ? CibariusArena.RageSpecialRest : CibariusArena.SpecialRest)+cibariusRandom.NextDouble()*1.5;
+            nextLimbAt=System.Math.Max(nextLimbAt,s.CastAt+.6);
+            EnemySoundClientRpc(GameSound.EnemyWindup,transform.position+Vector3.up*5,target.OwnerClientId);
+            return true;
         }
 
         void TickGather(ref CibariusState s,double now)
@@ -448,7 +538,7 @@ namespace Astral
                 s.Mistakes=0;s.Rage=1;s.RageUntil=now+CibariusArena.RageTime;
                 s.Mode=CibariusMode.Roam;s.LimbAt=0;
                 s.First=s.Second=CibariusState.NoSector;s.StrikeFirst=s.StrikeSecond=0;
-                nextLimbAt=now+.9;
+                nextLimbAt=now+.9;nextSpecialAt=now+2;
                 EnemySoundClientRpc(GameSound.EnemyWindup,transform.position+Vector3.up*5,ulong.MaxValue);
             }
             else s.Mode=CibariusMode.Rest;

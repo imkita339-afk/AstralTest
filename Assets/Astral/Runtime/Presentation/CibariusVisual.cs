@@ -24,8 +24,12 @@ namespace Astral
         Vector3 lowTop;Quaternion lowTilt=Quaternion.identity;
         // Death (on the detached remains): seconds since the killing blow, and its direction.
         bool dying;float deathTime;Vector3 deathBlow,sinkFrom,bellFrom;Quaternion tiltFrom=Quaternion.identity;
-        // Walking: the gait phase and the smoothed travel; the last limb strike heard.
-        float gait,moving;Vector3 lastPosition,travel;bool hasLast;double heardLimb=-1;
+        // Walking: planted feet that step one at a time; the smoothed travel; the last limb strike and cast heard.
+        float moving;Vector3 lastPosition,travel;bool hasLast,feetReady;double heardLimb=-1,heardCast=-1;
+        readonly Vector3[] planted=new Vector3[3],stepFrom=new Vector3[3],stepTo=new Vector3[3];
+        readonly float[] stepT={-1,-1,-1};
+        // The death: mushrooms, arcs and the mycelium bloom (on the detached remains).
+        DeathBloom bloom;
 
         public void Bind(AstralEnemy owner)
         {
@@ -124,6 +128,15 @@ namespace Astral
                         view.Shake(s.Rage!=0 ? .14f : .09f,.3f,local.transform.position-s.LimbPoint);
                 }
             }
+            if(s.Cast!=0 && s.CastAt>0 && now>=s.CastAt && heardCast!=s.CastAt)
+            {
+                heardCast=s.CastAt;
+                if(now-s.CastAt<.4)
+                {
+                    if(s.Cast==(byte)CibariusCast.Mortar) { arena?.Puff(enemy.transform.position+Vector3.up*6.5f,60,4.5f);Play(Thud,.6f,.5f,enemy.transform.position+Vector3.up*6); }
+                    else if(s.Cast==(byte)CibariusCast.Toll) { strikeFlash=1;Play(Bell,.74f,1,rig.BellCenter);arena?.Puff(enemy.transform.position+Vector3.up*.4f,40,5); }
+                }
+            }
             float health=enemy.Health.Value;
             if(lastHealth>=0 && health<lastHealth-.01f) hitFlash=1;
             lastHealth=health;
@@ -174,6 +187,7 @@ namespace Astral
 
             Walk(s,now,boss);
             Limb(s,now,boss);
+            Cast(s,now,boss);
             if(s.Rage!=0)
             {
                 // Enraged: the plates shudder, the light runs hot.
@@ -270,30 +284,108 @@ namespace Astral
             return k;
         }
 
-        // On foot: a tripod gait, each support lifting and swinging in turn along the way he walks.
+        // On foot: each support stays planted on the floor while the body moves over it, and steps (one at a time)
+        // once it trails too far behind where it wants to stand; the body dips on every footfall and sways toward
+        // the lifted leg.
         void Walk(in CibariusState s,double now,Transform boss)
         {
             float dt=Mathf.Max(Time.deltaTime,1e-4f);
             Vector3 position=boss.position;
             if(!hasLast) { lastPosition=position;hasLast=true; }
             Vector3 step=position-lastPosition;step.y=0;lastPosition=position;
-            if(step.magnitude>3) step=Vector3.zero;   // a snap onto his mark
+            bool snapped=step.magnitude>3;
+            if(snapped) step=Vector3.zero;
             travel=Vector3.Lerp(travel,step/dt,1-Mathf.Exp(-dt*8));
             float speed=travel.magnitude;
             moving=Mathf.MoveTowards(moving,Mathf.Clamp01(speed/1.2f),dt*3);
-            if(moving<.01f) return;
             Vector3 heading=speed>.05f ? travel/speed : boss.forward;
-            gait+=dt*(1.6f+speed*.9f);
+            if(!feetReady || snapped)
+            {
+                for(int i=0;i<3;i++) { planted[i]=Ground(CibariusArena.Foot(boss,i));stepT[i]=-1; }
+                feetReady=true;
+            }
+            bool raging=s.Rage!=0;
+            float stepTime=Mathf.Lerp(.62f,.34f,Mathf.InverseLerp(1,4,speed))*(raging ? .85f : 1);
+            int active=-1;
             for(int i=0;i<3;i++)
             {
-                if(s.LimbAt>0 && i==s.LimbLeg && now<s.LimbAt+.9) continue;
-                float phase=gait+i*2.0944f;
-                float lift=Mathf.Max(0,Mathf.Sin(phase));
-                target.FootShift[i]+=Vector3.up*(.75f*lift*moving)+heading*(Mathf.Cos(phase)*.9f*moving);
-                target.Bulge[i]+=.12f*lift*moving;
+                // A leg busy with a stomp or a strike keeps its own pose; it stands back on its mark after.
+                if(s.LimbAt>0 && i==s.LimbLeg && now<s.LimbAt+1.1) { planted[i]=Ground(CibariusArena.Foot(boss,i));stepT[i]=-1;continue; }
+                if(stepT[i]<0) continue;
+                stepT[i]+=dt/stepTime;
+                if(stepT[i]>=1) { planted[i]=stepTo[i];stepT[i]=-1;Footfall(planted[i],raging); }
+                else active=i;
             }
-            target.Lean+=heading*(4*moving);
-            target.Drop+=.12f*moving*(.5f+.5f*Mathf.Sin(gait*2));
+            if(active<0)
+            {
+                float worst=moving>.1f ? .7f : .25f;int best=-1;Vector3 bestWant=Vector3.zero;
+                for(int i=0;i<3;i++)
+                {
+                    if(s.LimbAt>0 && i==s.LimbLeg && now<s.LimbAt+1.1) continue;
+                    Vector3 want=Ground(CibariusArena.Foot(boss,i)+heading*(Mathf.Min(speed,4)*stepTime*.9f));
+                    float d=Flat(planted[i]-want).magnitude;
+                    if(d>worst) { worst=d;best=i;bestWant=want; }
+                }
+                if(best>=0) { stepFrom[best]=planted[best];stepTo[best]=bestWant;stepT[best]=0;active=best; }
+            }
+            for(int i=0;i<3;i++)
+            {
+                if(s.LimbAt>0 && i==s.LimbLeg && now<s.LimbAt+1.1) continue;
+                Vector3 foot=planted[i];
+                if(stepT[i]>=0)
+                {
+                    float u=stepT[i];
+                    foot=Vector3.Lerp(stepFrom[i],stepTo[i],Ease(u))+Vector3.up*(Mathf.Sin(u*Mathf.PI)*(raging ? 1.35f : 1.05f));
+                    Vector3 legDir=rig.SectorDirection(i);
+                    target.Lean+=legDir*(-2.5f*Mathf.Sin(u*Mathf.PI));
+                    target.Bulge[i]+=.25f*Mathf.Sin(u*Mathf.PI);
+                    target.Rim[i]-=4*Mathf.Sin(u*Mathf.PI);
+                }
+                target.FootShift[i]+=foot-CibariusArena.Foot(boss,i);
+            }
+            if(moving<.01f) return;
+            target.Lean+=heading*(5*moving);
+            target.CapSkew+=heading*(-3*moving);
+            float stride=active>=0 ? Mathf.Sin(stepT[active]*Mathf.PI) : 0;
+            target.Drop+=(.22f-.2f*stride)*moving;
+            target.PlateOpen+=2*stride;
+        }
+        static Vector3 Ground(Vector3 p) => SectorWorld.Instance ? SectorWorld.Instance.SurfacePoint(p) : p;
+        static Vector3 Flat(Vector3 v) { v.y=0;return v; }
+
+        void Footfall(Vector3 at,bool raging)
+        {
+            Play(Thud,raging ? 1.25f : 1.45f,raging ? .4f : .28f,at+Vector3.up*.5f);
+            arena?.Puff(at+Vector3.up*.2f,raging ? 14 : 8,1.6f);
+            var local=AstralPlayer.Local;var view=Camera.main ? Camera.main.GetComponent<OrbitCamera>() : null;
+            if(local && view && view.Target==local.transform && Vector3.Distance(local.transform.position,at)<11)
+                view.Shake(raging ? .05f : .03f,.18f,local.transform.position-at);
+        }
+
+        // The special attacks' windups: the cap swells and the plates gape before the spore mortar; the bell
+        // swings back before its toll.
+        void Cast(in CibariusState s,double now,Transform boss)
+        {
+            if(s.Cast==0 || s.CastAt<=0 || now<s.CastFrom || now>s.CastAt+1.2) return;
+            float k=now<s.CastAt ? Mathf.Clamp01((float)((now-s.CastFrom)/System.Math.Max(.05,s.CastAt-s.CastFrom))) : 0;
+            float after=now>=s.CastAt ? Mathf.Exp(-(float)(now-s.CastAt)*4) : 0;
+            Vector3 toward=Flat(s.CastPoint-boss.position);toward=toward.sqrMagnitude>.01f ? toward.normalized : boss.forward;
+            if(s.Cast==(byte)CibariusCast.Mortar)
+            {
+                target.Lean+=toward*(-9*Ease(k)+12*after);
+                target.PlateOpen+=38*Ease(k)+10*after;
+                target.CapSkew+=toward*(-6*k);
+                target.Glow[0]+=2.5f*k;
+                for(int i=0;i<3;i++) target.Rim[i]-=10*k;
+            }
+            else if(s.Cast==(byte)CibariusCast.Toll)
+            {
+                target.BellSwing=Mathf.Lerp(rig.RestSwing,.9f,Ease(k))*(1-after)+after*.3f*Mathf.Sin((float)(now-s.CastAt)*14);
+                target.BellYaw=Mathf.Atan2(-toward.x,-toward.z)*Mathf.Rad2Deg;
+                target.BellRattle=Mathf.Max(target.BellRattle,6*k+8*after);
+                target.Drop+=.35f*k;
+                target.Glow[4]+=3*k+4*after;
+            }
         }
 
         // A limb strike: the foot rises high, then stamps onto the marked spot.
@@ -382,49 +474,228 @@ namespace Astral
             Destroy(this);
         }
 
-        const float DeathLength=6.5f;
+        // The death, as the blight takes its own god: he convulses with escaping energy, mushrooms overgrow him
+        // and spores pour off him, he bursts, mycelium shoots out across the floor in every direction, and then
+        // all of it crumbles to dust.
+        const float ConvulseEnd=3.1f,BurstAt=3.2f,DeathLength=9.5f;
         void TickDeath()
         {
             deathTime+=Time.deltaTime;
             float t=deathTime;
-            if(rig==null || t>DeathLength) { rig?.Destroy();arena?.Destroy();rig=null;arena=null;Destroy(gameObject);return; }
-            float buckle=Ease(Mathf.Clamp01((t-.35f)/2.1f));
-            Vector3 side=Vector3.Cross(Vector3.up,deathBlow);
-            pose.Lean=deathBlow*(4+20*buckle)+side*(Mathf.Sin(t*3)*2*(1-buckle));
-            pose.CapSkew=deathBlow*(10*buckle);
-            pose.Drop=2.1f*buckle;
-            for(int i=0;i<3;i++)
+            if(rig==null || t>DeathLength) { bloom?.Destroy();bloom=null;rig?.Destroy();arena?.Destroy();rig=null;arena=null;Destroy(gameObject);return; }
+            bloom??=new DeathBloom(transform,rig);
+            bool burst=t>=BurstAt;
+            if(!burst)
             {
-                Vector3 dir=rig.SectorDirection(i);
-                pose.Bulge[i]=.9f*buckle;
-                pose.FootShift[i]=dir*(.7f*buckle);
-                pose.Rim[i]=28*buckle+3*Mathf.Sin(t*7+i);
+                // Convulsions: the energy tears at him harder and harder; the light flickers white.
+                float k=Mathf.Clamp01(t/ConvulseEnd);
+                float shake=(4+12*k*k);
+                Vector3 side=Vector3.Cross(Vector3.up,deathBlow);
+                pose.Lean=deathBlow*(3+4*k)+new Vector3(Mathf.PerlinNoise(t*19,1)-.5f,0,Mathf.PerlinNoise(t*21,7)-.5f)*2*shake+side*Mathf.Sin(t*31)*k*3;
+                pose.CapSkew=new Vector3(Mathf.Sin(t*27),0,Mathf.Cos(t*23))*(3+6*k);
+                pose.Drop=.6f*k+.15f*Mathf.Sin(t*40)*k;
+                for(int i=0;i<3;i++)
+                {
+                    pose.Bulge[i]=.5f*k+.2f*Mathf.Sin(t*17+i*2);
+                    pose.FootShift[i]=Vector3.up*(Mathf.Max(0,Mathf.Sin(t*13+i*2.1f))*.35f*k);
+                    pose.Rim[i]=18*k+8*Mathf.Sin(t*29+i);
+                }
+                pose.PlateOpen=20+30*k;pose.PlateTwitch=12*Mathf.Sin(t*47);
+                pose.BellLower=0;pose.BellSwing=.3f+.4f*k;pose.BellYaw=t*240;pose.BellRattle=10+10*k;pose.BellSway=Vector3.zero;
+                float flicker=Mathf.PerlinNoise(t*25,3)>.45f ? 1 : .25f;
+                for(int i=0;i<5;i++) pose.Glow[i]=(1.5f+5*k)*flicker*(i==4 ? 1.3f : 1);
+                rig.Apply(pose);
+                if(arena!=null && t>.7f) arena.Puff(bloom.RandomBodyPoint(),Mathf.RoundToInt(Time.deltaTime*(30+120*k)),1.2f+2*k);
+                arena?.Fade(1-Mathf.Clamp01(t/2));
             }
-            pose.PlateOpen=40*buckle;pose.PlateTwitch=6*(1-buckle)*Mathf.Sin(t*33);
-            // The bell drops on its side next to the trunk, toward the blow.
-            float fall=Ease(Mathf.Clamp01((t-.2f)/1.4f));
-            Vector3 along=Quaternion.AngleAxis(35,Vector3.up)*deathBlow;
-            Vector3 rest=transform.position+along*2.6f;
-            rest=SectorWorld.Instance ? SectorWorld.Instance.SurfacePoint(rest,CibariusArena.BellRadius*.8f) : rest+Vector3.up*CibariusArena.BellRadius*.8f;
-            Vector3 groundTop=rest-along*(rig.BellLength*.5f);
-            Quaternion lying=Quaternion.AngleAxis(90,Vector3.Cross(Vector3.down,along).normalized);
-            pose.BellLowTop=Vector3.Lerp(bellFrom,groundTop,fall);
-            pose.BellLowTilt=Quaternion.Slerp(tiltFrom,lying,fall);
-            pose.BellLower=1;
-            pose.BellRattle=t<1.8f ? 6*(1-t/1.8f) : 0;
-            pose.BellSway=Vector3.zero;
-            // The light goes out with a flicker.
-            float glow=1-Ease(Mathf.Clamp01((t-.4f)/2.8f));
-            for(int i=0;i<5;i++) pose.Glow[i]=glow*(1.4f+.8f*Mathf.PerlinNoise(t*7,i))*(i==4 ? 1.4f : 1);
-            if(arena!=null)
+            bloom.Tick(t,BurstAt,DeathLength,arena,this);
+            if(burst && !bloom.Burst)
             {
-                if(t>.5f && t<3.2f) arena.Puff(transform.position+Vector3.up*(6-2*buckle),Mathf.RoundToInt(Time.deltaTime*70),2.5f);
-                arena.Fade(1-Mathf.Clamp01((t-1.5f)/3.5f));
+                bloom.Burst=true;
+                Play(Bell,.42f,1.2f,transform.position+Vector3.up*4);
+                Play(Thud,.55f,1,transform.position+Vector3.up);
+                arena?.Shards(transform.position+Vector3.up*4,90);
+                arena?.Puff(transform.position+Vector3.up*3,260,8);
+                AttackImpactVfx.Shock(transform.position,10,SporeTint);
+                rig.Model.gameObject.SetActive(false);
+                var local=AstralPlayer.Local;var view=Camera.main ? Camera.main.GetComponent<OrbitCamera>() : null;
+                if(local && view && view.Target==local.transform && Vector3.Distance(local.transform.position,transform.position)<30)
+                    view.Shake(.28f,.9f,local.transform.position-transform.position);
             }
-            // Then the remains sink into the mycelium.
-            float sink=Ease(Mathf.Clamp01((t-3.4f)/(DeathLength-3.6f)));
-            rig.Model.localPosition=sinkFrom+Vector3.down*(4.5f*sink);
-            rig.Apply(pose);
+        }
+
+        // The death's growth: mushrooms on his body, crackling arcs, then the mycelium bloom on the floor.
+        sealed class DeathBloom
+        {
+            sealed class Shroom { public Transform Node;public Vector3 Anchor;public float Born,Size,Fall;public bool Body; }
+            sealed class Thread { public LineRenderer Line;public Vector3[] Points;public float Born,Speed,Width; }
+            readonly Transform root,owner;
+            readonly CibariusRig rig;
+            readonly System.Collections.Generic.List<Shroom> shrooms=new System.Collections.Generic.List<Shroom>();
+            readonly System.Collections.Generic.List<Thread> strands=new System.Collections.Generic.List<Thread>();
+            readonly LineRenderer[] arcs=new LineRenderer[6];
+            readonly Material capPurple,capGreen,stem,threads,spark;
+            readonly Light flash;
+            float nextArc,nextShroom;
+            public bool Burst;
+            readonly System.Random random=new System.Random(91);
+            float R(float a,float b) => a+(float)random.NextDouble()*(b-a);
+
+            public DeathBloom(Transform owner,CibariusRig rig)
+            {
+                this.owner=owner;this.rig=rig;
+                root=new GameObject("Cibarius death bloom").transform;root.SetParent(owner,true);root.position=owner.position;
+                capPurple=CosmicVisuals.Material(new Color(.58f,.32f,.78f));capPurple.SetColor("_EmissionColor",new Color(.25f,.08f,.4f));
+                capGreen=CosmicVisuals.Material(new Color(.55f,.72f,.3f));capGreen.SetColor("_EmissionColor",new Color(.2f,.32f,.05f));
+                stem=CosmicVisuals.Material(new Color(.86f,.8f,.7f));
+                threads=new Material(Shader.Find("Sprites/Default"));spark=new Material(Shader.Find("Sprites/Default"));
+                for(int i=0;i<arcs.Length;i++)
+                {
+                    var go=new GameObject("Death arc "+i);go.transform.SetParent(root,false);
+                    var line=go.AddComponent<LineRenderer>();line.sharedMaterial=spark;line.useWorldSpace=true;line.positionCount=9;
+                    line.numCapVertices=2;line.enabled=false;line.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                    arcs[i]=line;
+                }
+                var light=new GameObject("Death light");light.transform.SetParent(root,false);light.transform.position=owner.position+Vector3.up*4;
+                flash=light.AddComponent<Light>();flash.type=LightType.Point;flash.color=new Color(.75f,1,.55f);flash.range=22;flash.intensity=0;flash.shadows=LightShadows.None;
+            }
+
+            public Vector3 RandomBodyPoint()
+            {
+                int s=random.Next(3);float u=(float)random.NextDouble();
+                switch(random.Next(4))
+                {
+                    case 0: return Vector3.Lerp(rig.FootOf(s),rig.HipOf(s),u)+Random.insideUnitSphere*.3f;
+                    case 1: return owner.position+Vector3.up*R(3,6.8f)+Random.insideUnitSphere*1.1f;
+                    case 2: return rig.BellCenter+Random.insideUnitSphere*.7f;
+                    default: return owner.position+Vector3.up*R(6.2f,7.4f)+new Vector3(R(-1.8f,1.8f),0,R(-1.8f,1.8f));
+                }
+            }
+
+            Shroom Mushroom(Vector3 at,float size,bool body,float born)
+            {
+                var node=new GameObject("Death mushroom").transform;node.SetParent(root,true);node.position=at;
+                node.rotation=Quaternion.Euler(R(-25,25),R(0,360),R(-25,25));
+                var stalk=GameObject.CreatePrimitive(PrimitiveType.Cylinder);Object.Destroy(stalk.GetComponent<Collider>());
+                stalk.transform.SetParent(node,false);stalk.transform.localPosition=Vector3.up*.3f;stalk.transform.localScale=new Vector3(.18f,.3f,.18f);
+                stalk.GetComponent<Renderer>().sharedMaterial=stem;
+                var cap=GameObject.CreatePrimitive(PrimitiveType.Sphere);Object.Destroy(cap.GetComponent<Collider>());
+                cap.transform.SetParent(node,false);cap.transform.localPosition=Vector3.up*.62f;cap.transform.localScale=new Vector3(.75f,.32f,.75f);
+                cap.GetComponent<Renderer>().sharedMaterial=random.NextDouble()<.65 ? capPurple : capGreen;
+                node.localScale=Vector3.zero;
+                var shroom=new Shroom{Node=node,Anchor=at,Born=born,Size=size,Body=body,Fall=R(5.8f,8.2f)};
+                shrooms.Add(shroom);
+                return shroom;
+            }
+
+            // A strand of mycelium crawling over the floor from near the centre, bending at random, sometimes forking.
+            void Strand(Vector3 from,Vector3 direction,float length,float born,int depth)
+            {
+                int count=Mathf.Max(4,Mathf.RoundToInt(length/.45f));
+                var points=new Vector3[count];
+                Vector3 p=from,dir=direction;
+                for(int i=0;i<count;i++)
+                {
+                    points[i]=Ground(p)+Vector3.up*(.08f+.12f*Mathf.PerlinNoise(p.x*.7f,p.z*.7f));
+                    dir=Quaternion.AngleAxis(R(-38,38),Vector3.up)*dir;
+                    p+=dir*.45f;
+                    if(depth<2 && i>3 && random.NextDouble()<.06) Strand(p,Quaternion.AngleAxis(R(35,80)*(random.Next(2)==0 ? -1 : 1),Vector3.up)*dir,length*R(.35f,.6f),born+i*.45f/6.5f,depth+1);
+                    if(random.NextDouble()<.05) Mushroom(points[i],R(.5f,1.1f),false,born+i*.45f/6.5f+.1f);
+                }
+                var go=new GameObject("Death mycelium");go.transform.SetParent(root,true);
+                var line=go.AddComponent<LineRenderer>();line.sharedMaterial=threads;line.useWorldSpace=true;line.positionCount=1;
+                line.numCornerVertices=2;line.numCapVertices=2;line.alignment=LineAlignment.View;
+                line.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                float width=depth==0 ? R(.16f,.28f) : R(.07f,.14f);
+                line.widthCurve=new AnimationCurve(new Keyframe(0,1),new Keyframe(1,.25f));
+                strands.Add(new Thread{Line=line,Points=points,Born=born,Speed=R(5.5f,8),Width=width});
+            }
+
+            public void Tick(float t,float burstAt,float length,Arena arena,CibariusVisual visual)
+            {
+                float dt=Time.deltaTime;
+                // Before the burst: arcs crackle over him and mushrooms overgrow him.
+                if(t<burstAt)
+                {
+                    float k=Mathf.Clamp01(t/burstAt);
+                    if(Time.time>=nextArc)
+                    {
+                        nextArc=Time.time+.045f;
+                        for(int i=0;i<arcs.Length;i++)
+                        {
+                            var arc=arcs[i];arc.enabled=random.NextDouble()<.4f+.6f*k;
+                            if(!arc.enabled) continue;
+                            Vector3 a=RandomBodyPoint(),b=RandomBodyPoint();
+                            for(int j=0;j<9;j++) arc.SetPosition(j,Vector3.Lerp(a,b,j/8f)+(j>0 && j<8 ? Random.insideUnitSphere*.45f : Vector3.zero));
+                            Color c=Color.Lerp(new Color(.7f,1,.5f),Color.white,(float)random.NextDouble());
+                            arc.startColor=arc.endColor=c;arc.widthMultiplier=R(.04f,.12f)*(1+k);
+                        }
+                    }
+                    if(t>.8f && Time.time>=nextShroom)
+                    {
+                        nextShroom=Time.time+Mathf.Lerp(.09f,.025f,k);
+                        Mushroom(RandomBodyPoint(),R(.35f,.95f),true,t);
+                    }
+                    flash.intensity=k*k*(2+2*Mathf.PerlinNoise(t*30,2));
+                }
+                else if(!Burst)
+                {
+                    foreach(var arc in arcs) arc.enabled=false;
+                    flash.intensity=14;
+                    // The bloom: strands in every direction, from just around where he stood.
+                    int count=30;
+                    for(int i=0;i<count;i++)
+                    {
+                        float a=i*Mathf.PI*2/count+R(-.12f,.12f);
+                        Vector3 dir=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
+                        Strand(owner.position+dir*R(.4f,1.6f),dir,R(6,13),burstAt+R(0,.35f),0);
+                    }
+                    // His body mushrooms are flung off.
+                    foreach(var shroom in shrooms) if(shroom.Body) { shroom.Fall=burstAt+R(.05f,.3f);shroom.Body=false;shroom.Anchor=Ground(shroom.Anchor+(shroom.Anchor-owner.position).normalized*R(1,4)); }
+                }
+                flash.intensity=Mathf.MoveTowards(flash.intensity,0,dt*(t<burstAt ? 0 : 12));
+
+                foreach(var shroom in shrooms)
+                {
+                    if(!shroom.Node) continue;
+                    float grow=Mathf.Clamp01((t-shroom.Born)/.45f);
+                    float pop=grow<1 ? Mathf.Sin(grow*Mathf.PI*.5f)*(1+.25f*Mathf.Sin(grow*Mathf.PI)) : 1;
+                    float crumble=Mathf.Clamp01((t-shroom.Fall)/1.2f);
+                    if(t>=burstAt && shroom.Fall<burstAt+1 && t<shroom.Fall+.6f && t>=shroom.Fall)
+                        shroom.Node.position=Vector3.Lerp(shroom.Node.position,shroom.Anchor,dt*6);
+                    shroom.Node.localScale=Vector3.one*Mathf.Max(0,shroom.Size*pop*(1-crumble));
+                    if(crumble>0 && crumble<1)
+                    {
+                        shroom.Node.position+=Vector3.down*dt*.4f;
+                        if(arena!=null && random.NextDouble()<.25f) arena.Puff(shroom.Node.position,1,.6f);
+                    }
+                }
+                foreach(var strand in strands)
+                {
+                    if(!strand.Line) continue;
+                    float age=t-strand.Born;
+                    if(age<0) { strand.Line.enabled=false;continue; }
+                    strand.Line.enabled=true;
+                    int shown=Mathf.Clamp(Mathf.CeilToInt(age*strand.Speed/.45f),1,strand.Points.Length);
+                    if(strand.Line.positionCount!=shown) { strand.Line.positionCount=shown;for(int i=0;i<shown;i++) strand.Line.SetPosition(i,strand.Points[i]); }
+                    // Then it crumbles: thins out, pales and sheds dust from the tip back.
+                    float crumble=Mathf.Clamp01((t-(length-3.2f)-strand.Born*.1f)/2.4f);
+                    float glow=Mathf.Clamp01(1.4f-age*.6f);
+                    Color c=Color.Lerp(new Color(.9f,.86f,.98f,1),new Color(.62f,.86f,.42f,1),glow*.6f);
+                    c.a=1-crumble;
+                    strand.Line.startColor=strand.Line.endColor=c;
+                    strand.Line.widthMultiplier=strand.Width*(1-crumble*.85f)*(1+.5f*Mathf.Clamp01(1-age*2));
+                    if(crumble>0 && crumble<1 && arena!=null && random.NextDouble()<.3f)
+                        arena.Puff(strand.Points[random.Next(strand.Points.Length)],1,.5f);
+                }
+                if(t>burstAt && t<burstAt+2.2f && arena!=null) arena.Puff(owner.position+Vector3.up*R(.3f,3),Mathf.RoundToInt(dt*90),3);
+            }
+
+            public void Destroy()
+            {
+                if(root) Object.Destroy(root.gameObject);
+                foreach(var m in new[]{capPurple,capGreen,stem,threads,spark}) if(m) Object.Destroy(m);
+            }
         }
 
         // ---- Synthesised sounds ----
