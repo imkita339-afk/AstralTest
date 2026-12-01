@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Astral
 {
     public enum RunPhase { Arrival, Combat, Sanctuary, Won, Lost, SliceComplete }
-    public sealed class RunDirector : NetworkBehaviour
+    public sealed partial class RunDirector : NetworkBehaviour
     {
         public static RunDirector Instance { get; private set; }
         public readonly NetworkVariable<RunFloorState> Floor=new NetworkVariable<RunFloorState>();
@@ -47,7 +47,7 @@ namespace Astral
                 return players;
             }
         }
-        void Awake() { Instance=this; }
+        void Awake() { Instance=this;InitializeRooms(); }
         public override void OnNetworkSpawn()
         {
             Floor.OnValueChanged+=OnFloor;
@@ -65,7 +65,7 @@ namespace Astral
             CancelFloor();
             AdminTraining.Value=false;
             PublishFloor(new RunFloorState{RunSeed=runSeed,Stage=0,LocalFloor=1,Biome=choices[index].Id,Mode=mode,Revision=Floor.Value.Revision+1});
-            foreach(var p in Players) { p.PendingReward.Value=0;p.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(new Vector3((p.OwnerClientId%4)*2,0,0),3)); }
+            foreach(var p in Players) { p.PendingReward.Value=0;p.ResetRunEconomy();p.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(new Vector3((p.OwnerClientId%4)*2,0,0),3)); }
         }
         void PublishFloor(RunFloorState floor)
         {
@@ -76,7 +76,9 @@ namespace Astral
                 if(!player.IsOwner) awaitingFloorStart.Add(player.OwnerClientId);
                 player.BossRewardClaimed.Value=false;
                 player.TreasureStars.Clear();
+                player.ResetFloorEconomy();
             }
+            ResetFloorRooms();
             Attacks.MaxConcurrent=3+Mathf.Max(0,Players.Length-1);Attacks.MaxPerTarget=3;
             ActiveRoom.Value=0;ActiveEncounters.Value=0;Attacks.Clear(); VisitedRooms.Value=1; ClearedRooms.Value=1; Remaining.Value=0;
             Sector.Value=floor.GlobalFloor;Seed.Value=floor.TopologySeed;
@@ -89,6 +91,7 @@ namespace Astral
         }
         void CancelFloor()
         {
+            ForgetTrackedEnemies(); // despawned by the floor change, not killed: no dust
             Attacks.Clear();
             foreach(var enemy in AstralEnemy.Snapshot)
                 if(enemy.IsSpawned) { enemy.CancelAttack();enemy.NetworkObject.Despawn(); }
@@ -120,6 +123,7 @@ namespace Astral
         {
             if(AstralSession.SimulationPaused) return;
             UpdateBossDropVisual();
+            UpdateRoomVisuals();
             if(!IsSpawned || !IsServer || Ended(Phase.Value)) return;
             var players=Players;
             if(players.Length==0) return;
@@ -131,19 +135,23 @@ namespace Astral
                 if(timer<=0) Phase.Value=RunPhase.Sanctuary;
                 return;
             }
+            TickRooms(players);
             var enemies=AstralEnemy.Snapshot.Where(e=>e.IsSpawned && e.Health.Value>0).ToArray();
             var world=SectorWorld.Instance;
             for(int site=1;site<world.Layout.Rooms.Count;site++)
             {
                 if((ActiveEncounters.Value&(1<<site))==0 || enemies.Any(e=>e.HomeZone.Value==site)) continue;
+                if(HoldEncounter(site,players)) continue; // a trial still has waves to send
                 ActiveEncounters.Value&=~(1<<site);ClearedRooms.Value|=1<<site;
+                OnRoomCleared(site,players);
                 if(site==world.Layout.End)
                 { foreach(var p in players) p.Recover(.4f); }
                 else foreach(var p in players) p.Recover(.08f);
             }
             foreach(var player in players.Where(p=>p.Health.Value>0))
             {
-                int site=world.RoomAt(player.transform.position,3);
+                // Any point inside the room's outline past its door seals: a rim walk counts too.
+                int site=world.EncounterRoomAt(player.transform.position);
                 if(site<0) continue;
                 // While a remote owner loads the floor, its last pose still belongs to the previous one.
                 if(awaitingFloorStart.Contains(player.OwnerClientId))
@@ -154,14 +162,10 @@ namespace Astral
                 VisitedRooms.Value|=1<<site;
                 bool treasure=world.Layout.Rooms[site].Kind==RoomKind.Treasure;
                 if(treasure) player.RevealTreasureStars(Floor.Value,site);
-                if(IsCleared(site) || ActiveEncounters.Value!=0 || RewardsPending) continue;
+                // Pending rewards no longer hold the trigger open: walking through a room starts it.
+                if(IsCleared(site) || ActiveEncounters.Value!=0) continue;
                 ActiveRoom.Value=site;
-                if(treasure)
-                {
-                    ClearedRooms.Value|=1<<site;
-                    foreach(var p in players) p.Recover(.15f);
-                }
-                else StartCombat(player,players);
+                EnterRoom(site,player,players);
             }
             var alive=AstralEnemy.Snapshot.Where(e=>e.IsSpawned && e.Health.Value>0).ToArray();
             Remaining.Value=alive.Length;
@@ -176,8 +180,9 @@ namespace Astral
             Vector3 entry=entrant.transform.position-center;entry.y=0;
             if(entry.sqrMagnitude<1) entry=Vector3.back;
             ActiveEncounters.Value|=1<<ActiveRoom.Value;
-            // Keep the entrant in place; bring only companions who would otherwise be locked outside.
-            foreach(var companion in players.Where(p=>p!=entrant && world.RoomAt(p.transform.position,1)!=ActiveRoom.Value))
+            // Keep the entrant in place unless a seal would close on them; bring companions who would otherwise be locked outside.
+            if(!world.InsideSeals(ActiveRoom.Value,entrant.transform.position)) entrant.TeleportOwnerClientRpc(world.InnerPoint(ActiveRoom.Value,entrant.transform.position));
+            foreach(var companion in players.Where(p=>p!=entrant && !world.InsideSeals(ActiveRoom.Value,p.transform.position)))
             {
                 Vector3 offset=Vector3.Cross(Vector3.up,entry.normalized)*((companion.OwnerClientId%3)-1)*1.8f;
                 companion.TeleportOwnerClientRpc(world.FindOpenPoint(ActiveRoom.Value,center+entry.normalized*6+offset,.55f)+Vector3.up*.2f);
@@ -191,11 +196,9 @@ namespace Astral
                 var go=Instantiate(AstralSession.Instance.EnemyPrefab,p,Quaternion.identity);
                 var enemy=go.GetComponent<AstralEnemy>();
                 // Mixed floors: each site fights the fauna of its own biome zone.
-                var pool=catalog.Biome(world.RoomBiome(ActiveRoom.Value)).Enemies;
-                // Seeded mixed packs give ranged pressure and close attackers complementary positions.
-                int choice=(TowerRoute.EncounterChoice(Floor.Value.EncounterSeed,ActiveRoom.Value,0,pool.Length)+i)%pool.Length;
-                enemy.RoleIndex=System.Array.IndexOf(catalog.Enemies,pool[choice]);
-                p=world.FindOpenPoint(ActiveRoom.Value,p,pool[choice].BodySize*.5f+.15f);
+                var spec=RoomEnemy(ActiveRoom.Value,i);
+                enemy.RoleIndex=System.Array.IndexOf(catalog.Enemies,spec);
+                p=world.FindOpenPoint(ActiveRoom.Value,p,spec.BodySize*.5f+.15f);
                 go.transform.position=p;
                 enemy.IsBoss=boss && i==0;enemy.HomeZoneIndex=ActiveRoom.Value;
                 go.GetComponent<NetworkObject>().Spawn();

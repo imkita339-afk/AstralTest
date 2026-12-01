@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 namespace Astral.Core
 {
-    public enum RoomKind { Start, Combat, Treasure, Boss, Exit }
+    // Activity rooms follow the original kinds so existing ordinals stay stable.
+    public enum RoomKind { Start, Combat, Treasure, Boss, Exit, Merchant, Trial, Altar, Elite, Traps }
 
     public sealed class FloorRoom
     {
@@ -18,7 +19,7 @@ namespace Astral.Core
     }
 
     // A grid tree: touching rooms always share a door, with no accidental shortcuts.
-    public sealed class FloorLayout
+    public sealed partial class FloorLayout
     {
         public const int MinRooms=8, MaxRooms=16;
         public const float RoomSize=24, Spacing=32, DoorWidth=6;
@@ -27,6 +28,7 @@ namespace Astral.Core
         public int End { get; private set; }
         public int Boss => End; // Legacy address; encounter type is determined by Kind.
         public int Treasure { get; private set; }
+        public int Merchant { get; private set; }=-1;
         readonly List<FloorRoom> rooms = new List<FloorRoom>();
         static readonly int[] DX={0,1,0,-1}, DZ={1,0,-1,0};
 
@@ -97,10 +99,17 @@ namespace Astral.Core
                     if(Math.Abs(floor.rooms[floor.End].X-x)+Math.Abs(floor.rooms[floor.End].Z-z)==1 || Math.Abs(floor.rooms[floor.Treasure].X-x)+Math.Abs(floor.rooms[floor.Treasure].Z-z)==1) continue;
                     candidates.Add((x,z));
                 }
+                // The last site keeps a free dead end for the star merchant whenever it can.
+                if(floor.rooms.Count==count-1)
+                {
+                    var keep=candidates.FindAll(c=>floor.KeepsTip(c.x,c.z));
+                    if(keep.Count>0) candidates=keep;
+                }
                 var next=candidates[rng.Next(candidates.Count)];int inverseX=next.x,inverseZ=next.z;
                 for(int i=0;i<rotation;i++) { int old=inverseX;inverseX=inverseZ;inverseZ=-old; }
                 Cell(inverseX*mirror,inverseZ);
             }
+            floor.EnsureMerchantLeaf(seed);
             var queue=new Queue<int>();var visited=new HashSet<int>{0};queue.Enqueue(0);
             while(queue.Count>0)
             {
@@ -108,7 +117,8 @@ namespace Astral.Core
                     if(visited.Add(next)) { floor.rooms[next].Depth=floor.rooms[current].Depth+1;queue.Enqueue(next); }
             }
             floor.rooms[0].Kind=RoomKind.Start;floor.rooms[floor.End].Kind=endBoss ? RoomKind.Boss : RoomKind.Exit;
-            floor.rooms[floor.Treasure].Kind=RoomKind.Treasure;return floor;
+            floor.rooms[floor.Treasure].Kind=RoomKind.Treasure;
+            floor.AssignActivities(seed);return floor;
         }
         void Add(int x,int z,int parent)
         {
