@@ -8,7 +8,7 @@ namespace Astral
     // Carbine rounds in flight. The server owns every round: it moves it, finds walls and bodies on the
     // swept segment and applies damage. Clients get one launch message per round and one message per event
     // (body, pierce, ricochet, end) and fly a matching visual meanwhile (FirearmRoundVfx).
-    // Singularity (Rift) stays hitscan and never comes through here.
+    // Singularity (Rift) and Картечь (Beam) are hitscan and never come through here; the beams share the volley hit rules.
     public sealed partial class AstralPlayer
     {
         public enum GunRoundEvent : byte { Body, Pierce, Ricochet, Wall, Expired }
@@ -30,6 +30,9 @@ namespace Astral
             public float Traveled,Damage;
             public AstralEnemy LastStruck;
             public readonly List<AstralEnemy> Passed=new List<AstralEnemy>(2);
+            // III Шквал outer rounds: the arc they fly before going straight.
+            public TempestArc Arc;
+            public float ArcTime;
         }
 
         readonly List<GunRound> gunRounds=new List<GunRound>();
@@ -37,7 +40,8 @@ namespace Astral
         int gunRoundSerial;
         const int GunWorldMask=~(1<<2);
 
-        void LaunchGunRound(GunVolley volley,FirearmRound family,Vector3 origin,Vector3 direction,float damage,uint seed)
+        // focus/bow: when bow is set, the round flies a TempestArc to focus before going straight.
+        void LaunchGunRound(GunVolley volley,FirearmRound family,Vector3 origin,Vector3 direction,float damage,uint seed,Vector3 focus=default,Vector3 bow=default)
         {
             var ballistics=FirearmRules.Ballistics(family);
             var round=new GunRound
@@ -45,8 +49,13 @@ namespace Astral
                 Id=++gunRoundSerial,Family=family,Spec=Gun,Ballistics=ballistics,Volley=volley,Position=origin,
                 Velocity=direction*ballistics.Speed,Damage=damage,PierceLeft=ballistics.Pierce,RicochetsLeft=ballistics.Ricochets
             };
+            if(bow.sqrMagnitude>.0001f)
+            {
+                round.Arc=new TempestArc(origin,focus,bow,ballistics.Speed);
+                round.Velocity=round.Arc.Heading(0)*ballistics.Speed;
+            }
             gunRounds.Add(round);
-            GunRoundLaunchClientRpc(round.Id,origin,round.Velocity,(byte)family,round.Spec.MaxRange,seed);
+            GunRoundLaunchClientRpc(round.Id,origin,round.Velocity,(byte)family,round.Spec.MaxRange,seed,focus,bow);
         }
 
         // Called from Update on the server, also when the gun is put away: rounds already in the air finish their flight.
@@ -63,9 +72,20 @@ namespace Astral
         bool AdvanceGunRound(GunRound round,float dt)
         {
             var b=round.Ballistics;
-            if(b.Seek>0) SteerGunRound(round,dt);
-            round.Velocity+=Vector3.down*b.Gravity*dt;
-            Vector3 from=round.Position,step=round.Velocity*dt;
+            Vector3 from=round.Position,step;
+            if(round.Arc.Valid && round.ArcTime<round.Arc.Duration)
+            {
+                round.ArcTime=Mathf.Min(round.Arc.Duration,round.ArcTime+dt);
+                float t=round.ArcTime/round.Arc.Duration;
+                step=round.Arc.At(t)-from;
+                round.Velocity=round.Arc.Heading(t)*b.Speed;
+            }
+            else
+            {
+                if(b.Seek>0) SteerGunRound(round,dt);
+                round.Velocity+=Vector3.down*b.Gravity*dt;
+                step=round.Velocity*dt;
+            }
             float length=step.magnitude,remaining=round.Spec.MaxRange-round.Traveled;
             bool expires=length>=remaining;
             if(expires) { step*=remaining/Mathf.Max(.0001f,length);length=remaining; }
@@ -169,27 +189,27 @@ namespace Astral
         }
         void StrikeWithGunRound(GunRound round,AstralEnemy enemy,Vector3 point,bool pierce)
         {
-            var volley=round.Volley;
-            volley.Struck.TryGetValue(enemy,out int count);
-            bool counted=false,first=false;
-            // A target takes damage from at most PelletCap pellets of one shot.
-            if(count<round.Spec.PelletCap)
-            {
-                volley.Struck[enemy]=count+1;
-                float dealt=enemy.TakeWeaponDamage(round.Damage*round.Spec.Falloff(round.Traveled),this,DamageMove.Hit,volley.Origin);
-                if(dealt>0)
-                {
-                    counted=true;
-                    if(count==0)
-                    {
-                        RegisterPlanetWeaponHit();
-                        if(volley.Hits++==0) { first=true;Flow.Value=Mathf.Min(MaxFlow,Flow.Value+3); }
-                    }
-                    if(volley.Pellets>1 && count+1==FirearmRules.StaggerPellets) StaggerByPellets(enemy);
-                }
-            }
+            bool counted=StrikeGunVolley(round.Volley,round.Spec,enemy,point,round.Damage,round.Traveled,out bool first);
             GunRoundEventClientRpc(round.Id,point,round.Velocity.normalized,pierce ? GunRoundEvent.Pierce : GunRoundEvent.Body,
                 counted ? new WeaponContact(enemy,point) : default,counted,first);
+        }
+        // Shared by rounds in flight and the instant beams of Картечь. Returns whether the hit dealt damage.
+        bool StrikeGunVolley(GunVolley volley,FirearmSpec spec,AstralEnemy enemy,Vector3 point,float damage,float traveled,out bool first)
+        {
+            volley.Struck.TryGetValue(enemy,out int count);
+            first=false;
+            // A target takes damage from at most PelletCap pellets of one shot.
+            if(count>=volley.PelletCap) return false;
+            volley.Struck[enemy]=count+1;
+            float dealt=enemy.TakeWeaponDamage(damage*spec.Falloff(traveled),this,DamageMove.Hit,volley.Origin);
+            if(dealt<=0) return false;
+            if(count==0)
+            {
+                RegisterPlanetWeaponHit();
+                if(volley.Hits++==0) { first=true;Flow.Value=Mathf.Min(MaxFlow,Flow.Value+3); }
+            }
+            if(volley.Pellets>1 && count+1==FirearmRules.StaggerPellets) StaggerByPellets(enemy);
+            return true;
         }
         void StaggerByPellets(AstralEnemy enemy)
         {
@@ -201,11 +221,12 @@ namespace Astral
         }
 
         // ---------------- clients ----------------
-        [ClientRpc] void GunRoundLaunchClientRpc(int id,Vector3 origin,Vector3 velocity,byte family,float range,uint seed)
+        [ClientRpc] void GunRoundLaunchClientRpc(int id,Vector3 origin,Vector3 velocity,byte family,float range,uint seed,Vector3 focus,Vector3 bow)
         {
             Vector3 muzzle=heroVisual ? heroVisual.FirearmMuzzle(origin) : origin;
             Color tint=FirearmRules.RoundTint((FirearmRound)family);tint.a=PlanetVfxStyle.Opacity(this);
-            FirearmRoundVfx.Launch(this,id,(FirearmRound)family,origin,muzzle,velocity,range,seed,tint);
+            var arc=bow.sqrMagnitude>.0001f ? new TempestArc(origin,focus,bow,FirearmRules.Ballistics((FirearmRound)family).Speed) : default;
+            FirearmRoundVfx.Launch(this,id,(FirearmRound)family,origin,muzzle,velocity,range,seed,tint,arc);
         }
         [ClientRpc] void GunRoundEventClientRpc(int id,Vector3 point,Vector3 vector,GunRoundEvent kind,WeaponContact struck,bool counted,bool first)
         {

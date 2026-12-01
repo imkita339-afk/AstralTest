@@ -6,8 +6,10 @@ namespace Astral
     public enum FirearmModel : byte { Carbine, Singularity, Squall, Buckshot }
     // How a round travels. One family per line of the tree: II and its III share it.
     // Comet: I Карабин. Needle: II Упор (its III, Сингулярность, is the hitscan Rift with the same piercing).
-    // Swarm: II Манёвр → III Шквал. Shrapnel: II Сближение → III Картечь.
-    public enum FirearmRound : byte { Comet, Needle, Rift, Swarm, Shrapnel }
+    // Swarm: II Манёвр; its III, Шквал, fires Tempest bursts: the middle round flies straight, the outer two
+    // bow out in a random plane and converge on it at the aim point.
+    // Shrapnel: II Сближение; its III, Картечь, fires Beam: short instant laser pellets.
+    public enum FirearmRound : byte { Comet, Needle, Rift, Swarm, Shrapnel, Tempest, Beam }
 
     public readonly struct RoundBallistics
     {
@@ -24,6 +26,24 @@ namespace Astral
             Seek=seek;SeekCone=seekCone;SeekRange=seekRange;
         }
         public bool Hitscan => Speed<=0;
+    }
+    // III Шквал: an outer round flies a quadratic arc from the muzzle to the aim point, bowing out by Bow at its middle,
+    // then keeps going straight along the arc's last heading. Server and clients evaluate the same arc.
+    public readonly struct TempestArc
+    {
+        public readonly Vector3 From,Control,To;
+        public readonly float Duration;
+        public TempestArc(Vector3 from,Vector3 to,Vector3 bow,float speed)
+        {
+            From=from;To=to;Control=(from+to)*.5f+bow*2;
+            float chord=Vector3.Distance(from,to),sag=bow.magnitude;
+            // Arc length of a shallow parabola; the round keeps the speed of a straight one along it.
+            float length=chord+8f/3f*sag*sag/Mathf.Max(.01f,chord);
+            Duration=length/Mathf.Max(1,speed);
+        }
+        public bool Valid => Duration>0;
+        public Vector3 At(float t) { float u=1-t;return u*u*From+2*u*t*Control+t*t*To; }
+        public Vector3 Heading(float t) { Vector3 d=2*(1-t)*(Control-From)+2*t*(To-Control);return d.sqrMagnitude>.0001f ? d.normalized : (To-From).normalized; }
     }
     // Stage II choice of the carbine. Each one leads to its stage III gun.
     public enum FirearmTuning : byte { None, Brace, Maneuver, Close }
@@ -57,7 +77,10 @@ namespace Astral
         public const float MergeCharge=.95f,MergeHoldThreshold=.22f,MergeCost=28,MergeFactor=.8f,MergeMove=.65f;
         public const int StaggerPellets=4;
         public const float StaggerCooldown=2.5f,StaggerDuration=.45f;
-        public const float AimMove=.7f,ManeuverAimMove=.9f;
+        // A gun is light: nothing carries the hero forward, aiming and firing only slow the walk a little.
+        public const float AimMove=.86f,ManeuverAimMove=.95f,FireMove=.92f,FireMoveTime=.3f;
+        // Шквал: how far the outer rounds bow out from the middle one, as a share of the distance to the aim point.
+        public const float TempestBow=.2f,TempestBowMin=.5f,TempestBowMax=2.4f,TempestFocusMin=3;
         public const float SettleTime=.25f,CloseSettleTime=.12f,BraceStill=.25f,BraceTightening=.45f;
 
         public static FirearmSpec For(FirearmModel model) => model switch
@@ -100,8 +123,8 @@ namespace Astral
             return tuning switch
             {
                 FirearmTuning.Brace => tier>=3 ? FirearmRound.Rift : FirearmRound.Needle,
-                FirearmTuning.Maneuver => FirearmRound.Swarm,
-                FirearmTuning.Close => FirearmRound.Shrapnel,
+                FirearmTuning.Maneuver => tier>=3 ? FirearmRound.Tempest : FirearmRound.Swarm,
+                FirearmTuning.Close => tier>=3 ? FirearmRound.Beam : FirearmRound.Shrapnel,
                 _ => FirearmRound.Comet
             };
         }
@@ -110,12 +133,17 @@ namespace Astral
         public static readonly RoundBallistics RiftRound=new RoundBallistics(0,0,.14f,pierce:1,pierceFactor:.6f);
         public static readonly RoundBallistics SwarmRound=new RoundBallistics(56,0,.15f,seek:150,seekCone:24,seekRange:16);
         public static readonly RoundBallistics ShrapnelRound=new RoundBallistics(46,7.5f,.13f,ricochets:1,ricochetSpeed:.72f);
+        public static readonly RoundBallistics TempestRound=new RoundBallistics(58,0,.16f);
+        public static readonly RoundBallistics BeamRound=new RoundBallistics(0,0,.12f);
+        public static bool SwarmLike(FirearmRound round) => round==FirearmRound.Swarm || round==FirearmRound.Tempest;
         public static RoundBallistics Ballistics(FirearmRound round) => round switch
         {
             FirearmRound.Needle => NeedleRound,
             FirearmRound.Rift => RiftRound,
             FirearmRound.Swarm => SwarmRound,
             FirearmRound.Shrapnel => ShrapnelRound,
+            FirearmRound.Tempest => TempestRound,
+            FirearmRound.Beam => BeamRound,
             _ => CometRound
         };
         public static string RoundName(FirearmRound round) => round switch
@@ -124,6 +152,8 @@ namespace Astral
             FirearmRound.Rift => "Разлом",
             FirearmRound.Swarm => "Рой",
             FirearmRound.Shrapnel => "Осколки",
+            FirearmRound.Tempest => "Вихрь",
+            FirearmRound.Beam => "Лучи",
             _ => "Комета"
         };
         public static string RoundHint(FirearmRound round) => round switch
@@ -132,6 +162,8 @@ namespace Astral
             FirearmRound.Rift => "Мгновенный разрыв пространства: попадание сразу, пробивает первую цель, вторая получает 60%.",
             FirearmRound.Swarm => "Пули вьются спиралью и доворачивают к ближайшему врагу в конусе 24°.",
             FirearmRound.Shrapnel => "Тяжёлые раскалённые осколки один раз рикошетят от стен и пола.",
+            FirearmRound.Tempest => "Очередь из трёх: средняя пуля летит прямо, две крайние расходятся дугами и сходятся с ней в точке прицела.",
+            FirearmRound.Beam => "Веер мгновенных лазерных лучей на короткой дистанции: попадание сразу, без полёта.",
             _ => "Звёздная комета: быстрый снаряд с лёгким снижением на дальней дистанции."
         };
         public static Color RoundTint(FirearmRound round) => round switch
@@ -140,6 +172,8 @@ namespace Astral
             FirearmRound.Rift => new Color(.74f,.52f,1),
             FirearmRound.Swarm => new Color(.42f,.96f,.9f),
             FirearmRound.Shrapnel => new Color(1,.56f,.32f),
+            FirearmRound.Tempest => new Color(.42f,.96f,.9f),
+            FirearmRound.Beam => new Color(1,.38f,.3f),
             _ => new Color(1,.78f,.46f)
         };
         public static Color Tint(FirearmModel model) => model switch
