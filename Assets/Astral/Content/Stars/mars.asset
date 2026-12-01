@@ -23,12 +23,12 @@ MonoBehaviour:
     Planet:
       GravisRequired: 2
       TotalRequired: 3
-      Spears: 7
+      Spears: 10
       LuxRequired: 0
       ResonRequired: 0
       TotumRequired: 0
       Delay: 1
-      AreaRadius: 1.8
+      AreaRadius: 3
       Damage: 20
       Slow: 0.2
       SlowDuration: 1.5
@@ -39,4 +39,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 1, g: 0.38, b: 0.18, a: 1}
-  Description: "2 Gravis + 1 любая звезда. Через 1 с после рывка копья бьют у точки старта и замедляют врагов. Gravis усиливает удар."
+  Description: "Рывок призывает копья: там, откуда ты рванул, и там, где рывок закончился.\n· Удар через 1 с, радиус 3 м\n· Замедляет врагов\n· Урон растёт от {Gravis}"

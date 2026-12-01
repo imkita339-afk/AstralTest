@@ -32,6 +32,8 @@ namespace Astral
         public float Splash;
         // Per hit (per tick for a cloud).
         public float Damage;
+        // Blasts of one volley (non-zero): a hero takes at most one of them.
+        public uint Group;
 
         public double EndsAt => Kind switch
         {
@@ -58,6 +60,9 @@ namespace Astral
         static readonly List<Live> live=new List<Live>();
         static readonly RaycastHit[] hits=new RaycastHit[8];
         static AstralPlayer[] players=new AstralPlayer[0];
+        // Volleys whose blasts hit only once per hero: (group, hero) -> when the volley's hit landed.
+        static readonly Dictionary<(uint,ulong),double> groupHits=new Dictionary<(uint,ulong),double>();
+        static readonly List<(uint,ulong)> staleGroupHits=new List<(uint,ulong)>();
 
         internal static int Count => live.Count;
 
@@ -66,7 +71,7 @@ namespace Astral
             live.Add(new Live{Hazard=hazard,Last=hazard.Origin,World=SectorWorld.Instance});
             Driver.Ensure();
         }
-        internal static void Clear() => live.Clear();
+        internal static void Clear() { live.Clear();groupHits.Clear(); }
 
         static void Tick()
         {
@@ -86,11 +91,17 @@ namespace Astral
                     case HazardKind.Bolt: TickBolt(h,now);break;
                     case HazardKind.Lob: if(now>=h.Hazard.At+h.Hazard.Duration) { DamageArea(h.Hazard.Target,h.Hazard.Radius,h.Hazard.Damage);h.Done=true; } break;
                     case HazardKind.Cloud: TickCloud(h,now);break;
-                    case HazardKind.Blast: if(now>=h.Hazard.At+h.Hazard.Delay) { DamageArea(h.Hazard.Origin,h.Hazard.Radius,h.Hazard.Damage);h.Done=true; } break;
+                    case HazardKind.Blast: if(now>=h.Hazard.At+h.Hazard.Delay) { DamageArea(h.Hazard.Origin,h.Hazard.Radius,h.Hazard.Damage,h.Hazard.Group,now);h.Done=true; } break;
                     case HazardKind.Wave: TickWave(h,now);break;
                     case HazardKind.Cone: DamageCone(h.Hazard);h.Done=true;break;
                 }
                 if(h.Done) live.RemoveAt(i);
+            }
+            if(groupHits.Count>0)
+            {
+                staleGroupHits.Clear();
+                foreach(var pair in groupHits) if(now-pair.Value>3) staleGroupHits.Add(pair.Key);
+                foreach(var key in staleGroupHits) groupHits.Remove(key);
             }
         }
 
@@ -195,16 +206,18 @@ namespace Astral
             }
         }
 
-        static void DamageArea(Vector3 point,float radius,float damage)
+        static void DamageArea(Vector3 point,float radius,float damage,uint group=0,double now=0)
         {
             foreach(var player in players)
             {
                 if(!player || player.Health.Value<=0) continue;
+                if(group!=0 && groupHits.ContainsKey((group,player.NetworkObjectId))) continue;
                 Vector3 feet=player.transform.position;
                 Vector3 delta=feet-point;
                 if(new Vector2(delta.x,delta.z).magnitude>radius+PlayerRadius) continue;
                 if(Mathf.Abs(delta.y)>Mathf.Max(2.2f,radius*.8f)) continue;
                 if(Physics.Linecast(point+Vector3.up*.4f,feet+Vector3.up*.8f,WorldMask,QueryTriggerInteraction.Ignore)) continue;
+                if(group!=0) groupHits[(group,player.NetworkObjectId)]=now;
                 player.ReceiveDamage(damage,point);
             }
         }

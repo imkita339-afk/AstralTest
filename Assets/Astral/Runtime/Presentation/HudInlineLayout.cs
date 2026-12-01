@@ -38,6 +38,17 @@ namespace Astral
                 var pieces=new List<(string Text,int Attribute)>();int plainAt=0;
                 for(int c=0;c<word.Length;c++)
                 {
+                    // {Gravis}: the attribute's icon alone, without its name.
+                    if(word[c]=='{')
+                    {
+                        int close=word.IndexOf('}',c+1);
+                        int iconKind=close>c ? Array.IndexOf(Names,word.Substring(c+1,close-c-1)) : -1;
+                        if(iconKind>=0)
+                        {
+                            if(c>plainAt) pieces.Add((word.Substring(plainAt,c-plainAt),-1));
+                            pieces.Add(("",iconKind));plainAt=close+1;c=close;continue;
+                        }
+                    }
                     for(int kind=0;kind<Names.Length;kind++)
                     {
                         string name=Names[kind];int after=c+name.Length;

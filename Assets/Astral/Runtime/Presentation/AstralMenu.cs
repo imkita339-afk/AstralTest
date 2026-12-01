@@ -23,8 +23,8 @@ namespace Astral
         GameObject retiringPage, retiringModal, retiringShade;
         RectTransform settingsPanel, settingsContent;
         readonly List<Button> categoryTabs = new List<Button>();
-        static readonly string[] CategoryIds = { "Display", "Audio", "Controls", "Game", "Accessibility" };
-        static readonly string[] CategoryNames = { "Экран", "Звук", "Управление", "Игра", "Доступность" };
+        static readonly string[] CategoryIds = { "Display", "Audio", "Controls", "Camera", "Game", "Accessibility" };
+        static readonly string[] CategoryNames = { "Экран", "Звук", "Управление", "Камера", "Игра", "Доступность" };
         Material nebulaFlow;
         float nebulaClock;
         static readonly int ClockId = Shader.PropertyToID("_Clock"), MotionId = Shader.PropertyToID("_Motion");
@@ -55,6 +55,9 @@ namespace Astral
             public int width, height, mode, vsync = 1, fps = 120;
             public float volume = 1, sensitivity = 2.2f, shake = 1;
             public bool invert, reduced, enemyHealth = true, damageNumbers = true;
+            // Camera: rigid = nailed to the hero; otherwise the usual follow plus this much extra smoothing (0..1).
+            public bool cameraRigid;
+            public float cameraSmooth;
             public string seed = "";
             public Settings Copy() => (Settings)MemberwiseClone();
         }
@@ -405,6 +408,14 @@ namespace Astral
                 Switch(c, 1, "Инверсия по вертикали", draft.invert, v => draft.invert = v);
                 Label(c, "Keys", "WASD — движение    Shift — спринт\nSpace — двойной прыжок    Ctrl — рывок\nЛКМ — атака    ПКМ — особая атака    F — блок\nE — взаимодействие    Q — к старту\nTab — поле    Esc — меню    F1 — админ-панель", 0, 206, 810, 190, 21).color = Muted;
             }
+            else if (category == "Camera")
+            {
+                Switch(c, 0, "Жёсткость камеры", draft.cameraRigid, v => draft.cameraRigid = v);
+                var smooth = Slide(c, 1, "Плавность следования", draft.cameraSmooth, 0, 1, v => draft.cameraSmooth = v, v => Mathf.RoundToInt(v * 100) + "%");
+                smooth.interactable = !draft.cameraRigid;
+                c.Find("Toggle-0").GetComponent<Toggle>().onValueChanged.AddListener(v => smooth.interactable = !v);
+                Label(c, "Help", "Вкл — камера жёстко закреплена за героем, без задержки.\nВыкл — обычное следование; ползунок добавляет плавности сверху (0% — как обычно, 100% — самая мягкая).\nПредметы между камерой и героем становятся прозрачными.", 0, 222, 800, 150, 20).color = Muted;
+            }
             else if (category == "Game")
             {
                 Switch(c, 0, "Полоска HP врагов", draft.enemyHealth, v => draft.enemyHealth = v);
@@ -427,6 +438,7 @@ namespace Astral
             if (category == "Display") { draft.width = Screen.currentResolution.width; draft.height = Screen.currentResolution.height; draft.mode = (int)FullScreenMode.FullScreenWindow; draft.vsync = 1; draft.fps = 120; }
             else if (category == "Audio") draft.volume = defaults.volume;
             else if (category == "Controls") { draft.sensitivity = defaults.sensitivity; draft.invert = false; }
+            else if (category == "Camera") { draft.cameraRigid = defaults.cameraRigid; draft.cameraSmooth = defaults.cameraSmooth; }
             else if (category == "Game") { draft.seed = ""; draft.enemyHealth = draft.damageNumbers = true; }
             else { draft.reduced = false; draft.shake = defaults.shake; }
             ChangeCategory(category, true);
@@ -451,6 +463,7 @@ namespace Astral
             Session.SetReducedEffects(value.reduced);
             AstralHUD.ShowEnemyHealth = value.enemyHealth; AstralHUD.ShowDamageNumbers = value.damageNumbers;
             PlayerPrefs.SetFloat("Astral.MouseSensitivity", value.sensitivity); PlayerPrefs.SetInt("Astral.InvertMouse", value.invert ? 1 : 0); PlayerPrefs.SetFloat("Astral.CameraShake", value.shake);
+            PlayerPrefs.SetInt("Astral.CameraRigid", value.cameraRigid ? 1 : 0); PlayerPrefs.SetFloat("Astral.CameraSmooth", value.cameraSmooth);
             if (value.seed.Length > 0 && int.TryParse(value.seed, out int seed)) Session.RequestedSeed = seed;
             else if (!Environment.GetCommandLineArgs().Contains("-astralSeed")) Session.RequestedSeed = null;
         }
@@ -601,12 +614,13 @@ namespace Astral
             Row(p, row, label); var toggle = Control<Toggle>(art.Toggle, p, "Toggle-" + row, 430, 76 + row * 68, 104, 56); toggle.isOn = value;
             toggle.onValueChanged.AddListener(v => change(v));
         }
-        void Slide(Transform p, int row, string label, float value, float min, float max, Action<float> change, Func<float, string> format)
+        Slider Slide(Transform p, int row, string label, float value, float min, float max, Action<float> change, Func<float, string> format)
         {
             Row(p, row, label); var slider = Control<Slider>(art.Slider, p, "Slider-" + row, 430, 76 + row * 68, 280, 48);
             slider.minValue = min; slider.maxValue = max; slider.value = value;
             var number = Label(p, "Value-" + row, format(value), 722, 72 + row * 68, 84, 54, 20, false, TextAnchor.MiddleRight); number.color = Gold;
             slider.onValueChanged.AddListener(v => { change(v); number.text = format(v); });
+            return slider;
         }
         void CycleFocus(bool backwards)
         {

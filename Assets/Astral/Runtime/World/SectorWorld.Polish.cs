@@ -71,7 +71,7 @@ namespace Astral
                 for (int i=0; i<8; i++)
                 {
                     Vector3 foot = p + Quaternion.Euler(0,i*45,0)*offset;
-                    if (!OnLandscape(foot,1.5f) || NearRoute(foot,5.2f)) continue;
+                    if (!OnLandscape(foot,1.5f) || NearRoute(foot,5.2f) || InActivityClearing(index,foot)) continue;
                     PlaceEnvironment("TowerPillar",SurfacePoint(foot,-1.5f),.62f,index*29);
                     break;
                 }
@@ -92,7 +92,7 @@ namespace Astral
                 float radius=Mathf.Sqrt((float)rng.NextDouble())*(siteRadii[site]-2);
                 if(radius<5.5f)continue;
                 Vector3 p=center+new Vector3(Mathf.Cos(a)*radius,0,Mathf.Sin(a)*radius);
-                if(!OnLandscape(p,1.3f) || NearRoute(p,4.1f))continue;
+                if(!OnLandscape(p,1.3f) || NearRoute(p,4.1f) || InPool(p,.3f))continue;
                 Vector3 n=SurfaceNormal(p);if(n.y<.87f)continue;
                 bool blocked=false;
                 foreach(var obstacle in obstacles)

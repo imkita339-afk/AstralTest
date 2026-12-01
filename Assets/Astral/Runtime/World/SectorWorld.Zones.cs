@@ -32,7 +32,8 @@ namespace Astral
             // From the fourth endless floor, some floors also hide a quiet third-biome pocket at the treasure leaf.
             BiomeId? pocket=null;
             var others=catalog.Biomes.Where(b=>b && b.Id!=floorState.Biome && b.Id!=floorState.ZoneBiome).Select(b=>b.Id).Distinct().ToArray();
-            if(others.Length>0 && Layout.Rooms.Count>=10 && floorState.GlobalFloor>=4 && ((uint)floorState.DressingSeed>>7)%2==0) pocket=others[0];
+            bool standard=floorState.Mode==RunMode.Standard;
+            if(others.Length>0 && Layout.Rooms.Count>=(standard ? 7 : 10) && (standard || floorState.GlobalFloor>=4 && ((uint)floorState.DressingSeed>>7)%2==0)) pocket=others[0];
             var ids=Astral.Core.FloorBiomes.Assign(Layout,floorState.Biome,floorState.ZoneBiome,floorState.ZoneAtExit,floorState.DressingSeed,pocket);
             var order=new List<BiomeId>{floorState.Biome};
             foreach(var id in ids) if(!order.Contains(id)) order.Add(id);

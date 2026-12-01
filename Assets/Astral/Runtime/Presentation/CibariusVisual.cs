@@ -24,12 +24,14 @@ namespace Astral
         Vector3 lowTop;Quaternion lowTilt=Quaternion.identity;
         // Death (on the detached remains): seconds since the killing blow, and its direction.
         bool dying;float deathTime;Vector3 deathBlow,sinkFrom,bellFrom;Quaternion tiltFrom=Quaternion.identity;
+        // Walking: the gait phase and the smoothed travel; the last limb strike heard.
+        float gait,moving;Vector3 lastPosition,travel;bool hasLast;double heardLimb=-1;
 
         public void Bind(AstralEnemy owner)
         {
             enemy=owner;
             if(rig==null) rig=CibariusRig.Create(owner.transform);
-            if(arena==null && SectorWorld.Instance) arena=new Arena(owner.transform);
+            if(arena==null && SectorWorld.Instance) arena=new Arena(owner.CibariusAnchor);
             if(!voice)
             {
                 var go=new GameObject("Cibarius bell voice");go.transform.SetParent(transform,false);
@@ -50,7 +52,7 @@ namespace Astral
         {
             if(dying) { TickDeath();return; }
             if(!enemy || rig==null) return;
-            if(arena==null && SectorWorld.Instance) arena=new Arena(enemy.transform);
+            if(arena==null && SectorWorld.Instance) arena=new Arena(enemy.CibariusAnchor);
             var s=enemy.Cibarius.Value;
             double now=enemy.ServerNow;
             float dt=Time.deltaTime;
@@ -110,6 +112,18 @@ namespace Astral
                 }
                 seenPhase=s.Phase;
             }
+            if(s.LimbAt>0 && now>=s.LimbAt && heardLimb!=s.LimbAt)
+            {
+                heardLimb=s.LimbAt;
+                if(now-s.LimbAt<.4)
+                {
+                    Play(Thud,s.Rage!=0 ? .8f : .95f,.8f,s.LimbPoint+Vector3.up);
+                    arena?.Puff(s.LimbPoint+Vector3.up*.3f,24,2.6f);
+                    var local=AstralPlayer.Local;var view=Camera.main ? Camera.main.GetComponent<OrbitCamera>() : null;
+                    if(local && view && view.Target==local.transform && Vector3.Distance(local.transform.position,s.LimbPoint)<12)
+                        view.Shake(s.Rage!=0 ? .14f : .09f,.3f,local.transform.position-s.LimbPoint);
+                }
+            }
             float health=enemy.Health.Value;
             if(lastHealth>=0 && health<lastHealth-.01f) hitFlash=1;
             lastHealth=health;
@@ -139,36 +153,42 @@ namespace Astral
             for(int i=0;i<3;i++) target.Rim[i]=2*Mathf.Sin(t*.7f+i*2.1f);
             target.Lean=new Vector3(Mathf.Sin(t*.37f),0,Mathf.Cos(t*.29f))*1.2f;
 
-            // The pendulum: every ring of the series pulls the bell back and throws it into its support.
-            Vector3 swing=Vector3.zero;float windup=0;int windSector=-1;
+            // The stomp: every ring of the series lifts the foot of the sector whose reflector to stand on and
+            // slams it down toward it; the wave leaves the trunk at the slam. The bell just hangs and rattles.
+            float windup=0;int windSector=-1;
             if(s.First!=CibariusState.NoSector && s.First<3)
             {
-                float a=Swing(now,s.ModeAt,s.StrikeFirst,out float k);
-                swing+=rig.SectorDirection(s.First)*a;
+                float k=Stomp(s.First,now,s.ModeAt,s.StrikeFirst);
                 if(k>windup) { windup=k;windSector=s.First; }
-                Strike(s.First,a);
             }
             if(s.Second!=CibariusState.NoSector && s.Second<3)
             {
-                float a=Swing(now,s.StrikeFirst+.3,s.StrikeSecond,out float k);
-                swing+=rig.SectorDirection(s.Second)*a;
+                float k=Stomp(s.Second,now,s.StrikeFirst+.3,s.StrikeSecond);
                 if(k>windup) { windup=k;windSector=s.Second; }
-                Strike(s.Second,a);
             }
             if(s.Mode!=CibariusMode.Ring && s.Mode!=CibariusMode.Rest) { windup=0;windSector=-1; }
-            Vector3 rest=Quaternion.Euler(0,rig.RestYaw,0)*Vector3.forward*Mathf.Sin(rig.RestSwing);
-            Vector3 h=rest+swing;
-            float mag=h.magnitude;
-            target.BellYaw=mag>1e-4f ? Mathf.Atan2(h.x,h.z)*Mathf.Rad2Deg : rig.RestYaw;
-            target.BellSwing=Mathf.Min(mag,1.25f);
+            target.BellYaw=rig.RestYaw;
+            target.BellSwing=rig.RestSwing;
             target.PlateOpen+=windup*14;
-            if(windup>.8f) target.BellRattle=(windup-.8f)*16;
+            if(windup>.6f) target.BellRattle=(windup-.6f)*10;
+
+            Walk(s,now,boss);
+            Limb(s,now,boss);
+            if(s.Rage!=0)
+            {
+                // Enraged: the plates shudder, the light runs hot.
+                float pulse=.5f+.5f*Mathf.Sin(t*9);
+                target.PlateTwitch=4*Mathf.Sin(t*31);
+                target.Glow[0]+=1.2f+pulse;
+                for(int i=1;i<4;i++) target.Glow[i]+=.8f*pulse;
+                target.Lean+=new Vector3(Mathf.Sin(t*13),0,Mathf.Cos(t*11))*1.5f;
+            }
 
             // Supports: phase 1 dims each one a returned wave struck; the wound-up sector glows.
             for(int i=0;i<3;i++)
             {
-                float g=s.Phase==1 && !s.Has(s.Lit,i) ? .18f : 1.1f;
-                if(i==windSector) g+=windup*1.6f;
+                float g=1.1f;
+                if(i==windSector) g+=windup*2.2f;
                 g+=supportFlash[i]*3;
                 target.Glow[i+1]=g;
             }
@@ -176,13 +196,13 @@ namespace Astral
             target.Glow[4]=1.2f+strikeFlash*2.5f+hitFlash*2;
 
             // Phase 3: one support drags and the idol limps toward it.
-            if(s.Phase==3 && s.DragLeg<3)
+            if(s.Phase==3 && s.DragLeg<3 && s.Mode!=CibariusMode.Roam && s.Mode!=CibariusMode.Gather)
             {
                 int d=s.DragLeg;
                 Vector3 dir=rig.SectorDirection(d),side=Vector3.Cross(Vector3.up,dir);
                 target.Lean+=dir*5;
                 target.Drop+=.3f;
-                target.FootShift[d]=side*(Mathf.Sin(t*.55f)*.45f)-dir*.25f;
+                target.FootShift[d]+=side*(Mathf.Sin(t*.55f)*.45f)-dir*.25f;
                 target.Bulge[d]=.3f+.12f*Mathf.Sin(t*1.7f);
                 target.Glow[d+1]*=.75f+.25f*Mathf.PerlinNoise(t*6,d);
                 target.CapSkew+=dir*4;
@@ -222,34 +242,88 @@ namespace Astral
             if(hitFlash>0) { target.BellRattle=Mathf.Max(target.BellRattle,hitFlash*5);target.PlateTwitch=hitFlash*6*Mathf.Sin(t*40); }
         }
 
-        void Strike(int sector,float a)
+        // A ring's stomp on the foot of its sector: lift through the windup, slam at the strike, settle after.
+        // Returns the windup progress (0 outside it).
+        float Stomp(int sector,double now,double start,double strike)
         {
-            // Back-swing lifts the rim over the sector, the throw slams it down; the body heaves with the bell.
+            if(strike<=0 || now<start) return 0;
             Vector3 dir=rig.SectorDirection(sector);
-            target.Lean+=dir*(a*7);
-            target.CapSkew+=dir*(a*5);
-            target.Rim[sector]+=a>0 ? a*22 : a*14;
-        }
-
-        // Signed pendulum amplitude along the struck sector (radians): back-swing until the throw, then decay.
-        // k is the wind-up progress, 0 outside it.
-        static float Swing(double now,double start,double strike,out float k)
-        {
-            k=0;
-            if(strike<=0) return 0;
+            float lift,reach,k=0;
             if(now<strike)
             {
-                if(now<start) return 0;
                 float span=Mathf.Max(.05f,(float)(strike-start));
                 k=Mathf.Clamp01((float)(now-start)/span);
-                float throwTime=Mathf.Min(.24f,span*.4f),throwStart=1-throwTime/span;
-                if(k<throwStart) return -.8f*Ease(k/throwStart);
-                float u=(k-throwStart)/(1-throwStart);
-                return Mathf.Lerp(-.8f,1.05f,u*u);
+                lift=k<.8f ? Ease(k/.8f) : 1-Mathf.Pow((k-.8f)/.2f,2);
+                reach=Ease(k);
             }
-            float d=(float)(now-strike);
-            return d>6 ? 0 : 1.05f*Mathf.Exp(-2.4f*d)*Mathf.Cos(d*6.5f);
+            else
+            {
+                float d=(float)(now-strike);
+                if(d>1.2f) return 0;
+                lift=0;reach=Mathf.Clamp01(1-d/.9f);
+                target.Drop+=.25f*Mathf.Exp(-d*6);
+            }
+            target.FootShift[sector]+=dir*(1.1f*reach)+Vector3.up*(2.1f*lift);
+            target.Lean+=dir*(6*reach-3*lift);
+            target.CapSkew+=dir*(4*reach);
+            target.Rim[sector]+=lift*10;
+            return k;
         }
+
+        // On foot: a tripod gait, each support lifting and swinging in turn along the way he walks.
+        void Walk(in CibariusState s,double now,Transform boss)
+        {
+            float dt=Mathf.Max(Time.deltaTime,1e-4f);
+            Vector3 position=boss.position;
+            if(!hasLast) { lastPosition=position;hasLast=true; }
+            Vector3 step=position-lastPosition;step.y=0;lastPosition=position;
+            if(step.magnitude>3) step=Vector3.zero;   // a snap onto his mark
+            travel=Vector3.Lerp(travel,step/dt,1-Mathf.Exp(-dt*8));
+            float speed=travel.magnitude;
+            moving=Mathf.MoveTowards(moving,Mathf.Clamp01(speed/1.2f),dt*3);
+            if(moving<.01f) return;
+            Vector3 heading=speed>.05f ? travel/speed : boss.forward;
+            gait+=dt*(1.6f+speed*.9f);
+            for(int i=0;i<3;i++)
+            {
+                if(s.LimbAt>0 && i==s.LimbLeg && now<s.LimbAt+.9) continue;
+                float phase=gait+i*2.0944f;
+                float lift=Mathf.Max(0,Mathf.Sin(phase));
+                target.FootShift[i]+=Vector3.up*(.75f*lift*moving)+heading*(Mathf.Cos(phase)*.9f*moving);
+                target.Bulge[i]+=.12f*lift*moving;
+            }
+            target.Lean+=heading*(4*moving);
+            target.Drop+=.12f*moving*(.5f+.5f*Mathf.Sin(gait*2));
+        }
+
+        // A limb strike: the foot rises high, then stamps onto the marked spot.
+        void Limb(in CibariusState s,double now,Transform boss)
+        {
+            if(s.LimbAt<=0 || s.LimbLeg>2 || now<s.LimbFrom || now>s.LimbAt+1.1) return;
+            int leg=s.LimbLeg;
+            Vector3 toPoint=s.LimbPoint-CibariusArena.Foot(boss,leg);toPoint.y=0;
+            Vector3 dir=toPoint.sqrMagnitude>1e-4f ? toPoint.normalized : boss.forward;
+            Vector3 shift;
+            if(now<s.LimbAt)
+            {
+                float k=Mathf.Clamp01((float)((now-s.LimbFrom)/System.Math.Max(.05,s.LimbAt-s.LimbFrom)));
+                float raise=Ease(Mathf.Clamp01(k/.75f));
+                shift=toPoint*(.45f*raise)+Vector3.up*(2.8f*raise);
+                if(k>.82f) { float u=(k-.82f)/.18f;shift=Vector3.Lerp(shift,toPoint,u*u); }
+                target.Lean+=dir*(-4*raise);
+                target.PlateOpen+=raise*10;
+            }
+            else
+            {
+                float d=(float)(now-s.LimbAt);
+                float back=Mathf.Clamp01((d-.35f)/.7f);
+                shift=Vector3.Lerp(toPoint,Vector3.zero,Ease(back));
+                target.Lean+=dir*(9*(1-back));
+                target.Drop+=.3f*Mathf.Exp(-d*7);
+            }
+            target.FootShift[leg]=shift;
+        }
+
         static float Ease(float x) => x*x*(3-2*x);
 
         void Smooth(float dt)
@@ -262,7 +336,7 @@ namespace Astral
             {
                 pose.Rim[i]=Mathf.Lerp(pose.Rim[i],target.Rim[i],k);
                 pose.Bulge[i]=Mathf.Lerp(pose.Bulge[i],target.Bulge[i],slow);
-                pose.FootShift[i]=Vector3.Lerp(pose.FootShift[i],target.FootShift[i],slow);
+                pose.FootShift[i]=Vector3.Lerp(pose.FootShift[i],target.FootShift[i],1-Mathf.Exp(-Time.deltaTime*16));
             }
             pose.PlateOpen=Mathf.Lerp(pose.PlateOpen,target.PlateOpen,k);
             pose.PlateTwitch=target.PlateTwitch;
@@ -411,7 +485,7 @@ namespace Astral
             readonly float[] sporeCarry=new float[3];
             readonly Vector3 center;
             readonly Vector3[] dirs=new Vector3[3];
-            float fade=1;
+            float fade=1,presence=1;
 
             sealed class Mark
             {
@@ -440,7 +514,7 @@ namespace Astral
                     Vector3 side=Vector3.Cross(Vector3.up,d);
                     strips[i]=Make("Strip "+i,Ribbon(center,d,CibariusArena.FootRadius,CibariusArena.ReflectorRadius,CibariusArena.StripWidth,.04f),2980,Amber);
                     spores[i]=Make("Spores "+i,Fan(center,d,CibariusArena.SporeInner,CibariusArena.SporeOuter,CibariusArena.SectorHalfAngle-2,.06f),2981,SporeTint);
-                    waves[i]=Make("Wave "+i,Fan(center,d,CibariusArena.WaveStart,CibariusArena.ReflectorRadius+1,CibariusArena.SectorHalfAngle-1,.08f),2983,Danger);
+                    waves[i]=Make("Wave "+i,Fan(center,d,CibariusArena.WaveStart,CibariusArena.ReflectorRadius+1,CibariusArena.SectorHalfAngle,.08f),2983,Danger);
                     paths[i]=Make("Path "+i,Ribbon(center,d,CibariusArena.SporeInner,CibariusArena.ReflectorRadius,CibariusArena.PathHalfWidth*2,.1f),2984,Clean);
                     Vector3 r=CibariusArena.Reflector(boss,i);
                     reflectors[i]=Make("Reflector "+i,Disc(r,CibariusArena.ReflectorReach,.12f),2985,Clean);
@@ -494,58 +568,75 @@ namespace Astral
                 if(!root) return;
                 float t=Time.time;
                 bool series=s.Mode==CibariusMode.Ring;
+                // While he walks the arena sleeps: the strips and reflectors only wake for a ring puzzle.
+                bool puzzle=s.Mode!=CibariusMode.Roam && s.Mode!=CibariusMode.Gather;
+                presence=Mathf.MoveTowards(presence,puzzle ? 1 : s.Mode==CibariusMode.Gather ? .55f : .12f,dt*1.5f);
+                float show=fade*presence;
+                // The waves run out in every direction: the front of the newest one still out.
+                float front=-100;
+                for(int w=0;w<2;w++)
+                {
+                    int sector=w==0 ? s.First : s.Second;
+                    double strike=w==0 ? s.StrikeFirst : s.StrikeSecond;
+                    if(sector>2 || strike<=0 || now<strike) continue;
+                    double arrival=CibariusArena.Arrival(strike);
+                    if(now>=arrival || s.Has((byte)(s.Returned|s.Missed),sector)) continue;
+                    front=CibariusArena.WaveStart+(float)(now-strike)*CibariusArena.WaveSpeed;
+                }
                 for(int i=0;i<3;i++)
                 {
-                    // Which waves of the current series run through this sector.
+                    // Which waves of the current series target this sector's reflector.
                     double strike=i==s.First ? s.StrikeFirst : i==s.Second && s.Second!=CibariusState.NoSector ? s.StrikeSecond : 0;
                     double arrival=strike>0 ? CibariusArena.Arrival(strike) : 0;
                     bool settled=s.Has((byte)(s.Returned|s.Missed),i);
                     float telegraph=0;
                     if(series && strike>0 && now<strike) telegraph=Mathf.Clamp01(1-(float)(strike-now)/3);
 
-                    // Strip: mycelium, brighter while its ring winds up, a golden pulse when a wave comes back.
+                    // Strip: mycelium, brighter while its stomp winds up, a golden pulse when a wave comes back.
                     float pulse=-100;
                     if(strike>0 && s.Has(s.Returned,i) && now>=arrival && now<arrival+CibariusArena.ReturnTravel+.4)
                         pulse=CibariusArena.ReflectorRadius-(float)(now-arrival)*CibariusArena.ReturnSpeed;
                     Color strip=Color.Lerp(Mycelium,new Color(1,.6f,.4f,.75f),telegraph);
-                    if(s.Phase==1 && !s.Has(s.Lit,i)) strip.a*=.45f;
-                    strip.a*=fade;
+                    strip.a*=show;
                     strips[i].Set(strip,.85f+telegraph*1.4f+.15f*Mathf.Sin(t*1.3f+i),pulse,1.2f);
 
-                    // The outgoing wave: a band crossing the sector.
-                    float front=-100;
-                    if(strike>0 && now>=strike && now<arrival && !settled) front=CibariusArena.WaveStart+(float)(now-strike)*CibariusArena.WaveSpeed;
+                    // The outgoing wave: a band crossing every sector at once.
                     waves[i].Set(new Color(1,.4f,.2f,0),1,fade>.5f ? front : -100,0);
 
-                    // Spores settle where a wave was missed and fade; phase 3 bursts them into two sectors.
+                    // Spores settle where a wave was missed and fade; at 25% they burst into two sectors.
                     float level=CibariusArena.SporeLevel(s,i,now)*fade;
                     spores[i].Set(new Color(SporeTint.r,SporeTint.g,SporeTint.b,level*.5f),.8f+.2f*Mathf.Sin(t*2+i),-100,1.6f);
                     if(level>.05f && !Reduced) EmitSpores(i,level,dt);
 
-                    // Phase 3: the returned wave cleared a path to the trunk.
+                    // The last puzzle: the returned wave cleared a path to the trunk.
                     bool clear=CibariusArena.PathClear(s,i,now);
                     float pathAlpha=clear ? Mathf.Clamp01((float)(now-s.PathAt)/.35f)*.55f*fade : 0;
                     paths[i].Set(new Color(Clean.r,Clean.g,Clean.b,pathAlpha),1.3f,-100,.25f);
 
-                    // Reflector: pale at rest, amber when cocked, an inviting pulse while a wave heads for it.
+                    // Reflector: pale at rest, amber when cocked, a strong inviting pulse while a wave heads for it.
                     bool cocked=(armed&(1<<i))!=0;
                     bool incoming=strike>0 && now<arrival && !settled && (series || now>=strike);
-                    Color rc=cocked ? Amber : Pale;
-                    float ra=cocked ? .75f : incoming ? .35f+.3f*Mathf.Abs(Mathf.Sin(t*6)) : .28f;
-                    rc.a=Mathf.Clamp01(ra+reflectorFlash[i]*.4f)*fade;
-                    reflectors[i].Set(rc,(cocked ? 2 : 1)+reflectorFlash[i]*3,-100,.4f);
-                    var ringColor=cocked ? Amber : incoming ? Color.Lerp(Pale,Danger,.5f+.5f*Mathf.Sin(t*6)) : Pale;
-                    ringColor.a=fade;lineMaterials[i].color=ringColor*(cocked ? 1.4f : 1);
-                    rings[i].enabled=fade>.02f;
-                    beams[i].enabled=(cocked || reflectorFlash[i]>.05f) && fade>.05f;
-                    if(beams[i].enabled) { var bc=Amber*(1+reflectorFlash[i]*2);bc.a=fade;lineMaterials[i+3].color=bc;beams[i].widthMultiplier=.6f+reflectorFlash[i]*1.6f+.1f*Mathf.Sin(t*9); }
+                    Color rc=cocked ? Amber : incoming ? Color.Lerp(Pale,Amber,.5f+.5f*Mathf.Sin(t*7)) : Pale;
+                    float ra=cocked ? .8f : incoming ? .45f+.35f*Mathf.Abs(Mathf.Sin(t*6)) : .28f;
+                    rc.a=Mathf.Clamp01(ra+reflectorFlash[i]*.4f)*show;
+                    reflectors[i].Set(rc,(cocked ? 2 : incoming ? 1.6f : 1)+reflectorFlash[i]*3,-100,.4f);
+                    var ringColor=cocked ? Amber : incoming ? Color.Lerp(Pale,Amber,.5f+.5f*Mathf.Sin(t*7)) : Pale;
+                    ringColor.a=show;lineMaterials[i].color=ringColor*(cocked ? 1.4f : 1);
+                    rings[i].enabled=show>.02f;
+                    rings[i].widthMultiplier=incoming ? 1.6f+.6f*Mathf.Sin(t*7) : 1;
+                    beams[i].enabled=(cocked || incoming || reflectorFlash[i]>.05f) && show>.05f;
+                    if(beams[i].enabled)
+                    {
+                        var bc=Amber*(1+reflectorFlash[i]*2);bc.a=show*(cocked ? 1 : .55f+.45f*Mathf.Abs(Mathf.Sin(t*6)));
+                        lineMaterials[i+3].color=bc;beams[i].widthMultiplier=.6f+reflectorFlash[i]*1.6f+.1f*Mathf.Sin(t*9);
+                    }
 
-                    // Phase 2: one notch marks the first ring of the series, two the second.
+                    // At 50%: one notch marks the first stomp of the series, two the second.
                     int count=s.Phase==2 && series ? (i==s.First ? 1 : i==s.Second ? 2 : 0) : 0;
                     if(count>0 && strike>0 && now>=arrival) count=0;
                     for(int n=0;n<2;n++)
                     {
-                        float a=n<count ? (.7f+.3f*Mathf.Sin(t*5-n))*fade : 0;
+                        float a=n<count ? (.7f+.3f*Mathf.Sin(t*5-n))*show : 0;
                         notches[i,n].Set(new Color(1,.62f,.32f,a),1.8f,-100,0);
                     }
                 }

@@ -7,9 +7,9 @@ namespace Astral.Core
     [Serializable]
     public sealed class PlanetSpec
     {
-        public int GravisRequired=2,TotalRequired=3,Spears=7;
+        public int GravisRequired=2,TotalRequired=3,Spears=10;
         public int LuxRequired,ResonRequired,TotumRequired;
-        public float Delay=1,AreaRadius=1.8f,Damage=20,Slow=.2f,SlowDuration=1.5f;
+        public float Delay=1,AreaRadius=3f,Damage=20,Slow=.2f,SlowDuration=1.5f;
     }
 
     public readonly struct StarContribution

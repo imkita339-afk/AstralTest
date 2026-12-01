@@ -72,7 +72,8 @@ namespace Astral
                 foreach(var p in players) p.Recover(.15f);
             }
             else if(kind==RoomKind.Merchant || kind==RoomKind.Altar || kind==RoomKind.Traps) ClearedRooms.Value|=1<<site;
-            else if(kind==RoomKind.Trial) StartTrial(site,entrant,players);
+            // The trial is optional: the room stays open until a hero activates its sigil (BeginTrial).
+            else if(kind==RoomKind.Trial) ClearedRooms.Value|=1<<site;
             else if(kind==RoomKind.Elite) StartElite(site,entrant,players);
             else StartCombat(entrant,players);
         }
@@ -134,6 +135,19 @@ namespace Astral
             trialHealth.Clear();
             foreach(var p in players) trialHealth[p.NetworkObjectId]=p.Health.Value;
             SpawnPack(site,TrialWaveSize(players.Length),entry);
+        }
+
+        public bool TrialStarted(int room) => room>=0 && Trial.Value.Room==room && (Trial.Value.Active || Trial.Value.Finished);
+        // A hero at the sigil chose to take the trial.
+        internal bool BeginTrial(AstralPlayer opener)
+        {
+            var world=SectorWorld.Instance;
+            int site=world ? world.RoomOfKind(RoomKind.Trial) : -1;
+            if(!IsServer || site<0 || !opener || opener.Health.Value<=0 || TrialStarted(site) || ActiveEncounters.Value!=0 ||
+                !world.NearStation(ActivityStation.Trial,opener.transform.position,AstralPlayer.StationReach+1)) return false;
+            ActiveRoom.Value=site;
+            StartTrial(site,opener,Players);
+            return true;
         }
 
         void NextTrialWave(AstralPlayer[] players)
@@ -271,7 +285,6 @@ namespace Astral
             var world=SectorWorld.Instance;var course=world.Traps;
             if(course==null || course.Room<0 || TrapChestOpened.Value || !IsVisited(course.Room)) return;
             double now=TrapCourseView.Clock;
-            Vector3 beam=course.BeamDirection(now);
             foreach(var p in players)
             {
                 if(p.Health.Value<=0 || world.RoomAt(p.transform.position)!=course.Room) continue;
@@ -280,16 +293,13 @@ namespace Astral
                 foreach(var plate in course.Plates)
                 {
                     Vector3 d=feet-plate.center;
-                    if(d.y>.9f || d.y<-1.5f) continue;
-                    if(Mathf.Abs(Vector3.Dot(d,course.Axis))>TrapCourse.PlateHalf+.2f || Mathf.Abs(Vector3.Dot(d,course.Side))>TrapCourse.PlateHalf+.2f) continue;
+                    // The spikes rise high: only a full double jump clears them.
+                    if(d.y>TrapCourse.SpikeReach || d.y<-1.5f) continue;
+                    Vector3 side=Vector3.Cross(Vector3.up,plate.forward);
+                    if(Mathf.Abs(Vector3.Dot(d,plate.forward))>TrapCourse.PlateHalf+.2f || Mathf.Abs(Vector3.Dot(d,side))>TrapCourse.PlateHalf+.2f) continue;
                     if(TrapCourse.PlateActive(plate.row,plate.column,now)) { hit=true;break; }
                 }
-                if(!hit)
-                {
-                    Vector3 d=feet-course.BeamPivot;float height=d.y;d.y=0;
-                    float along=Mathf.Clamp(Vector3.Dot(d,beam),-TrapCourse.BeamLength,TrapCourse.BeamLength);
-                    hit=(d-beam*along).magnitude<.6f && height<TrapCourse.BeamHeight+.7f && height>-1.5f;
-                }
+                for(int f=0;!hit && f<TrapCourse.FenceSpeed.Length;f++) hit=course.InFence(f,feet,now);
                 if(!hit) continue;
                 trapHitAt[p.NetworkObjectId]=Time.time;
                 p.ReceiveDamage(p.MaxHealth*TrapDamageShare,feet+Vector3.up*.4f);

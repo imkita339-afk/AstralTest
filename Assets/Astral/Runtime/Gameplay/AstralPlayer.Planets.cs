@@ -88,6 +88,8 @@ namespace Astral
             return IsSpawned && Health.Value>0 && RunDirector.Instance && !RunDirector.Ended(RunDirector.Instance.Phase.Value) &&
                 (item<0 || Build.ActivePlanets.Contains(item));
         }
+        // Venus: the gravity aura around the hero.
+        public const float VenusRadius=3.6f;
         void TickPlanets()
         {
             if(!IsServer) return;
@@ -109,7 +111,7 @@ namespace Astral
                 if(cycle.Id=="venus")
                 {
                     cycle.ReadyAt=Time.time+1;
-                    DamagePlanetArea(transform.position,2.5f,CombatDamage.VenusAndNeptune.Evaluate(Stats));
+                    DamagePlanetArea(transform.position,VenusRadius,CombatDamage.VenusAndNeptune.Evaluate(Stats));
                     PlanetCueClientRpc((byte)PlanetVfxIdentity.Venus,transform.position+Vector3.up*.12f,.8f,false);
                 }
                 else if(cycle.Id=="earth")

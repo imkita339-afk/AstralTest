@@ -100,11 +100,13 @@ namespace Astral
             if(Spec.Archetype==EnemyArchetype.StarSlime && distance<3.5f) return false;
             if(VariantNeedsSight && Physics.Linecast(CombatCenter,target.transform.position+Vector3.up*.8f,WorldMask,QueryTriggerInteraction.Ignore)) return false;
             float windup=VariantWindup;
-            if(!RunDirector.Instance.Attacks.TryAcquire(NetworkObjectId,target.NetworkObjectId,Now,windup+1.2f)) return false;
+            bool shell=Spec.Archetype==EnemyArchetype.CleanerCrab;
+            if(shell) windup=Mathf.Max(windup,ShellWindup);
+            if(!RunDirector.Instance.Attacks.TryAcquire(NetworkObjectId,target.NetworkObjectId,Now,windup+(shell ? ShellDuration+.4f : 1.2f))) return false;
             var plan=VariantAim(target,new EnemyAttackState{Phase=EnemyAttackPhase.Windup,Variant=1,Origin=transform.position,At=Now+windup});
             SetStrikeWarning(plan,target);
             groundVelocity=Vector3.zero;recoilRemaining=0;struck.Clear();
-            variantReadyAt=Now+windup+VariantCooldown*(perched ? .55f : 1)+(NetworkObjectId%5)*.3;
+            variantReadyAt=Now+windup+(shell ? ShellDuration : 0)+VariantCooldown*(perched ? .55f : 1)+(NetworkObjectId%5)*.3;
             mainSinceVariant=false;
             return true;
         }
@@ -122,6 +124,7 @@ namespace Astral
         void TickVariant(EnemyAttackState state)
         {
             if(state.Variant==LeapVariant) { TickLeap(state);return; }
+            if(state.Phase==EnemyAttackPhase.Executing && Spec.Archetype==EnemyArchetype.CleanerCrab) { TickShell(state);return; }
             if(state.Phase!=EnemyAttackPhase.Windup) { Recover();return; }
             if(windupTarget && windupTarget.IsSpawned && windupTarget.Health.Value>0 && Now<state.At-AimLockLead)
             {
@@ -211,10 +214,9 @@ namespace Astral
                 }
                 case EnemyArchetype.CleanerCrab:
                 {
-                    // Bubble: one slow, heavy bubble that bursts in a splash.
-                    Vector3 origin=Muzzle(aim);
-                    Bolt(origin,aim-origin,Now,7.5f,.55f,14,damage*.9f,1.9f);
-                    break;
+                    // Shell spin: tucked in, it slides off toward the hero and ricochets (AstralEnemy.Shell).
+                    BeginShell(s,toward);
+                    return;
                 }
                 case EnemyArchetype.MushroomEye:
                 {
@@ -228,9 +230,8 @@ namespace Astral
                 }
                 case EnemyArchetype.CoilRobot:
                 {
-                    // Tesla burst: three fast bolts in quick succession.
-                    Vector3 origin=Muzzle(aim),forward=aim-origin;
-                    for(int i=0;i<3;i++) Bolt(origin,Quaternion.AngleAxis((i-1)*4,Vector3.up)*forward,Now+i*.16,20,.24f,16,damage*.45f);
+                    // Lightning field: fifteen marks on the hero's path and around it; 0.7 s later lightning strikes each.
+                    StrikeLightningField(s);
                     break;
                 }
             }

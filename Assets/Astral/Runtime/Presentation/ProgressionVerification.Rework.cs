@@ -230,7 +230,7 @@ namespace Astral
             Signal("HostMixed");yield return Until(()=>Signaled("ClientMixed"),40);
             state=original;state.Revision=run.Floor.Value.Revision+1;run.Floor.Value=state;
             yield return Until(()=>SectorWorld.Instance.WorldFloorState.Equals(state));yield return Wait(.3f);
-            Check(!SectorWorld.Instance.MixedBiomes,"a standard floor stays a single biome");
+            Check(SectorWorld.Instance.MixedBiomes==original.Zoned,"the original floor keeps its own zoning");
             Position(player.gameObject,SectorWorld.Instance.SurfacePoint(SectorWorld.Instance.Position(0),.1f));
         }
 

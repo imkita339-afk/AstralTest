@@ -18,7 +18,7 @@ namespace Astral
         AuthoredCreatureRig creature;
         readonly Quaternion[] legRest=new Quaternion[6];
         EnemyArchetype kind;
-        float phase;
+        float phase,shellSquat,shellSpin,shellAngle;
         Vector3 lastPosition;
         readonly Vector3[] spine=new Vector3[96];
         int newest;
@@ -164,18 +164,26 @@ namespace Astral
             if(creature!=null) { creature.Present(attack,charge,dt);return; }
             bool beetle=kind==EnemyArchetype.InfectedBeetle;
             float flight=Time.time*10;
-            head.localPosition=Vector3.up*(.43f+(beetle ? Mathf.Sin(flight*.58f)*.047f : Mathf.Cos(phase*2)*.014f)-charge*.065f);
-            head.localRotation=Quaternion.Euler(-charge*(beetle ? 18 : 8),0,beetle ? Mathf.Sin(flight*.36f)*5 : 0);
+            // The crab's shell spin: it squats through the windup, then tucks in and spins while it slides.
+            bool shellAttack=!beetle && attack.Variant==1;
+            bool spinning=shellAttack && attack.Phase==EnemyAttackPhase.Executing;
+            float squatTarget=spinning ? 1 : shellAttack && attack.Phase==EnemyAttackPhase.Windup ? Mathf.SmoothStep(0,1,charge*1.3f) : 0;
+            shellSquat=Mathf.MoveTowards(shellSquat,squatTarget,dt*(squatTarget>shellSquat ? 5 : 2));
+            shellSpin=spinning ? Mathf.MoveTowards(shellSpin,1,dt*3) : Mathf.MoveTowards(shellSpin,0,dt*1.6f);
+            if(shellSpin>0) { shellAngle+=dt*1250*shellSpin; model.localRotation=Quaternion.Euler(0,shellAngle,0); }
+            else shellAngle=0;
+            head.localPosition=Vector3.up*(.43f+(beetle ? Mathf.Sin(flight*.58f)*.047f : Mathf.Cos(phase*2)*.014f)-charge*.065f-shellSquat*.2f);
+            head.localRotation=Quaternion.Euler(-charge*(beetle ? 18 : 8)*(1-shellSquat),0,beetle ? Mathf.Sin(flight*.36f)*5 : 0);
             for(int i=0;i<legs.Length;i++)
             {
-                float step=Mathf.Sin(phase+(i%2+i/2)*Mathf.PI);
-                legs[i].localRotation=legRest[i]*Quaternion.Euler(0,step*(beetle ? 9 : 19),Mathf.Max(0,step)*12+charge*7);
+                float step=Mathf.Sin(phase+(i%2+i/2)*Mathf.PI)*(1-shellSquat);
+                legs[i].localRotation=legRest[i]*Quaternion.Euler(0,step*(beetle ? 9 : 19),Mathf.Max(0,step)*12+charge*7-shellSquat*55);
             }
             for(int i=0;i<2;i++)
             {
                 int sign=i==0 ? -1 : 1;
                 wings[i].localRotation=beetle ? Quaternion.Euler(0,sign*64,sign*(12+Mathf.Sin(flight*2.4f)*25)) :
-                    Quaternion.Euler(-charge*22,sign*(charge*27+(attack.Phase==EnemyAttackPhase.Recovery ? -12 : 0)),0);
+                    Quaternion.Euler(-charge*22*(1-shellSquat)+shellSquat*35,sign*(charge*27+(attack.Phase==EnemyAttackPhase.Recovery ? -12 : 0))*(1-shellSquat)-sign*shellSquat*40,0);
             }
             if(brush) brush.Rotate(Vector3.right,(65+charge*230)*dt,Space.Self);
         }

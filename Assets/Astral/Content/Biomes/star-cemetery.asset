@@ -26,6 +26,11 @@ MonoBehaviour:
   BoundaryHeight: 14
   TerrainMaterial: {fileID: 2100000, guid: fe995be76c0796942a437c75699231e0, type: 2}
   BoundaryMaterial: {fileID: 2100000, guid: 89e3be6b4daf7cc4caca9d532ad95d3b, type: 2}
+  LiquidLevel: 0.1
+  LiquidDepth: 0.5
+  LiquidPools: 1
+  LiquidColor: {r: 0.24, g: 0.1, b: 0.5, a: 0.82}
+  LiquidGlow: {r: 0.72, g: 0.5, b: 1, a: 1}
   ReferenceArtVersion: 4
   Description: "\u0417\u0432\u0451\u0437\u0434\u043D\u044B\u0439 \u043F\u0435\u0441\u043E\u043A,
     \u043F\u043E\u0433\u0440\u0435\u0431\u0451\u043D\u043D\u044B\u0435 \u0442\u0435\u043B\u0430

@@ -84,7 +84,7 @@ namespace Astral
             {
                 float angle=phase+i*2.399963f,radius=(9+(float)rng.NextDouble()*4)*RoomWidthScale;
                 Vector3 p=SurfacePoint(center+new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*radius);
-                if(!OnLandscape(p,1.3f) || NearRoute(p,5.1f*RoomWidthScale) ||
+                if(!OnLandscape(p,1.3f) || NearRoute(p,5.1f*RoomWidthScale) || InActivityClearing(site,p) ||
                     occupied.Any(c => (new Vector2(p.x - c.x, p.z - c.z)).sqrMagnitude < 25)) continue;
                 string id=WorldDecorationPolicy.Decoration(biome.Id,placed);float scale=.7f+(float)rng.NextDouble()*.45f;
                 if(id=="GiantMushroom") scale=.56f+(float)rng.NextDouble()*.38f;
@@ -104,7 +104,7 @@ namespace Astral
                 for(int i=0;i<8;i++)
                 {
                     float a=phase+i*Mathf.PI/4;Vector3 p=SurfacePoint(center+new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*(6*RoomWidthScale));
-                    if(NearRoute(p,3.8f*RoomWidthScale)) continue;
+                    if(NearRoute(p,3.8f*RoomWidthScale) || InActivityClearing(site,p)) continue;
                     PlaceEnvironment(biome.Id==BiomeId.Mycelium ? "MyceliumRock" : biome.Id==BiomeId.WasteChute ? "ScrapHeap" : "RockCluster",p,.65f,site*29);break;
                 }
             }

@@ -161,7 +161,7 @@ namespace Astral
             for(int i=0;i<4;i++) if(required[i]>0)
             {
                 var kind=(AttributeKind)i;
-                labels.Add(kind+" "+Mathf.Min(required[i],linked.Count(s=>s.Spec.Attribute==kind))+"/"+required[i]);
+                labels.Add("{"+kind+"} "+Mathf.Min(required[i],linked.Count(s=>s.Spec.Attribute==kind))+"/"+required[i]);
             }
             labels.Add("Всего звёзд "+linked.Length+"/"+p.TotalRequired);
             return string.Join(" · ",labels);
@@ -191,7 +191,7 @@ namespace Astral
                 DrawNode(new Vector2(x+116,top+96),new InventoryItem(-100-i,spec,new Cell(-1,-1)),spec.Kind==ItemKind.Planet ? 40 : 25+spec.Power*7);
                 Text(x+12,top+158,208,64,spec.Name,rewardTitle);
                 Text(x+16,top+220,200,24,"Редкость "+spec.Rarity+" / 5",centered);
-                string copy=spec.Kind==ItemKind.Planet ? asset.Description : "Даёт "+spec.Attribute+" +"+spec.Power+".\n\n"+AttributeBonus(spec.Attribute,spec.Power);
+                string copy=spec.Kind==ItemKind.Planet ? PlanetNeeds(spec)+"\n\n"+asset.Description : "Даёт "+spec.Attribute+" +"+spec.Power+".\n\n"+AttributeBonus(spec.Attribute,spec.Power);
                 InlineText(new Rect(x+16,top+254,200,196),copy,rewardCopy);
                 if(Click(new Rect(x+16,top+460,200,38),"Забрать",false,!chosen && RunDirector.Instance.Phase.Value==RunPhase.Sanctuary))
                 { chosen=true;Player.TakeReward(index);developmentOpen=false;selected=-1; }

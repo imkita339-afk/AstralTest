@@ -182,7 +182,10 @@ namespace Astral
         {
             stride+=Mathf.Min(speed*dt,.5f)*5.5f;
             float moving=Mathf.Clamp01(speed/1.2f);
-            float bob=Mathf.Abs(Mathf.Sin(stride))*.035f*moving-charge*.07f+kick*.05f;
+            // Its lightning field: it squats low and braces before the strikes.
+            float crouch=attack.Variant==1 && attack.Phase==EnemyAttackPhase.Windup ? Mathf.SmoothStep(0,1,Mathf.Clamp01(charge*1.6f)) : 0;
+            squat=Mathf.MoveTowards(squat,crouch,dt*(crouch>squat ? 6 : 2.5f));
+            float bob=Mathf.Abs(Mathf.Sin(stride))*.035f*moving-charge*.07f-squat*.2f+kick*.05f;
             Vector3 lean=model.InverseTransformDirection(travel);
             var tilt=Quaternion.Euler(Mathf.Clamp(lean.z*40,-6,6),0,Mathf.Clamp(-lean.x*40,-6,6));
             Root.localRotation=tilt*restRotation;
@@ -194,7 +197,7 @@ namespace Astral
                 float lift=Mathf.Max(0,Mathf.Sin(phase))*moving;
                 float swing=Mathf.Cos(phase)*moving;
                 Vector3 axis=Vector3.Cross(leg.Out,Vector3.up);
-                var pose=Quaternion.AngleAxis(lift*22-charge*8,axis)*Quaternion.AngleAxis(swing*14,Vector3.up);
+                var pose=Quaternion.AngleAxis(lift*22-charge*8-squat*24,axis)*Quaternion.AngleAxis(swing*14,Vector3.up);
                 Pose(leg,pose);
             }
             // Arcs crawl over the coil while it charges.
@@ -215,7 +218,7 @@ namespace Astral
                 }
             }
             // The ring attack lands: lightning runs around the real damage radius.
-            if(struck && enemy) { ringAge=0;ringRadius=enemy.Spec.AreaRadius; }
+            if(struck && enemy && attack.Variant==0) { ringAge=0;ringRadius=enemy.Spec.AreaRadius; }
             ringAge+=dt;
             ring.enabled=ringAge<.32f;
             if(ring.enabled)
@@ -226,7 +229,7 @@ namespace Astral
                 ring.widthMultiplier=Mathf.Lerp(1.6f,.2f,ringAge/.32f);
             }
         }
-        float ringRadius;
+        float ringRadius,squat;
 
         static Vector3 Around(float angle) => new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
 

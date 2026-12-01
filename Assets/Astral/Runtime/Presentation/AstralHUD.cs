@@ -466,9 +466,12 @@ namespace Astral
             float titleHeight=Mathf.Max(40,heading.CalcHeight(new GUIContent(name),titleWidth));
             bool showTransfer=!development && item.OnField;
             detailContentHeight=development ? 1340 : ItemDetailsHeight(item,column);
+            // A planet's requirements sit right under its name, before the description.
+            string status=!development && item.IsPlanet ? ItemDetailState(item) : null;
+            float statusHeight=status!=null ? InlineHeight(status,column,small)+10 : 0;
             if(!development)
             {
-                float headerHeight=17+titleHeight+26+20;
+                float headerHeight=17+titleHeight+26+statusHeight+20;
                 rect.height=Mathf.Min(rect.height,headerHeight+detailContentHeight+(showTransfer ? 84 : 22));
             }
             DrawOrganicSurface(rect);
@@ -480,6 +483,7 @@ namespace Astral
             {
                 Text(left,y,column,25,(item.IsPlanet ? "Планета" : "Звезда")+" · "+item.Spec.Rarity+"/5",small);
                 y+=26;
+                if(status!=null) { InlineText(new Rect(left,y+4,column,statusHeight),status,small);y+=statusHeight; }
             }
             DrawPanelDivider(left+3,y+6,column-6);
             var footer=new Rect(left,rect.yMax-72,column,50);
@@ -518,6 +522,7 @@ namespace Astral
             string copy=ItemDescription(item);
             float copyHeight=InlineHeight(copy,column,body);
             InlineText(new Rect(0,0,column,copyHeight),copy,body);
+            if(item.IsPlanet) return;   // its state is in the header
             string state=ItemDetailState(item);
             InlineText(new Rect(0,copyHeight+18,column,InlineHeight(state,column,small)),state,small);
         }

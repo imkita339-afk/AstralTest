@@ -112,7 +112,7 @@ namespace Astral
         // Body-rooted ground attacks cannot reach a hero on a prop above them.
         bool GroundRooted => Circular || Spec.Archetype==EnemyArchetype.CleanerCrab;
         // Second attacks that can hit a hero standing on a prop.
-        bool VariantReachesPerch => Spec.Archetype is EnemyArchetype.FlyingStar or EnemyArchetype.StarSlime or EnemyArchetype.CleanerCrab or
+        bool VariantReachesPerch => Spec.Archetype is EnemyArchetype.FlyingStar or EnemyArchetype.StarSlime or
             EnemyArchetype.MushroomEye or EnemyArchetype.CoilRobot or EnemyArchetype.InfectedBeetle;
 
         // ------------------------------------------------------------------ leap strike

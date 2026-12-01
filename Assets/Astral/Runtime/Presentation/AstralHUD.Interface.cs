@@ -194,6 +194,7 @@ namespace Astral
                         OfferAttributeTooltip(iconRect,"inline-attribute-"+kind,kind,points,points.ToString("0.####"));
                     }
                     x+=icon+4;textWidth-=icon+4;
+                    if(run.Text.Length==0) continue;
                 }
                 GUI.Label(new Rect(x,y,Mathf.Max(1,textWidth),style.fontSize*1.42f),run.Text,label);
             }
@@ -273,7 +274,7 @@ namespace Astral
             if(!item.IsPlanet) return "Базовый вклад — "+item.Spec.Attribute+" +"+item.Spec.Power+".";
             string description=Session.Catalog.Star(item.Spec.Id)?.Description ?? "";
             if(Player && CombatDamage.TryPlanet(item.Spec,out var formula))
-                description+="\nЗа попадание до защиты цели "+formula.Evaluate(Player.Stats).ToString(CombatDamage.DisplayFormat)+" HP.";
+                description+="\n· Сейчас: "+formula.Evaluate(Player.Stats).ToString(CombatDamage.DisplayFormat)+" HP за попадание (до защиты цели)";
             return description;
         }
         static string TooltipSummary(string copy)
@@ -284,6 +285,7 @@ namespace Astral
         }
         string ItemDetailState(InventoryItem item)
         {
+            if(item.IsPlanet && item.Spec.FieldExpansion<=0 && !item.OnField) return "В Хранилище · неактивна\n"+PlanetRequirements(item.Spec,new InventoryItem[0]);
             if(!item.OnField) return "В Хранилище · неактивна\nРазмести на поле, чтобы получить эффект.";
             if(item.Spec.FieldExpansion>0) return "Площадь +"+(item.Spec.FieldExpansion*100).ToString("0")+"%\nПодключения не нужны.";
             if(item.IsPlanet)
@@ -296,7 +298,17 @@ namespace Astral
             return item.Spec.Attribute+" +"+contribution.Points.ToString("0.########")+" в характеристиках\nСвязи "+used+" / "+item.Spec.Ports+
                 "\n"+StarLinkState(contribution);
         }
-        float ItemDetailsHeight(InventoryItem item,float column) =>
+        float ItemDetailsHeight(InventoryItem item,float column) => item.IsPlanet ? InlineHeight(ItemDescription(item),column,body)+4 :
             InlineHeight(ItemDescription(item),column,body)+18+InlineHeight(ItemDetailState(item),column,small)+4;
+        // What a planet asks for, with attribute icons: shown before its description.
+        internal static string PlanetNeeds(ItemSpec spec)
+        {
+            var p=spec.Planet;if(spec.FieldExpansion>0 || p==null) return "Подключения не нужны";
+            int[] required={p.GravisRequired,p.LuxRequired,p.ResonRequired,p.TotumRequired};
+            var parts=new List<string>();int named=0;
+            for(int i=0;i<4;i++) if(required[i]>0) { parts.Add("{"+(AttributeKind)i+"} "+required[i]);named+=required[i]; }
+            if(p.TotalRequired>named) parts.Add("любые "+(p.TotalRequired-named));
+            return "Нужно: "+string.Join(" + ",parts);
+        }
     }
 }

@@ -23,8 +23,8 @@ namespace Astral
             Color silver=PlanetVfxStyle.Color(PlanetVfxIdentity.Mercury);silver.a=opacity;
             if(venus)
             {
-                VfxMotion.Area(venusShade,center,2.5f,.24f,new Color(.13f,.075f,.055f,opacity),.7f);
-                VfxMotion.Area(venusEdge,center,2.5f,.07f,gold,.6f,.09f);
+                VfxMotion.Area(venusShade,center,AstralPlayer.VenusRadius,.24f,new Color(.13f,.075f,.055f,opacity),.7f);
+                VfxMotion.Area(venusEdge,center,AstralPlayer.VenusRadius,.07f,gold,.6f,.09f);
             }
             else { venusShade.Visible(false);venusEdge.Visible(false); }
             for(int i=0;i<gravity.Length;i++)
@@ -33,14 +33,14 @@ namespace Astral
                 float phase=reduced ? .35f : Mathf.Repeat(age*.48f+i/6f,1),a=i*2.399963f;
                 for(int j=0;j<gravity[i].Count;j++)
                 {
-                    float s=j/(float)(gravity[i].Count-1),r=Mathf.Lerp(2.35f,.45f,s);
+                    float s=j/(float)(gravity[i].Count-1),r=Mathf.Lerp(AstralPlayer.VenusRadius-.15f,.45f,s);
                     Vector3 radial=VfxMotion.Radial(a+s*.85f+(reduced ? 0 : age*.10f));
                     Vector3 p=PlanetVfxStyle.Surface(center+radial*r,.12f+Mathf.Sin(s*Mathf.PI)*.32f);
                     float taper=Mathf.Sin(s*Mathf.PI);
                     gravity[i].Point(j,p,Vector3.up*(.15f*taper)+radial*.05f,taper);
                 }
                 gravity[i].Upload(gold,.7f,i*2.7f);
-                Vector3 dustPoint=PlanetVfxStyle.Surface(center+VfxMotion.Radial(a+phase*.85f)*Mathf.Lerp(2.3f,.45f,phase),.1f+Mathf.Sin(phase*Mathf.PI)*.35f);
+                Vector3 dustPoint=PlanetVfxStyle.Surface(center+VfxMotion.Radial(a+phase*.85f)*Mathf.Lerp(AstralPlayer.VenusRadius-.2f,.45f,phase),.1f+Mathf.Sin(phase*Mathf.PI)*.35f);
                 foreach(var p in dust[i])
                 {
                     p.Pose(dustPoint,Quaternion.Euler(i*39,age*(reduced ? 0 : 30)+i*70,i*13),Vector3.one*.24f);

@@ -107,20 +107,37 @@ namespace Astral
             recoil=Mathf.Lerp(recoil,0,1-Mathf.Exp(-11*Time.deltaTime));
             Quaternion rotation=Quaternion.Euler(pitch-recoil,yaw,0);
             Vector3 velocity=player && player.Motor ? player.Motor.Velocity : Vector3.zero;
+            // Camera settings: rigid nails the orbit to the hero; otherwise the usual follow plus extra smoothing.
+            bool rigid=PlayerPrefs.GetInt("Astral.CameraRigid",0)!=0;
+            float softness=rigid ? 0 : Mathf.Clamp01(PlayerPrefs.GetFloat("Astral.CameraSmooth",0));
             // Scoped, the camera does not lead the movement: the reticle stays on what it covers.
-            Vector3 lead=new Vector3(velocity.x,0,velocity.z)*(profile ? profile.CameraLookAhead : .15f)*(1-aimed);
-            lookAhead=Vector3.Lerp(lookAhead,Vector3.ClampMagnitude(lead,.85f),1-Mathf.Exp(-6*Time.deltaTime));
+            Vector3 lead=rigid ? Vector3.zero : new Vector3(velocity.x,0,velocity.z)*(profile ? profile.CameraLookAhead : .15f)*(1-aimed)*(1+softness*.6f);
+            lookAhead=rigid ? Vector3.zero : Vector3.Lerp(lookAhead,Vector3.ClampMagnitude(lead,.85f+softness*.5f),1-Mathf.Exp(-Mathf.Lerp(6,2.2f,softness)*Time.deltaTime));
             Vector3 pivot=Target.position+Vector3.up*1.25f+lookAhead;
             aimFov=Mathf.Lerp(aimFov,menu ? 0 : AimFov,1-Mathf.Exp(-12*Time.deltaTime));
             float scope=Mathf.Clamp01(aimFov/24);
             // Over the right shoulder: closer, a little higher and further aside, so the hero never covers the reticle.
             Vector3 desired=pivot+rotation*new Vector3(.55f+.5f*aimed+.15f*scope,.25f+.12f*aimed,-6+2.6f*aimed+.8f*scope);
-            Vector3 ray=desired-pivot;
-            // Ignore player/enemy colliders through layer 2, while retaining terrain occlusion.
-            bool blocked=Physics.SphereCast(pivot,.2f,ray.normalized,out var hit,ray.magnitude,~(1<<2),QueryTriggerInteraction.Ignore);
-            if(blocked) desired=pivot+ray.normalized*Mathf.Max(.35f,hit.distance-.12f);
-            // Keep following the collision-tested orbit while the rendered camera travels inside.
-            orbitPosition=blocked || newTarget ? desired : Vector3.Lerp(orbitPosition,desired,1-Mathf.Exp(-18*Time.deltaTime));
+            // The camera passes through props and walls instead of being shoved in front of them (which made it
+            // jitter); whatever stands between it and the hero turns see-through (CameraOcclusion). Only the open
+            // ground still holds it up, so it never looks at the world from below.
+            var world=SectorWorld.Instance;
+            if(world && world.Layout!=null)
+            {
+                // Past the world's edge there is nothing to see through to: stay inside the landscape outline.
+                if(world.OnLandscape(pivot) && !world.OnLandscape(desired))
+                {
+                    float inner=0,outer=1;
+                    for(int i=0;i<6;i++) { float mid=(inner+outer)*.5f;if(world.OnLandscape(Vector3.Lerp(pivot,desired,mid))) inner=mid;else outer=mid; }
+                    desired=Vector3.Lerp(pivot,desired,Mathf.Max(.12f,inner));
+                }
+                float floor=world.HeightAt(desired)+.45f;
+                if(desired.y<floor) desired.y=floor;
+            }
+            float follow=Mathf.Lerp(18,3.2f,softness);
+            orbitPosition=rigid || newTarget ? desired : Vector3.Lerp(orbitPosition,desired,1-Mathf.Exp(-follow*Time.deltaTime));
+            occlusion??=new CameraOcclusion();
+            occlusion.Update(orbitPosition,pivot,Target,Time.deltaTime);
             float planar=new Vector2(velocity.x,velocity.z).magnitude;
             float boost=profile && !reduced ? player && player.Motor && player.Motor.Dashing ? profile.DashFov : Mathf.InverseLerp(7,11,planar)*profile.SprintFov : 0;
             movementFov=Mathf.Lerp(movementFov,boost*(1-aimed),1-Mathf.Exp(-7*Time.deltaTime));
@@ -164,6 +181,8 @@ namespace Astral
             contactPulse.Play(hammer ? 2.6f : 1.8f,hammer ? .16f : .125f,startsIn);
             Shake(hammer ? .12f : .055f,hammer ? .24f : .15f,direction,startsIn);
         }
-        void OnDestroy() { if(player && player.Motor) player.Motor.Landed-=OnLanding; }
+        CameraOcclusion occlusion;
+        void OnDisable() { occlusion?.Clear(); }
+        void OnDestroy() { if(player && player.Motor) player.Motor.Landed-=OnLanding;occlusion?.Clear(); }
     }
 }

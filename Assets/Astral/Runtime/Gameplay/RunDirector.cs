@@ -64,7 +64,9 @@ namespace Astral
             if(index<0) index=0;
             CancelFloor();
             AdminTraining.Value=false;
-            PublishFloor(new RunFloorState{RunSeed=runSeed,Stage=0,LocalFloor=1,Biome=choices[index].Id,Mode=mode,Revision=Floor.Value.Revision+1});
+            var first=new RunFloorState{RunSeed=runSeed,Stage=0,LocalFloor=1,Biome=choices[index].Id,Mode=mode,Revision=Floor.Value.Revision+1};
+            AssignZone(ref first,first);
+            PublishFloor(first);
             foreach(var p in Players) { p.PendingReward.Value=0;p.ResetRunEconomy();p.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(new Vector3((p.OwnerClientId%4)*2,0,0),3)); }
         }
         void PublishFloor(RunFloorState floor)
@@ -248,7 +250,18 @@ namespace Astral
         static void AssignZone(ref RunFloorState next,RunFloorState previous)
         {
             next.Zoned=false;next.ZoneAtExit=false;next.ZoneBiome=next.Biome;
-            if(next.Mode!=RunMode.Endless || next.GlobalFloor<2) return;
+            if(next.Mode==RunMode.Standard)
+            {
+                // Standard floors mix biomes too: a seeded second zone grows from the arrival, so the
+                // boss site keeps the floor's own biome; SectorWorld may add a third as a treasure pocket.
+                var primary=next.Biome;
+                var others=AstralSession.Instance.Catalog.Biomes.Where(b=>b && b.Id!=primary).Select(b=>b.Id).Distinct().ToArray();
+                if(others.Length==0) return;
+                next.Zoned=true;next.ZoneAtExit=false;
+                next.ZoneBiome=others[(int)((uint)TowerRoute.Seed(next.RunSeed,next.Stage,next.LocalFloor,43)%(uint)others.Length)];
+                return;
+            }
+            if(next.GlobalFloor<2) return;
             BiomeId zone;bool atExit=next.LocalFloor>=TowerRoute.FloorsPerStage;
             if(atExit) zone=NextStageBiome(next);
             else zone=previous.Biome;

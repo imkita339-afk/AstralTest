@@ -1,14 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Astral.Core;
 using Unity.Netcode;
 using UnityEngine;
 
 namespace Astral
 {
-    // Cibarius, the God of Blight (see CibariusArena for the fight). The server runs the ring cycle, the
-    // reflectors, the waves and the spores; every client draws the same fight from the replicated state
-    // (CibariusVisual). He never moves: AstralEnemy.Update hands the whole tick to TickCibarius.
+    // Cibarius, the God of Blight (see CibariusArena for the fight). The server runs the walk, the limb strikes,
+    // the quarter-health ring puzzles, the reflectors, the waves, the spores and his summons; every client draws
+    // the same fight from the replicated state (CibariusVisual). AstralEnemy.Update hands the whole tick here.
     public sealed partial class AstralEnemy
     {
         public readonly NetworkVariable<CibariusState> Cibarius=new NetworkVariable<CibariusState>();
@@ -20,9 +21,10 @@ namespace Astral
         readonly float[] reflectorHeldUntil=new float[3];
         readonly HashSet<ulong>[] waveStruck={new HashSet<ulong>(),new HashSet<ulong>()};
         System.Random cibariusRandom;
-        double nextSporeTick;
-        bool firstStruck,secondStruck,advancePending;
-        int failedFirst=-1,failedSecond=-1,lastSector=-1;
+        double nextSporeTick,nextLimbAt;
+        bool firstStruck,secondStruck,advancePending,gatherPending,limbLanded;
+        int failedFirst=-1,failedSecond=-1,lastSector=-1,summonedFor;
+        Transform cibariusAnchor;
 
         // RunDirector: the end site of a mycelium stage holds Cibarius alone instead of the usual pack.
         internal static bool SpawnCibarius(SectorWorld world,int room,Vector3 entry,RunFloorState floor)
@@ -63,12 +65,32 @@ namespace Astral
 
         Vector3 CibariusCenter => transform.position+Vector3.up*CibariusArena.BodyHeight;
 
-        // Melee reaches the bell only when it is down; shots at the raised bell connect but deal nothing.
+        // The arena (supports' directions, strips, reflectors) belongs to the spot where he stood up, not to the
+        // walking body: he walks back to it, facing the same way, for every ring puzzle.
+        internal Transform CibariusAnchor
+        {
+            get
+            {
+                if(!cibariusAnchor) cibariusAnchor=new GameObject("Cibarius arena anchor"){hideFlags=HideFlags.HideAndDontSave}.transform;
+                var s=Cibarius.Value;
+                if(s.Phase==0) cibariusAnchor.SetPositionAndRotation(transform.position,transform.rotation);
+                else cibariusAnchor.SetPositionAndRotation(s.Home,Quaternion.Euler(0,s.HomeYaw,0));
+                return cibariusAnchor;
+            }
+        }
+        void DestroyCibariusAnchor() { if(cibariusAnchor) Destroy(cibariusAnchor.gameObject);cibariusAnchor=null; }
+
+        // Melee reaches the bell only when it is down; while he walks, his trunk and legs take hits.
         bool CibariusWeaponBody(out Vector3 center,out float radius)
         {
             var s=Cibarius.Value;
             radius=CibariusArena.BellRadius;
             if(CibariusBellDown(s,Now)) { center=CibariusLowBell(s);return true; }
+            if(s.Mode==CibariusMode.Roam || s.Mode==CibariusMode.Gather)
+            {
+                center=transform.position+Vector3.up*2.1f;radius=1.6f;
+                return true;
+            }
             center=transform.position+Vector3.up*3.2f+transform.forward*.8f;
             return true;
         }
@@ -91,16 +113,32 @@ namespace Astral
         }
         static Vector3 SurfaceAt(Vector3 p) => SectorWorld.Instance ? SectorWorld.Instance.SurfacePoint(p) : p;
 
-        // Damage lands only in a window and stops at the next phase threshold.
+        // Walking, he takes damage down to the next quarter, where the next ring puzzle starts. Stunned (the
+        // window), the bell takes extra damage down to the quarter after. The rings themselves are untouchable.
         float CibariusDamage(float amount)
         {
             var s=Cibarius.Value;
-            if(s.Mode!=CibariusMode.Window || advancePending) return 0;
             float cap=Mathf.Max(1,HealthCap.Value);
-            float floor=s.Phase==1 ? cap*CibariusArena.Phase2At : s.Phase==2 ? cap*CibariusArena.Phase3At : 0;
+            float floor;
+            if(s.Mode==CibariusMode.Window)
+            {
+                if(advancePending) return 0;
+                amount*=CibariusArena.WindowBonus;
+                floor=s.Phase<CibariusArena.Puzzles ? cap*CibariusArena.Threshold(s.Phase+1) : 0;
+            }
+            else if(s.Mode==CibariusMode.Roam)
+            {
+                if(gatherPending) return 0;
+                floor=s.Phase<=CibariusArena.Puzzles ? cap*CibariusArena.Threshold(s.Phase) : 0;
+            }
+            else return 0;
             float allowed=Health.Value-floor;
             if(allowed<=0) return 0;
-            if(floor>0 && amount>=allowed) { advancePending=true;return allowed; }
+            if(floor>0 && amount>=allowed)
+            {
+                if(s.Mode==CibariusMode.Window) advancePending=true;else gatherPending=true;
+                return allowed;
+            }
             return amount;
         }
 
@@ -113,17 +151,23 @@ namespace Astral
             if(s.Phase==0)
             {
                 cibariusRandom=new System.Random((int)(NetworkObjectId*7919)+RunDirector.Instance.Seed.Value);
-                s=new CibariusState{Phase=1,Mode=CibariusMode.Rest,ModeAt=now,Lit=7,First=CibariusState.NoSector,Second=CibariusState.NoSector,
-                    PathSector=CibariusState.NoSector,DragLeg=(byte)cibariusRandom.Next(3)};
-                advancePending=false;
+                s=new CibariusState{Phase=1,Mode=CibariusMode.Roam,ModeAt=now,Lit=7,First=CibariusState.NoSector,Second=CibariusState.NoSector,
+                    PathSector=CibariusState.NoSector,DragLeg=(byte)cibariusRandom.Next(3),Home=transform.position,HomeYaw=transform.eulerAngles.y};
+                advancePending=gatherPending=false;summonedFor=0;nextLimbAt=now+2.2;
+                Cibarius.Value=s;
             }
             cibariusRandom??=new System.Random((int)NetworkObjectId);
-            ArmReflectors();
-            byte armed=CibariusArmed.Value;
+            byte armed=ArmReflectors(s);
             switch(s.Mode)
             {
+                case CibariusMode.Roam:
+                    TickRoam(ref s,now);
+                    break;
+                case CibariusMode.Gather:
+                    TickGather(ref s,now);
+                    break;
                 case CibariusMode.Rest:
-                    if(now>=s.ModeAt+(s.Serial==0 ? 1.4 : CibariusArena.Recovery)) StartRing(ref s,now);
+                    if(now>=s.ModeAt+1.4) StartRing(ref s,now);
                     break;
                 case CibariusMode.Ring:
                     TickRing(ref s,now,armed);
@@ -138,12 +182,14 @@ namespace Astral
                 case CibariusMode.Rise:
                     if(now>=s.ModeAt+CibariusArena.RiseTime)
                     {
-                        if(advancePending && s.Phase<3)
-                        {
-                            s.Phase++;advancePending=false;failedFirst=failedSecond=-1;
-                            if(s.Phase==3) s.DragLeg=(byte)cibariusRandom.Next(3);
-                        }
-                        s.Mode=CibariusMode.Rest;s.ModeAt=now;s.Lit=7;s.Cracked=0;s.Returned=s.Missed=0;
+                        // The puzzle is solved: he gets up, calmer, and walks again toward the next quarter.
+                        if(s.Phase<=CibariusArena.Puzzles) s.Phase++;
+                        advancePending=false;failedFirst=failedSecond=-1;
+                        if(s.Phase==3) s.DragLeg=(byte)cibariusRandom.Next(3);
+                        s.Rage=0;s.Mistakes=0;
+                        s.Mode=CibariusMode.Roam;s.ModeAt=now;s.Lit=7;s.Cracked=0;s.Returned=s.Missed=0;
+                        s.First=s.Second=CibariusState.NoSector;s.StrikeFirst=s.StrikeSecond=0;
+                        nextLimbAt=now+1.6;
                     }
                     break;
             }
@@ -151,31 +197,171 @@ namespace Astral
             if(!s.Equals(Cibarius.Value)) Cibarius.Value=s;
         }
 
-        void ArmReflectors()
+        // ------------------------------------------------------------------ walking and limbs
+        AstralPlayer CibariusTarget()
+        {
+            AstralPlayer best=null;float bestDistance=float.MaxValue;
+            int room=HomeZone.Value;var world=SectorWorld.Instance;
+            foreach(var p in RunDirector.Players)
+            {
+                if(!p || p.Health.Value<=0) continue;
+                if(room>=0 && world.RoomAt(p.transform.position)!=room) continue;
+                float d=FlatDistance(p.transform.position,transform.position);
+                if(d<bestDistance) { bestDistance=d;best=p; }
+            }
+            return best;
+        }
+
+        void CibariusWalk(Vector3 goal,float speed,float stop,float turn=110)
+        {
+            Vector3 d=Flat(goal-transform.position);float distance=d.magnitude;
+            if(distance>.05f)
+            {
+                var facing=Quaternion.LookRotation(d/distance);
+                transform.rotation=Quaternion.RotateTowards(transform.rotation,facing,turn*Time.deltaTime);
+            }
+            if(distance<=stop) return;
+            Vector3 step=d/distance*Mathf.Min(speed*MoveSpeedFactor*Time.deltaTime,distance-stop);
+            var world=SectorWorld.Instance;
+            Vector3 next=world.ReachablePoint(transform.position,transform.position+step,controller.radius+.1f);
+            Move(Flat(next-transform.position));
+        }
+
+        void TickRoam(ref CibariusState s,double now)
+        {
+            float cap=Mathf.Max(1,HealthCap.Value);
+            bool raging=s.Rage!=0;
+            // A quarter is gone: back to the arena centre for the next ring puzzle (an enraged one walks on first).
+            bool atThreshold=gatherPending || s.Phase<=CibariusArena.Puzzles && Health.Value<=cap*CibariusArena.Threshold(s.Phase)+.01f;
+            if(atThreshold && (!raging || now>=s.RageUntil) && (s.LimbAt<=0 || now>=s.LimbAt+.4))
+            {
+                gatherPending=false;
+                s.Mode=CibariusMode.Gather;s.ModeAt=now;s.LimbAt=0;
+                EnemySoundClientRpc(GameSound.EnemyWindup,transform.position+Vector3.up*4,ulong.MaxValue);
+                return;
+            }
+            // A limb strike plants him until it lands.
+            if(s.LimbAt>0 && now<s.LimbAt+(raging ? .25 : .45))
+            {
+                if(!limbLanded && now>=s.LimbAt)
+                {
+                    limbLanded=true;
+                    EnemySoundClientRpc(GameSound.EnemyStrike,s.LimbPoint,ulong.MaxValue);
+                }
+                return;
+            }
+            var target=CibariusTarget();
+            if(!target) return;
+            ObserveTarget(target);
+            float distance=FlatDistance(target.transform.position,transform.position);
+            float reach=CibariusArena.LimbReach+(raging ? 1 : 0);
+            if(now>=nextLimbAt && distance<=reach+1.5f) { BeginLimbStrike(ref s,target,now,raging);return; }
+            CibariusWalk(target.transform.position,raging ? CibariusArena.RageWalkSpeed : CibariusArena.WalkSpeed,3.2f);
+        }
+
+        void BeginLimbStrike(ref CibariusState s,AstralPlayer target,double now,bool raging)
+        {
+            float windup=raging ? CibariusArena.RageLimbWindup : CibariusArena.LimbWindup;
+            Vector3 toward=Flat(target.transform.position-transform.position);
+            int leg=0;float best=-2;
+            for(int i=0;i<3;i++) { float k=Vector3.Dot(CibariusArena.Direction(transform,i),toward.normalized);if(k>best) { best=k;leg=i; } }
+            // Aimed a little ahead of the hero, never past the reach of a leg.
+            Vector3 aim=PredictedFooting(target.transform.position,Forecast(target,windup*.55f));
+            Vector3 offset=Vector3.ClampMagnitude(Flat(aim-transform.position),CibariusArena.LimbReach+(raging ? 1 : 0));
+            Vector3 point=SurfaceAt(transform.position+offset);
+            float radius=raging ? CibariusArena.RageLimbRadius : CibariusArena.LimbRadius;
+            float damage=raging ? CibariusArena.RageLimbDamage : CibariusArena.LimbDamage;
+            Hazard(new EnemyHazard{Kind=HazardKind.Blast,Origin=point,At=now,Delay=windup,Radius=radius,Damage=damage});
+            // Enraged, the stomp also sends a ripple along the floor: jump it.
+            if(raging) Hazard(new EnemyHazard{Kind=HazardKind.Wave,Origin=point,At=now+windup,Duration=.6f,Radius=7,Speed=1.1f,Damage=damage*.5f});
+            s.LimbFrom=now;s.LimbAt=now+windup;s.LimbLeg=(byte)leg;s.LimbPoint=point;
+            limbLanded=false;
+            nextLimbAt=s.LimbAt+(raging ? CibariusArena.RageLimbRest : CibariusArena.LimbRest)+cibariusRandom.NextDouble()*.6;
+            if(toward.sqrMagnitude>.01f) transform.rotation=Quaternion.RotateTowards(transform.rotation,Quaternion.LookRotation(toward.normalized),25);
+            EnemySoundClientRpc(GameSound.EnemyWindup,point,target.OwnerClientId);
+        }
+
+        void TickGather(ref CibariusState s,double now)
+        {
+            Vector3 home=s.Home;
+            float distance=FlatDistance(home,transform.position);
+            bool stuck=now>s.ModeAt+8;
+            if(distance>.4f && !stuck) { CibariusWalk(home,CibariusArena.GatherSpeed,0,160);return; }
+            var facing=Quaternion.Euler(0,s.HomeYaw,0);
+            transform.rotation=Quaternion.RotateTowards(transform.rotation,facing,150*Time.deltaTime);
+            if(Quaternion.Angle(transform.rotation,facing)>1.5f && !stuck) return;
+            // Planted on his mark: the arena lines up with the supports again.
+            controller.enabled=false;transform.SetPositionAndRotation(SurfaceAt(home)+Vector3.up*.05f,facing);controller.enabled=true;
+            if(summonedFor!=s.Phase) { summonedFor=s.Phase;SummonMinions(s); }
+            s.Mode=CibariusMode.Rest;s.ModeAt=now;s.Returned=s.Missed=0;s.Cracked=0;
+            s.First=s.Second=CibariusState.NoSector;s.StrikeFirst=s.StrikeSecond=0;
+            EnemySoundClientRpc(GameSound.EnemyStrike,transform.position+Vector3.up*3,ulong.MaxValue);
+        }
+
+        // Each puzzle calls fauna of his biome to get in the way.
+        void SummonMinions(in CibariusState s)
+        {
+            var world=SectorWorld.Instance;var catalog=AstralSession.Instance.Catalog;
+            int room=HomeZone.Value;
+            var biome=catalog.Biome(world.RoomBiome(room));
+            var pool=biome ? biome.Enemies.Where(e=>e && e.Archetype!=EnemyArchetype.Cibarius).ToArray() : new EnemyAsset[0];
+            if(pool.Length==0) return;
+            int count=Mathf.Clamp(1+s.Phase+(RunDirector.Players.Length-1),2,5);
+            var anchor=CibariusAnchor;
+            for(int i=0;i<count;i++)
+            {
+                // Out in the gaps between the strips, where they cut across the runs between reflectors.
+                Vector3 gap=CibariusArena.Gap(anchor,i%3,(i+1)%3);
+                Vector3 wanted=anchor.position+Quaternion.AngleAxis((i/3)*24-12,Vector3.up)*gap*(7.5f+(i/3)*2.2f);
+                var spec=pool[(i+s.Phase)%pool.Length];
+                Vector3 p=world.FindOpenPoint(room,wanted,spec.BodySize*.5f+.15f);
+                var go=Instantiate(AstralSession.Instance.EnemyPrefab,p,Quaternion.LookRotation(-gap));
+                var minion=go.GetComponent<AstralEnemy>();
+                minion.RoleIndex=Array.IndexOf(catalog.Enemies,spec);
+                minion.IsBoss=false;minion.HomeZoneIndex=room;
+                go.GetComponent<NetworkObject>().Spawn();
+            }
+        }
+
+        // His summons fall with him.
+        void DismissCibariusMinions()
+        {
+            int room=HomeZone.Value;
+            foreach(var e in Live.ToArray())
+                if(e && e!=this && e.IsSpawned && e.Health.Value>0 && !e.IsCibarius && e.HomeZone.Value==room) e.Die();
+        }
+
+        // ------------------------------------------------------------------ ring puzzle
+        byte ArmReflectors(in CibariusState s)
         {
             byte mask=0;
+            bool puzzle=s.Mode==CibariusMode.Rest || s.Mode==CibariusMode.Ring;
+            var anchor=CibariusAnchor;
             for(int i=0;i<3;i++)
             {
-                Vector3 r=CibariusArena.Reflector(transform,i);
-                foreach(var p in RunDirector.Players)
-                {
-                    if(!p || p.Health.Value<=0) continue;
-                    Vector3 d=p.transform.position-r;
-                    if(Mathf.Abs(d.y)<2.5f && new Vector2(d.x,d.z).magnitude<=CibariusArena.ReflectorReach) reflectorHeldUntil[i]=Time.time+CibariusArena.ArmHold;
-                }
+                Vector3 r=CibariusArena.Reflector(anchor,i);
+                if(puzzle)
+                    foreach(var p in RunDirector.Players)
+                    {
+                        if(!p || p.Health.Value<=0) continue;
+                        Vector3 d=p.transform.position-r;
+                        if(Mathf.Abs(d.y)<2.5f && new Vector2(d.x,d.z).magnitude<=CibariusArena.ReflectorReach) reflectorHeldUntil[i]=Time.time+CibariusArena.ArmHold;
+                    }
+                else reflectorHeldUntil[i]=0;
                 if(Time.time<reflectorHeldUntil[i]) mask|=(byte)(1<<i);
             }
             if(mask!=CibariusArmed.Value) CibariusArmed.Value=mask;
+            return mask;
         }
 
         void StartRing(ref CibariusState s,double now)
         {
             s.Returned=s.Missed=0;s.Cracked=0;s.Serial++;
             s.Second=CibariusState.NoSector;s.StrikeSecond=0;
-            if(s.Phase==1)
+            float hurry=s.Rage!=0 ? .8f : 1;
+            if(s.Phase<=1)
             {
-                int pick=PickSector(s.Lit==0 ? (byte)7 : s.Lit,lastSector);
-                s.First=(byte)pick;s.StrikeFirst=now+CibariusArena.Windup1;
+                s.First=(byte)PickSector(7,lastSector);s.StrikeFirst=now+CibariusArena.Windup1*hurry;
             }
             else if(s.Phase==2)
             {
@@ -183,12 +369,12 @@ namespace Astral
                 do { a=cibariusRandom.Next(3);b=(a+1+cibariusRandom.Next(2))%3; }
                 while(a==failedFirst && b==failedSecond);
                 s.First=(byte)a;s.Second=(byte)b;
-                s.StrikeFirst=now+CibariusArena.Windup2;s.StrikeSecond=s.StrikeFirst+CibariusArena.SeriesInterval;
+                s.StrikeFirst=now+CibariusArena.Windup2*hurry;s.StrikeSecond=s.StrikeFirst+CibariusArena.SeriesInterval;
             }
             else
             {
                 s.First=(byte)PickSector(7,lastSector);
-                s.StrikeFirst=now+CibariusArena.Windup3;
+                s.StrikeFirst=now+CibariusArena.Windup3*hurry;
             }
             lastSector=s.First;
             s.Mode=CibariusMode.Ring;s.ModeAt=now;
@@ -209,11 +395,12 @@ namespace Astral
             bool two=s.Second!=CibariusState.NoSector;
             if(!firstStruck && now>=s.StrikeFirst)
             {
+                // The stomp toward the reflector to stand on; the wave leaves the trunk in every direction.
                 firstStruck=true;
                 EnemySoundClientRpc(GameSound.EnemyStrike,transform.position+Vector3.up*3,ulong.MaxValue);
-                if(s.Phase==3)
+                if(s.Phase>=3)
                 {
-                    // Spores burst into the two sectors the bell does not ring over.
+                    // Spores burst into the two sectors he does not stomp toward.
                     for(int i=0;i<3;i++) if(i!=s.First) { s.SetSpore(i,s.StrikeFirst);SporeBurst(i); }
                 }
             }
@@ -229,13 +416,11 @@ namespace Astral
             double last=CibariusArena.Arrival(two ? s.StrikeSecond : s.StrikeFirst);
             if(now<last+CibariusArena.ReturnTravel+.35) return;
             bool open;
-            if(s.Phase==1)
+            if(s.Phase<=1)
             {
-                int dimmed=0;int lit=-1;
-                for(int i=0;i<3;i++) { if(!s.Has(s.Lit,i)) dimmed++;else lit=i; }
-                open=dimmed>=2;
-                // The bell comes down between the two dimmed supports, opposite the one still glowing.
-                if(open) s.WindowSector=(byte)Mathf.Max(0,lit);
+                open=s.Has(s.Returned,s.First);
+                // The bell comes down beside the struck support.
+                if(open) s.WindowSector=(byte)((s.First+1)%3);
             }
             else if(s.Phase==2)
             {
@@ -248,25 +433,44 @@ namespace Astral
                 open=s.Has(s.Returned,s.First);
                 if(open) { s.WindowSector=s.First;s.Cracked=1; }
             }
-            s.Mode=open ? CibariusMode.Sag : CibariusMode.Rest;s.ModeAt=now;
-            if(open) EnemySoundClientRpc(GameSound.EnemyStrike,transform.position+Vector3.up*2,ulong.MaxValue);
+            s.ModeAt=now;
+            if(open)
+            {
+                s.Mode=CibariusMode.Sag;
+                EnemySoundClientRpc(GameSound.EnemyStrike,transform.position+Vector3.up*2,ulong.MaxValue);
+                return;
+            }
+            // Nobody stood on the right reflector. The second mistake in a row enrages him: he walks off his
+            // mark and fights with his limbs, faster and harder, before he tries the puzzle again.
+            s.Mistakes++;
+            if(s.Mistakes>=2)
+            {
+                s.Mistakes=0;s.Rage=1;s.RageUntil=now+CibariusArena.RageTime;
+                s.Mode=CibariusMode.Roam;s.LimbAt=0;
+                s.First=s.Second=CibariusState.NoSector;s.StrikeFirst=s.StrikeSecond=0;
+                nextLimbAt=now+.9;
+                EnemySoundClientRpc(GameSound.EnemyWindup,transform.position+Vector3.up*5,ulong.MaxValue);
+            }
+            else s.Mode=CibariusMode.Rest;
         }
 
-        // One wave: runs out through its sector from the strike, hits whoever its front crosses, and at the
-        // reflector either comes back along the strip (cocked) or settles as spores (missed).
+        // One wave: a ring runs out from the trunk in every direction and hits whoever its front crosses, unless
+        // they jump it or stand on the reflector he stomped toward. At that reflector it either comes back along
+        // the strip into the support (cocked) or settles as spores on that sector (missed).
         void Wave(ref CibariusState s,int slot,int sector,double strike,double now,byte armed)
         {
             if(now<strike || s.Has((byte)(s.Returned|s.Missed),sector)) return;
+            var anchor=CibariusAnchor;
             double arrival=CibariusArena.Arrival(strike);
             float front=CibariusArena.WaveStart+(float)(Math.Min(now,arrival)-strike)*CibariusArena.WaveSpeed;
-            Vector3 reflector=CibariusArena.Reflector(transform,sector);
+            Vector3 reflector=CibariusArena.Reflector(anchor,sector);
             bool cocked=(armed&(1<<sector))!=0;
             foreach(var p in RunDirector.Players)
             {
                 if(!p || p.Health.Value<=0 || waveStruck[slot].Contains(p.NetworkObjectId)) continue;
                 Vector3 feet=p.transform.position;
-                if(CibariusArena.SectorOf(transform,feet,out float r)!=sector) continue;
-                if(Mathf.Abs(r-front)>CibariusArena.WaveBand*.5f+.4f || r>CibariusArena.ReflectorRadius+1) continue;
+                CibariusArena.SectorOf(anchor,feet,out float r);
+                if(Mathf.Abs(r-front)>CibariusArena.WaveBand*.5f+.4f || r>CibariusArena.ReflectorRadius+1.5f) continue;
                 if(Mathf.Abs(feet.y-SectorWorld.Instance.HeightAt(feet))>2.2f) continue;   // jumped over the front
                 Vector3 toReflector=feet-reflector;toReflector.y=0;
                 if(cocked && toReflector.magnitude<=CibariusArena.ReflectorReach+.3f) continue;
@@ -277,8 +481,7 @@ namespace Astral
             if(cocked)
             {
                 s.Returned|=(byte)(1<<sector);
-                if(s.Phase==1) s.Lit&=(byte)~(1<<sector);
-                if(s.Phase==3) { s.PathSector=(byte)sector;s.PathAt=arrival+CibariusArena.ReturnTravel; }
+                if(s.Phase>=3) { s.PathSector=(byte)sector;s.PathAt=arrival+CibariusArena.ReturnTravel; }
             }
             else
             {
@@ -289,11 +492,12 @@ namespace Astral
 
         void SporeBurst(int sector)
         {
+            var anchor=CibariusAnchor;
             foreach(var p in RunDirector.Players)
             {
                 if(!p || p.Health.Value<=0) continue;
                 Vector3 feet=p.transform.position;
-                if(CibariusArena.SectorOf(transform,feet,out float r)!=sector || r<CibariusArena.SporeInner-.4f || r>CibariusArena.SporeOuter+.4f) continue;
+                if(CibariusArena.SectorOf(anchor,feet,out float r)!=sector || r<CibariusArena.SporeInner-.4f || r>CibariusArena.SporeOuter+.4f) continue;
                 p.ReceiveDamage(CibariusArena.BurstDamage,transform.position);
             }
         }
@@ -302,14 +506,15 @@ namespace Astral
         {
             if(now<nextSporeTick) return;
             nextSporeTick=now+CibariusArena.SporeTick;
+            var anchor=CibariusAnchor;
             foreach(var p in RunDirector.Players)
             {
                 if(!p || p.Health.Value<=0) continue;
                 Vector3 feet=p.transform.position;
-                int sector=CibariusArena.SectorOf(transform,feet,out float r);
+                int sector=CibariusArena.SectorOf(anchor,feet,out float r);
                 if(r<CibariusArena.SporeInner-.3f || r>CibariusArena.SporeOuter+.3f) continue;
                 if(CibariusArena.SporeLevel(s,sector,now)<.3f) continue;
-                if(CibariusArena.PathClear(s,sector,now) && CibariusArena.PathOffset(transform,sector,feet)<CibariusArena.PathHalfWidth) continue;
+                if(CibariusArena.PathClear(s,sector,now) && CibariusArena.PathOffset(anchor,sector,feet)<CibariusArena.PathHalfWidth) continue;
                 if(Mathf.Abs(feet.y-SectorWorld.Instance.HeightAt(feet))>1.6f) continue;
                 p.ReceiveDamage(CibariusArena.SporeDamage,feet);
             }

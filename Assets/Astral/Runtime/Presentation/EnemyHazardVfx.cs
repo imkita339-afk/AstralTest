@@ -85,6 +85,9 @@ namespace Astral
         Vector3 last;
         bool started,finished;
         float debt,seed;
+        // The coil robot's lightning: a jagged bolt from the sky onto the mark, flickering out.
+        LineRenderer lightning;
+        float lightningAge=-1;
 
         internal void Begin(EnemyHazard hazard)
         {
@@ -118,6 +121,7 @@ namespace Astral
         {
             double now=EnemyHazardVfx.Now;
             if(now>h.EndsAt+1.2 || !NetworkManager.Singleton) { Destroy(gameObject);return; }
+            if(lightningAge>=0) Lightning(Time.deltaTime);
             if(now<h.At || finished) return;
             float dt=Mathf.Max(Time.deltaTime,1e-4f);
             float age=(float)(now-h.At);
@@ -232,6 +236,7 @@ namespace Astral
             {
                 AttackImpactVfx.Shock(h.Origin,h.Radius,tint);
                 var kind=(EnemyArchetype)h.Style;
+                if(kind==EnemyArchetype.CoilRobot) { lightningAge=0;Lightning(0); }
                 EnemyVfxKit.Emit(EnemyVfxKit.Fx.Flash,h.Origin+Vector3.up*.3f,Vector3.zero,.22f,h.Radius*1.4f,hot);
                 EnemyVfxKit.Burst(EnemyVfxKit.Fx.Spark,12,h.Origin,Vector3.up,.6f,new Vector2(3,7),new Vector2(.3f,.55f),new Vector2(.04f,.08f),tint,hot);
                 if(kind==EnemyArchetype.DrillWorm)
@@ -263,6 +268,30 @@ namespace Astral
                 var color=style==EnemyArchetype.DrillWorm ? new Color(.6f,.45f,.3f,.8f) : tint;
                 EnemyVfxKit.Emit(style==EnemyArchetype.DrillWorm ? EnemyVfxKit.Fx.Debris : EnemyVfxKit.Fx.Mote,
                     EnemyVfxKit.Surface(h.Origin+new Vector3(r.x,0,r.y),.1f),Vector3.up*Random.Range(.8f,2.2f),Random.Range(.3f,.6f),Random.Range(.05f,.1f),color);
+            }
+        }
+
+        void Lightning(float dt)
+        {
+            const float life=.24f;
+            lightningAge+=dt;
+            if(!lightning)
+            {
+                lightning=EnemyVfxKit.Ribbon("Coil lightning",transform,12);
+            }
+            if(lightningAge>=life) { lightning.enabled=false;lightningAge=-1;return; }
+            float k=1-lightningAge/life;
+            lightning.enabled=Random.value<.85f;
+            Color c=Color.Lerp(tint,Color.white,.6f);c.a=k;
+            lightning.startColor=c;lightning.endColor=EnemyHazardVfx.Faded(hot,k);
+            lightning.widthMultiplier=Mathf.Lerp(.06f,.32f,k);
+            Vector3 top=h.Origin+Vector3.up*11+new Vector3(Mathf.Sin(seed)*1.2f,0,Mathf.Cos(seed)*1.2f);
+            for(int i=0;i<12;i++)
+            {
+                float u=i/11f;
+                Vector3 p=Vector3.Lerp(top,h.Origin+Vector3.up*.05f,u);
+                if(i>0 && i<11) p+=new Vector3(Random.Range(-.45f,.45f),0,Random.Range(-.45f,.45f))*(1-u*.6f);
+                lightning.SetPosition(i,p);
             }
         }
 

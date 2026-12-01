@@ -4,20 +4,25 @@ using UnityEngine;
 
 namespace Astral
 {
-    public enum ActivityStation { None, Merchant, Altar, TrapChest }
+    public enum ActivityStation { None, Merchant, Altar, TrapChest, Trial }
 
-    // Deterministic trap gauntlet of a Traps room: a walled lane of spike plates and a sweeping
-    // beam leading to a chest. Server damage and client animation read the same timeline.
+    // Deterministic trap arena of a Traps room, laid out on the room floor itself: a chest on a dais, rings of
+    // spike plates around it and two laser fences sweeping round the dais in opposite directions. The fences
+    // stand taller than any jump and the spikes rise high, so the way in is timing, not hopping over.
+    // Server damage and client animation read the same timeline.
     public sealed class TrapCourse
     {
-        public const float Period=2.4f, ActiveTime=.95f, RowDelay=.42f, PlateHalf=1.05f, BeamLength=3.3f, BeamHeight=.55f, BeamSpeed=100;
+        public const float Period=2.4f, ActiveTime=.95f, RowDelay=.55f, PlateHalf=1.05f, SpikeHeight=1.5f, SpikeReach=2.1f;
+        public const float FenceInner=2.3f, FenceHeight=3.4f, FenceHalfWidth=.5f;
+        public static readonly float[] FenceSpeed={52,-34};
         public int Room=-1;
-        public Vector3 Axis, Side, Chest, BeamPivot;
-        public readonly List<(Vector3 center,int row,int column)> Plates=new List<(Vector3,int,int)>();
+        public Vector3 Center, Chest;
+        public float FenceOuter=8.8f;
+        public readonly List<(Vector3 center,int row,int column,Vector3 forward)> Plates=new List<(Vector3,int,int,Vector3)>();
         static double Phase(int row,int column,double time)
         {
-            // The middle column runs half a cycle out of step: switching lanes is part of the route.
-            double t=time-row*RowDelay+(column==1 ? Period*.5 : 0);
+            // Neighbouring plates of a ring run half a cycle apart: every ring always has a way across.
+            double t=time-row*RowDelay+(column%2==1 ? Period*.5 : 0);
             return t-System.Math.Floor(t/Period)*Period;
         }
         public static bool PlateActive(int row,int column,double time) => Phase(row,column,time)<ActiveTime;
@@ -28,7 +33,17 @@ namespace Astral
             if(phase<ActiveTime) return Mathf.Clamp01((float)phase/.12f)*Mathf.Clamp01((float)(ActiveTime-phase)/.12f);
             return phase>Period-.45f ? -1 : 0;
         }
-        public Vector3 BeamDirection(double time) => Quaternion.AngleAxis((float)(time*BeamSpeed%360),Vector3.up)*Axis;
+        public static Vector3 FenceDirection(int fence,double time) => Quaternion.AngleAxis((float)(time*FenceSpeed[fence]%360+fence*180),Vector3.up)*Vector3.forward;
+        // A point inside a fence's sweep (flat distance from its arm within reach, height within the fence).
+        public bool InFence(int fence,Vector3 feet,double time)
+        {
+            Vector3 d=feet-Center;float height=d.y;d.y=0;
+            if(height<-1.5f || height>FenceHeight) return false;
+            Vector3 arm=FenceDirection(fence,time);
+            float along=Vector3.Dot(d,arm);
+            if(along<FenceInner-.3f || along>FenceOuter+.3f) return false;
+            return (d-arm*along).magnitude<FenceHalfWidth+.25f;
+        }
     }
 
     public sealed partial class SectorWorld
@@ -36,6 +51,8 @@ namespace Astral
         public TrapCourse Traps { get; private set; }=new TrapCourse();
         public Vector3 MerchantPosition { get; private set; }
         public Vector3 AltarPosition { get; private set; }
+        // The trial's sigil: the waves start only when a hero activates it.
+        public Vector3 TrialPosition { get; private set; }
         public int MerchantRoom => Layout==null ? -1 : Layout.Merchant;
         public int RoomOfKind(RoomKind kind) => Layout==null ? -1 : Layout.FirstOfKind(kind);
         readonly Dictionary<Color,Material> glowMaterials=new Dictionary<Color,Material>();
@@ -43,11 +60,27 @@ namespace Astral
         public bool NearStation(ActivityStation station,Vector3 point,float reach)
         {
             if(Layout==null) return false;
-            Vector3 target=station==ActivityStation.Merchant ? MerchantPosition : station==ActivityStation.Altar ? AltarPosition : Traps.Chest;
-            int room=station==ActivityStation.Merchant ? MerchantRoom : station==ActivityStation.Altar ? RoomOfKind(RoomKind.Altar) : Traps.Room;
+            Vector3 target=station==ActivityStation.Merchant ? MerchantPosition : station==ActivityStation.Altar ? AltarPosition : station==ActivityStation.Trial ? TrialPosition : Traps.Chest;
+            int room=station==ActivityStation.Merchant ? MerchantRoom : station==ActivityStation.Altar ? RoomOfKind(RoomKind.Altar) : station==ActivityStation.Trial ? RoomOfKind(RoomKind.Trial) : Traps.Room;
             if(room<0) return false;
             Vector3 d=point-target;
             return Mathf.Abs(d.y)<3 && new Vector2(d.x,d.z).magnitude<reach;
+        }
+
+        // The trap arena sits in the quiet back half of its room, clear of the doors; the walk-through stays free.
+        Vector3 TrapArenaCenter(int room) => SurfacePoint(Position(room)+BackDirection(room)*Mathf.Clamp(siteRadii[room]-12.5f,5,9.5f));
+        const float TrapArenaRadius=12;
+        // Decoration keeps off the trap arena and the trial's sigil.
+        bool InActivityClearing(int room,Vector3 point)
+        {
+            if(InPool(point,1.2f)) return true;
+            if(Layout==null || room<0 || room>=Layout.Rooms.Count) return false;
+            var kind=Layout.Rooms[room].Kind;
+            Vector3 d;
+            if(kind==RoomKind.Traps) d=point-TrapArenaCenter(room);
+            else if(kind==RoomKind.Trial) { d=point-Position(room);d.y=0;return d.magnitude<7.5f; }
+            else return false;
+            d.y=0;return d.magnitude<TrapArenaRadius;
         }
 
         // Away from every door of the room: the quiet back of the site.
@@ -90,7 +123,7 @@ namespace Astral
         void BuildActivityRooms()
         {
             glowMaterials.Clear();Traps=new TrapCourse();
-            MerchantPosition=AltarPosition=new Vector3(0,-1000,0);
+            MerchantPosition=AltarPosition=TrialPosition=new Vector3(0,-1000,0);
             if(Layout==null) return;
             for(int room=0;room<Layout.Rooms.Count;room++)
             {
@@ -157,6 +190,12 @@ namespace Astral
         void BuildTrialMarker(int room)
         {
             Vector3 center=Position(room);Color violet=new Color(.62f,.45f,1);
+            // The sigil in the middle: activating it starts the waves. Walking past it is fine.
+            TrialPosition=SurfacePoint(center);
+            Block("Trial sigil plinth",TrialPosition+Vector3.up*.3f,new Vector3(1.8f,.6f,1.8f),Wall,Quaternion.Euler(0,45,0));
+            var sigil=GlowPrimitive(PrimitiveType.Cube,"Trial sigil",TrialPosition+Vector3.up*1.5f,new Vector3(.55f,.55f,.55f),violet);
+            sigil.transform.localRotation=Quaternion.Euler(45,0,45);
+            var spin=sigil.AddComponent<ActivitySpin>();spin.Speed=45;spin.Bob=.15f;
             for(int i=0;i<4;i++)
             {
                 float a=i*Mathf.PI*.5f+Mathf.PI*.25f;
@@ -184,53 +223,71 @@ namespace Astral
         void BuildTrapCourse(int room)
         {
             var course=new TrapCourse{Room=room};
-            Vector3 center=Position(room),axis=BackDirection(room),side=Vector3.Cross(Vector3.up,axis);
-            course.Axis=axis;course.Side=side;
-            float start=3.5f,end=siteRadii[room]-4.5f,chest=end-2.2f;
-            const float halfLane=3.6f,wallHeight=7;
-            Color wall=Color.Lerp(Wall,new Color(.25f,.2f,.28f),.4f),red=new Color(1,.3f,.25f);
-            Quaternion along=Quaternion.LookRotation(axis);
-            // Segmented walls follow the relief; the entrance stays open towards the room centre.
-            for(float r=start;r<end;r+=2.5f)
-                foreach(int s in new[]{-1,1})
-                {
-                    Vector3 q=SurfacePoint(center+axis*(r+1.25f)+side*s*(halfLane+.5f));
-                    Block("Trap gallery wall",q+Vector3.up*(wallHeight*.5f-1.5f),new Vector3(1,wallHeight,2.6f),wall,along);
-                }
-            Vector3 backWall=SurfacePoint(center+axis*(end+.5f));
-            Block("Trap gallery end",backWall+Vector3.up*(wallHeight*.5f-1.5f),new Vector3(2*halfLane+2,wallHeight,1),wall,along);
-            for(float r=start;r<end;r+=5)
-                foreach(int s in new[]{-1,1})
-                    GlowPrimitive(PrimitiveType.Cube,"Trap gallery lamp",SurfacePoint(center+axis*r+side*s*halfLane,2.6f),new Vector3(.15f,.5f,.5f),red);
+            Vector3 center=Position(room),back=BackDirection(room);
+            course.Center=TrapArenaCenter(room);
+            float[] rings={3.7f,5.95f,8.2f};
+            course.FenceOuter=rings[rings.Length-1]+1.1f;
+            Color red=new Color(1,.3f,.25f),stone=Color.Lerp(Wall,new Color(.25f,.2f,.28f),.4f);
             var view=generated.gameObject.AddComponent<TrapCourseView>();
-            int row=0;
-            for(float r=start+2;r<chest-1.6f;r+=2.4f,row++)
-                for(int column=0;column<3;column++)
+            for(int row=0;row<rings.Length;row++)
+            {
+                float radius=rings[row];
+                int count=Mathf.Max(6,Mathf.RoundToInt(2*Mathf.PI*radius/2.45f));
+                if(count%2==1) count++;
+                for(int column=0;column<count;column++)
                 {
-                    Vector3 q=SurfacePoint(center+axis*r+side*((column-1)*2.3f));
-                    course.Plates.Add((q,row,column));
-                    var plate=Block("Trap plate",q+Vector3.up*.04f,new Vector3(2*TrapCourse.PlateHalf,.12f,2*TrapCourse.PlateHalf),new Color(.18f,.14f,.16f),along,false);
-                    var spikes=new GameObject("Trap spikes").transform;spikes.SetParent(generated,false);spikes.localPosition=q;spikes.localRotation=along;
+                    float angle=(column+(row%2)*.5f)*Mathf.PI*2/count;
+                    Vector3 radial=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
+                    Vector3 q=SurfacePoint(course.Center+radial*radius);
+                    Quaternion facing=Quaternion.LookRotation(radial);
+                    course.Plates.Add((q,row,column,radial));
+                    var plate=Block("Trap plate",q+Vector3.up*.04f,new Vector3(2*TrapCourse.PlateHalf,.12f,2*TrapCourse.PlateHalf),new Color(.18f,.14f,.16f),facing,false);
+                    var spikes=new GameObject("Trap spikes").transform;spikes.SetParent(generated,false);spikes.localPosition=q;spikes.localRotation=facing;
                     for(int k=0;k<4;k++)
                     {
-                        var spike=GlowPrimitive(PrimitiveType.Cube,"Trap spike",Vector3.zero,new Vector3(.18f,.9f,.18f),red);
-                        spike.transform.SetParent(spikes,false);spike.transform.localPosition=new Vector3((k%2-.5f)*1.05f,.45f,(k/2-.5f)*1.05f);spike.transform.localRotation=Quaternion.Euler(0,45,0);
+                        var spike=GlowPrimitive(PrimitiveType.Cube,"Trap spike",Vector3.zero,new Vector3(.2f,TrapCourse.SpikeHeight,.2f),red);
+                        spike.transform.SetParent(spikes,false);spike.transform.localPosition=new Vector3((k%2-.5f)*1.05f,TrapCourse.SpikeHeight*.5f,(k/2-.5f)*1.05f);spike.transform.localRotation=Quaternion.Euler(0,45,0);
                     }
                     view.AddPlate(plate.GetComponent<Renderer>(),spikes,row,column);
                 }
-            course.BeamPivot=SurfacePoint(center+axis*((start+2+chest-1.6f)*.5f));
-            Block("Trap beam pivot",course.BeamPivot+Vector3.up*.5f,new Vector3(.5f,1,.5f),wall,default,false);
-            var beam=GlowPrimitive(PrimitiveType.Cube,"Trap sweeping beam",course.BeamPivot+Vector3.up*TrapCourse.BeamHeight,new Vector3(.16f,.16f,TrapCourse.BeamLength*2),new Color(1,.55f,.2f));
-            course.Chest=SurfacePoint(center+axis*chest);
-            Quaternion chestFacing=Quaternion.LookRotation(-axis);
+            }
+            // A low, broken curb marks the arena on the floor; it blocks nothing.
+            for(int i=0;i<28;i++)
+            {
+                if(i%4==3) continue;
+                float a=i*Mathf.PI*2/28;
+                Vector3 q=SurfacePoint(course.Center+new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*(course.FenceOuter+.9f));
+                Block("Trap arena curb",q+Vector3.up*.12f,new Vector3(1.5f,.24f,.45f),stone,Quaternion.LookRotation(new Vector3(-Mathf.Sin(a),0,Mathf.Cos(a))),false);
+            }
+            // The dais with the chest; the two fence arms turn around it.
+            Block("Trap dais",course.Center+Vector3.up*.18f,new Vector3(3.6f,.36f,3.6f),stone,Quaternion.Euler(0,45,0),false);
+            var fences=new Transform[2];
+            for(int f=0;f<2;f++)
+            {
+                var arm=new GameObject("Trap laser fence "+f).transform;arm.SetParent(generated,false);arm.localPosition=course.Center;
+                float length=course.FenceOuter-TrapCourse.FenceInner;
+                Color beam=f==0 ? new Color(1,.55f,.2f) : new Color(1,.3f,.55f);
+                for(int bar=0;bar<4;bar++)
+                {
+                    var line=GlowPrimitive(PrimitiveType.Cube,"Trap laser",Vector3.zero,new Vector3(.07f,.07f,length),beam);
+                    line.transform.SetParent(arm,false);line.transform.localPosition=new Vector3(0,.35f+bar*(TrapCourse.FenceHeight-.5f)/3,TrapCourse.FenceInner+length*.5f);
+                }
+                var post=GlowPrimitive(PrimitiveType.Cube,"Trap fence emitter",Vector3.zero,new Vector3(.22f,TrapCourse.FenceHeight,.22f),beam);
+                post.transform.SetParent(arm,false);post.transform.localPosition=new Vector3(0,TrapCourse.FenceHeight*.5f,course.FenceOuter);
+                fences[f]=arm;
+            }
+            course.Chest=course.Center+Vector3.up*.36f;
+            Vector3 toRoom=center-course.Center;toRoom.y=0;
+            Quaternion chestFacing=Quaternion.LookRotation(toRoom.sqrMagnitude>.01f ? toRoom.normalized : -back);
             Block("Trap chest",course.Chest+Vector3.up*.45f,new Vector3(1.5f,.9f,1),new Color(.45f,.3f,.16f),chestFacing);
             var lid=new GameObject("Trap chest hinge").transform;lid.SetParent(generated,false);
             lid.localPosition=course.Chest+chestFacing*new Vector3(0,.9f,-.5f);lid.localRotation=chestFacing;
             var lidBlock=Block("Trap chest lid",Vector3.zero,new Vector3(1.55f,.3f,1.05f),new Color(.55f,.38f,.18f),default,false);
             lidBlock.transform.SetParent(lid,false);lidBlock.transform.localPosition=new Vector3(0,.15f,.5f);lidBlock.transform.localRotation=Quaternion.identity;
             var glow=GlowPrimitive(PrimitiveType.Sphere,"Trap chest glow",course.Chest+Vector3.up*1.3f,Vector3.one*.4f,new Color(1,.85f,.45f));
-            AccentLight(course.Chest+Vector3.up*2,new Color(1,.8f,.45f),8,.9f);
-            view.Initialize(course,beam.transform,lid,glow);
+            AccentLight(course.Chest+Vector3.up*2.4f,new Color(1,.8f,.45f),11,1);
+            AccentLight(course.Center+Vector3.up*4,red,16,.6f);
+            view.Initialize(course,fences,lid,glow,chestFacing);
             Traps=course;
         }
     }
@@ -251,11 +308,11 @@ namespace Astral
     sealed class TrapCourseView : MonoBehaviour
     {
         readonly List<(Renderer plate,Transform spikes,int row,int column)> plates=new List<(Renderer,Transform,int,int)>();
-        TrapCourse course;Transform beam,lid;GameObject glow;
+        TrapCourse course;Transform[] fences;Transform lid;GameObject glow;Quaternion chestFacing;
         MaterialPropertyBlock block;
         static readonly int ColorId=Shader.PropertyToID("_Color"),EmissionId=Shader.PropertyToID("_EmissionColor");
         public void AddPlate(Renderer plate,Transform spikes,int row,int column) => plates.Add((plate,spikes,row,column));
-        public void Initialize(TrapCourse source,Transform beamView,Transform lidView,GameObject glowView) { course=source;beam=beamView;lid=lidView;glow=glowView; }
+        public void Initialize(TrapCourse source,Transform[] fenceViews,Transform lidView,GameObject glowView,Quaternion facing) { course=source;fences=fenceViews;lid=lidView;glow=glowView;chestFacing=facing; }
         // The shared trap timeline: server time on every peer.
         public static double Clock
         {
@@ -280,12 +337,14 @@ namespace Astral
                 Color c=rise>0 ? new Color(.55f,.1f,.08f) : rise<0 ? new Color(.45f,.24f,.08f) : new Color(.18f,.14f,.16f);
                 block.SetColor(ColorId,c);block.SetColor(EmissionId,rise!=0 ? c*.9f : Color.black);p.plate.SetPropertyBlock(block);
             }
-            if(beam)
-            {
-                beam.gameObject.SetActive(armed);
-                if(armed) beam.rotation=Quaternion.LookRotation(course.BeamDirection(now));
-            }
-            if(lid) lid.localRotation=Quaternion.Slerp(lid.localRotation,Quaternion.LookRotation(-course.Axis)*Quaternion.Euler(armed ? 0 : -105,0,0),1-Mathf.Exp(-6*Time.deltaTime));
+            if(fences!=null)
+                for(int f=0;f<fences.Length;f++)
+                {
+                    if(!fences[f]) continue;
+                    fences[f].gameObject.SetActive(armed);
+                    if(armed) fences[f].rotation=Quaternion.LookRotation(TrapCourse.FenceDirection(f,now));
+                }
+            if(lid) lid.localRotation=Quaternion.Slerp(lid.localRotation,chestFacing*Quaternion.Euler(armed ? 0 : -105,0,0),1-Mathf.Exp(-6*Time.deltaTime));
             if(glow) glow.SetActive(armed);
         }
     }

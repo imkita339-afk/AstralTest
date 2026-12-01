@@ -59,6 +59,7 @@ namespace Astral
             if(world.NearStation(ActivityStation.Merchant,transform.position,StationReach)) { AstralHUD.RequestStation(ActivityStation.Merchant);return true; }
             if(world.NearStation(ActivityStation.Altar,transform.position,StationReach)) { AstralHUD.RequestStation(ActivityStation.Altar);return true; }
             if(!run.TrapChestOpened.Value && world.NearStation(ActivityStation.TrapChest,transform.position,2.8f)) { OpenTrapChestServerRpc();return true; }
+            if(!run.TrialStarted(world.RoomOfKind(RoomKind.Trial)) && world.NearStation(ActivityStation.Trial,transform.position,StationReach)) { StartTrialServerRpc();return true; }
             return false;
         }
 
@@ -127,6 +128,12 @@ namespace Astral
             }
             AltarUsed.Value|=1<<code;
             EffectClientRpc(SectorWorld.Instance.AltarPosition+Vector3.up*2.2f,offer==AltarOffer.Blood ? new Color(1,.3f,.32f) : new Color(.72f,.9f,1),2);
+        }
+
+        [ServerRpc] void StartTrialServerRpc()
+        {
+            if(RunDirector.Instance && RunDirector.Instance.BeginTrial(this))
+                EffectClientRpc(SectorWorld.Instance.TrialPosition+Vector3.up*1.5f,new Color(.62f,.45f,1),2.4f);
         }
 
         [ServerRpc] void OpenTrapChestServerRpc()

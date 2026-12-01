@@ -670,6 +670,7 @@ namespace Astral
             if(IsClient) PresentDeath(point,split,a,b,c,blow);
             DeathClientRpc(point,split,a,b,c,blow);
             CancelAttack();ResetSlimeSwarm();ClearPlanetControl();
+            if(IsCibarius) DismissCibariusMinions();
             if(RunDirector.Instance)
             {
                 foreach(var player in RunDirector.Players) player.NotifyPlanetEnemyDeath(point);
@@ -744,6 +745,6 @@ namespace Astral
         [ClientRpc] void ImpactClientRpc(Vector3 position,float size) => ImpactClientRpcLocal(position,size);
         public override void OnNetworkDespawn()
         { Live.Remove(this);Health.OnValueChanged-=SlimeHealthChanged;SlimeSwarm.OnValueChanged-=OnSlimeSwarm;ResetSlimeSwarm();ClearPlanetControl();if(IsServer && RunDirector.Instance) RunDirector.Instance.Attacks.Release(NetworkObjectId,Now); Role.OnValueChanged-=OnRole;Boss.OnValueChanged-=OnBoss;if(warning) { Destroy(warning.sharedMaterial);Destroy(warning.gameObject); }if(beam) { Destroy(beam.sharedMaterial);Destroy(beam.gameObject); } }
-        public override void OnDestroy() { Live.Remove(this);if(bodyRenderer && bodyRenderer.sharedMaterial) Destroy(bodyRenderer.sharedMaterial);base.OnDestroy(); }
+        public override void OnDestroy() { Live.Remove(this);DestroyCibariusAnchor();if(bodyRenderer && bodyRenderer.sharedMaterial) Destroy(bodyRenderer.sharedMaterial);base.OnDestroy(); }
     }
 }

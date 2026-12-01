@@ -42,6 +42,7 @@ namespace Astral
             AssignZones();fogInitialized=false;
             PrepareLandscape(seed);
             BuildLandscape();
+            BuildLiquids();
             var rng=new System.Random(state.DressingSeed);
             for(int i=0;i<Layout.Rooms.Count;i++)
             {

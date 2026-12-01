@@ -77,6 +77,8 @@ namespace Astral
             if(world.NearStation(ActivityStation.Merchant,p,AstralPlayer.StationReach)) prompt="E · Торговец звёзд";
             else if(world.NearStation(ActivityStation.Altar,p,AstralPlayer.StationReach)) prompt="E · Алтарь жертв";
             else if(!run.TrapChestOpened.Value && world.NearStation(ActivityStation.TrapChest,p,2.8f)) prompt="E · Открыть сундук";
+            else if(!run.TrialStarted(world.RoomOfKind(RoomKind.Trial)) && world.NearStation(ActivityStation.Trial,p,AstralPlayer.StationReach))
+                prompt=run.ActiveEncounters.Value!=0 ? "Сначала закончи бой" : "E · Начать испытание: "+RunDirector.TrialWaves+" волны на время";
             if(prompt!=null) LabelShadow(new Rect(width*.5f-230,height*.62f,460,36),prompt,centered);
         }
 
@@ -97,7 +99,8 @@ namespace Astral
             {
                 int room=world.EncounterRoomAt(Player.transform.position);
                 var kind=room>=0 ? world.Layout.Rooms[room].Kind : RoomKind.Combat;
-                if(kind==RoomKind.Traps && !run.TrapChestOpened.Value) line="Галерея ловушек · дойди до сундука";
+                if(kind==RoomKind.Trial && !run.TrialStarted(room)) line="Испытание · подойди к знаку в центре и нажми E, если хочешь его пройти";
+                else if(kind==RoomKind.Traps && !run.TrapChestOpened.Value) line="Арена ловушек · проберись к сундуку между шипами и лазерами";
                 else if(kind==RoomKind.Merchant) line="Торговец звёзд · пыль, звёзды и обмен";
                 else if(kind==RoomKind.Altar) line="Алтарь · жертва за звезду или благословение";
             }
@@ -144,7 +147,7 @@ namespace Astral
                 Fill(new Rect(area.x,y,area.width,58),new Color(.06f,.09f,.14f,.9f));
                 Fill(new Rect(area.x+10,y+14,30,30),stars[stock[slot]].Tint);
                 Text(area.x+54,y+6,420,28,StarLabel(spec),body);
-                Text(area.x+54,y+32,420,22,stars[stock[slot]].Description,small);
+                InlineText(new Rect(area.x+54,y+32,420,22),spec.Kind==ItemKind.Planet ? PlanetNeeds(spec) : stars[stock[slot]].Description,small);
                 if(Click(new Rect(area.xMax-230,y+8,220,42),sold ? "Продано" : "Купить · "+price,!sold,!sold && Player.Dust.Value>=price)) Player.BuyStar(slot);
                 y+=66;
             }

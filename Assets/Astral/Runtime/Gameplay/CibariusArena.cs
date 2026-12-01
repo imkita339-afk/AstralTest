@@ -5,18 +5,19 @@ using UnityEngine;
 namespace Astral
 {
     // Cibarius, the God of Blight: the boss at the end of the last mycelium floor of a stage.
-    // Return his ring: three root supports, a mycelium strip from each across the arena and a reflector at the
-    // end of each strip. The swing shows which sector the wave goes to; a player standing on that sector's
-    // reflector when the wave arrives sends it back along the strip into the support. A missed ring leaves
-    // spores on that sector's floor that slowly fade.
-    //   Phase 1 (100-60%): one sector per ring. Two waves returned through different supports (each one dims
-    //     after its hit) bring the bell down to melee height: the damage window. The supports relight after.
-    //   Phase 2 (60-15%): a series of two rings, marked in advance by one and two notches on the floor. Both
-    //     waves of one series must come back; the interval is a plain run from reflector to reflector. A broken
-    //     series picks a new pair; dealt damage stays.
-    //   Phase 3 (15-0%): spores burst into two sectors, the bell rings over the third. Its returned wave clears a
-    //     path from the reflector to the centre and splits the bell, which falls on its side near the floor.
-    public enum CibariusMode : byte { Rest, Ring, Sag, Window, Rise }
+    // He walks the arena after the heroes and strikes with his limbs (each stomp is marked on the floor first).
+    // Every lost quarter of his health he walks back to his mark and runs the ring puzzle there, calling fauna of
+    // his biome to get in the way: three root supports, a mycelium strip from each across the arena and a large
+    // reflector at the end of each strip. He stomps a foot toward the reflector to stand on and sends a wave out
+    // in every direction; a hero on that reflector when the wave arrives sends it back along the strip into the
+    // support, which stuns him: the bell comes down to melee height and takes extra damage. Anyone else the front
+    // crosses is hit unless they jump it. A missed wave leaves spores on that sector. Two misses in a row enrage
+    // him: he walks off his mark and fights faster and harder for a while before he tries the puzzle again.
+    //   At 75%: one stomp, one wave.
+    //   At 50%: a series of two stomps, marked by one and two notches; both waves must come back.
+    //   At 25%: spores burst into two sectors, the wave of the third must come back; it clears a path and splits
+    //     the bell, which falls on its side near the floor. Then he fights on foot to the end.
+    public enum CibariusMode : byte { Rest, Ring, Sag, Window, Rise, Roam, Gather }
 
     public struct CibariusState : INetworkSerializeByMemcpy
     {
@@ -40,6 +41,16 @@ namespace Astral
         public double Spore0,Spore1,Spore2;
         public byte PathSector;
         public double PathAt;
+        // Misses in a row of the current puzzle, and whether he is enraged (until the next solved puzzle).
+        public byte Mistakes,Rage;
+        public double RageUntil;
+        // His mark: where the arena lies and which way it faces.
+        public Vector3 Home;
+        public float HomeYaw;
+        // The current limb strike: which support's foot, from when, landing when and where.
+        public byte LimbLeg;
+        public double LimbFrom,LimbAt;
+        public Vector3 LimbPoint;
 
         public const byte NoSector=255;
         public double SporeAt(int sector) => sector==0 ? Spore0 : sector==1 ? Spore1 : Spore2;
@@ -52,9 +63,9 @@ namespace Astral
         public const string Id="cibarius";
         // Model units to metres: the idol stands about 7.5 m tall.
         public const float ModelScale=8;
-        public const float ReflectorRadius=11.5f,ReflectorReach=2.2f,StripWidth=1.6f,SectorHalfAngle=60;
+        public const float ReflectorRadius=12.5f,ReflectorReach=3.4f,StripWidth=2.4f,SectorHalfAngle=60;
         public const float WaveStart=2.4f,WaveSpeed=10,WaveBand=1.5f,ReturnSpeed=16;
-        public const float SporeInner=2.2f,SporeOuter=ReflectorRadius-1.3f,SporeFull=6,SporeGone=16,PathHalfWidth=1.7f;
+        public const float SporeInner=2.2f,SporeOuter=ReflectorRadius-1.3f,SporeFull=6,SporeGone=16,PathHalfWidth=2.2f;
         public const float WaveDamage=17,SporeTick=.5f,SporeDamage=2.5f,BurstDamage=10;
         public const float Windup1=2.4f,Windup2=2.6f,Windup3=2.8f,Recovery=1.1f;
         public const float SagTime=1.1f,WindowTime=6,CrackedWindowTime=7,RiseTime=1.7f;
@@ -66,6 +77,15 @@ namespace Astral
         public static float WaveTravel => (ReflectorRadius-WaveStart)/WaveSpeed;
         public static float ReturnTravel => (ReflectorRadius-FootRadius)/ReturnSpeed;
         public const float Phase2At=.6f,Phase3At=.15f;
+        // A ring puzzle every quarter of his health: at 75%, 50% and 25%.
+        public const int Puzzles=3;
+        public const float PuzzleStep=.25f;
+        public static float Threshold(int puzzle) => 1-PuzzleStep*Mathf.Clamp(puzzle,0,Puzzles);
+        // On foot: walking, the limb strikes, and the rage after two missed waves.
+        public const float WalkSpeed=1.9f,RageWalkSpeed=3.4f,GatherSpeed=5.5f;
+        public const float LimbReach=6.5f,LimbRadius=2.8f,RageLimbRadius=3.4f,LimbDamage=15,RageLimbDamage=21;
+        public const float LimbWindup=1.1f,RageLimbWindup=.72f,LimbRest=2.6f,RageLimbRest=1.15f;
+        public const float RageTime=11,WindowBonus=1.35f;
         // Window bell: centre height and distance from the trunk axis.
         public const float BellLowHeight=1.25f,BellLowRadius=1.9f,BellCrackedRadius=3.5f,BellCrackedHeight=.75f,BellRadius=.95f;
         // Where the health bar and generic targeting look: the trunk under the cap.

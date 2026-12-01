@@ -152,7 +152,7 @@ namespace Astral
                 float angle=(float)rng.NextDouble()*Mathf.PI*2, r=(8+(float)rng.NextDouble()*6)*RoomWidthScale;
                 float x=Mathf.Cos(angle)*r,z=Mathf.Sin(angle)*r;
                 Vector3 q=SurfacePoint(p+new Vector3(x,0,z));
-                if(!OnLandscape(q,2) || NearRoute(q,4*RoomWidthScale)) continue;
+                if(!OnLandscape(q,2) || NearRoute(q,4*RoomWidthScale) || InActivityClearing(room,q)) continue;
                 if(biome.Id==BiomeId.StarCemetery)
                 {
                     // Low dunes, partly buried coffins, and vertical soul trails.

@@ -21,7 +21,7 @@ namespace Astral
         public IEnumerable<Vector3[]> LandscapePaths => paths.Values;
         public void PrepareLandscape(int seed)
         {
-            paths.Clear();sitePositions=new Vector3[Layout.Rooms.Count];siteRadii=new float[sitePositions.Length];
+            paths.Clear();pools.Clear();sitePositions=new Vector3[Layout.Rooms.Count];siteRadii=new float[sitePositions.Length];
             var rng=new System.Random(TowerRoute.Seed(seed,0,0,7));
             for(int i=0;i<sitePositions.Length;i++)
             {
@@ -38,8 +38,10 @@ namespace Astral
                 for(int k=0;k<points.Length;k++) { float t=k/(float)(points.Length-1);points[k]=SurfacePoint(Vector3.Lerp(a,b,t)+side*Mathf.Sin(t*Mathf.PI)*bend); }
                 paths[(i,n)]=points;
             }
+            PlacePools(seed);
         }
-        public float HeightAt(Vector3 point)
+        public float HeightAt(Vector3 point) => pools.Count==0 ? BaseHeightAt(point) : ApplyPools(point,BaseHeightAt(point));
+        float BaseHeightAt(Vector3 point)
         {
             float nearest=float.MaxValue;Vector3 center=Vector3.zero;
             foreach(var site in sitePositions)
