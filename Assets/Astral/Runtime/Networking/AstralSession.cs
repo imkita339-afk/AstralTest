@@ -38,7 +38,8 @@ namespace Astral
                 if(args[i]=="-astralBiome" && int.TryParse(args[i+1],out int biome)) ForcedBiome=biome;
             }
             // -astralBoss: straight into a solo run on Cibarius's floor, at the door of his arena.
-            if(System.Array.IndexOf(args,"-astralBoss")>=0) gameObject.AddComponent<BossQuickStart>();
+            int bossArg=System.Array.IndexOf(args,"-astralBoss");
+            if(bossArg>=0) gameObject.AddComponent<BossQuickStart>().Karax=bossArg+1<args.Length && args[bossArg+1].ToLowerInvariant()=="karax";
             ReducedEffects=PlayerPrefs.GetInt("Astral.ReducedEffects",Catalog.ReducedEffects ? 1 : 0)!=0;
             Application.runInBackground=true;
             QualitySettings.vSyncCount=1;

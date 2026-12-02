@@ -302,6 +302,7 @@ namespace Astral
             }
             if(Input.GetKeyDown(KeyCode.F)) GuardServerRpc();
             if(Input.GetKeyDown(KeyCode.E)) Interact();
+            ReadKaraxInput();
             if(Input.GetKeyDown(KeyCode.Q)) RecallServerRpc();
         }
         void ApplyGravity()

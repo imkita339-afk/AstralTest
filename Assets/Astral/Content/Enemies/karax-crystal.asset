@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c91cce631f7e05d4ea6d2ea6d113a281, type: 3}
+  m_Name: karax-crystal
+  m_EditorClassIdentifier: Astral.Runtime::Astral.EnemyAsset
+  Id: karax-crystal
+  Archetype: 15
+  BodySize: 1.2
+  HoverHeight: 0
+  AreaRadius: 2.3
+  LineWidth: 0.65
+  AttackLength: 6
+  TravelTime: 0.7
+  ChargeSpeed: 14
+  JumpHeight: 3
+  RecoilDistance: 1
+  SectorAngle: 110
+  WindupMultiplier: 1
+  AimLead: 0.9
+  PreferredRange: 6
+  MaxLeadDistance: 6
+  AwarenessRange: 40
+  RepositionInterval: 0.4
+  Role: 0
+  TacticalSpeedMultiplier: 1.5
+  RecoveryMultiplier: 0.8
+  DisplayName: "Кристалл Бездны"
+  Health: 34
+  Speed: 1
+  Reach: 1
+  Damage: 1
+  AttackStats:
+    Gravis: 5
+    Reson: 5
+    Totum: 5
+    Lux: 5
+  DamageScaling:
+    Gravis: 0.03
+    Reson: 0.03
+    Totum: 0.03
+    Lux: 0.03
+  Windup: 1
+  Recovery: 1
+  Tint: {r: 0.6, g: 0.35, b: 1, a: 1}
+  Description: "Втягивает лежащие рядом частицы. Разбей его, чтобы вернуть их."

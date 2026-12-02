@@ -29,6 +29,10 @@ namespace Astral
             EnemyArchetype.MushroomEye => new Color(.8f,.4f,1,1),
             EnemyArchetype.CoilRobot => new Color(.45f,.68f,1,1),
             EnemyArchetype.Cibarius => new Color(.66f,.9f,.38f,1),
+            EnemyArchetype.Karax => new Color(.72f,.5f,1,1),
+            EnemyArchetype.KaraxHound => new Color(.42f,.86f,1,1),
+            EnemyArchetype.KaraxShield => new Color(1,.78f,.32f,1),
+            EnemyArchetype.KaraxCrystalbearer => new Color(.74f,.4f,1,1),
             _ => new Color(1,.5f,.3f,1)
         };
         internal static Color Hot(byte style) => Color.Lerp(Tint(style),Color.white,.55f);

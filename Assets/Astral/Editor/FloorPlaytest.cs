@@ -174,7 +174,7 @@ namespace Astral.Editor
             yield return Until(()=>Director.Phase.Value==RunPhase.Sanctuary);
             Player.TeleportOwnerClientRpc(World.PortalPosition);yield return Until(()=>Director.Phase.Value==RunPhase.Combat);
             var pool=AstralSession.Instance.Catalog.Biome(World.RoomBiome(World.Layout.End)).Enemies;
-            Check(Director.ActiveRoom.Value==World.Layout.End && Enemies.Length>0 && Enemies.All(e=>pool.Contains(e.Spec) || e.Spec.Archetype==EnemyArchetype.Cibarius),
+            Check(Director.ActiveRoom.Value==World.Layout.End && Enemies.Length>0 && Enemies.All(e=>pool.Contains(e.Spec) || e.Spec.Archetype==EnemyArchetype.Cibarius || e.Spec.Archetype>=EnemyArchetype.Karax),
                 "final encounter spawns the current biome's enemies (or the stage boss)");
             foreach(var enemy in Enemies)
             {
@@ -182,6 +182,11 @@ namespace Astral.Editor
                 if(enemy.Spec.Archetype==EnemyArchetype.Cibarius)
                     enemy.Cibarius.Value=new CibariusState{Phase=4,Mode=CibariusMode.Window,ModeAt=Unity.Netcode.NetworkManager.Singleton.ServerTime.Time,
                         Home=enemy.transform.position,HomeYaw=enemy.transform.eulerAngles.y,First=CibariusState.NoSector,Second=CibariusState.NoSector,PathSector=CibariusState.NoSector};
+                if(enemy.Spec.Archetype==EnemyArchetype.Karax)
+                {
+                    var k=enemy.Karax.Value;double now=Unity.Netcode.NetworkManager.Singleton.ServerTime.Time;
+                    k.Phase=4;k.Mode=KaraxMode.Exposed;k.ModeAt=now;k.ExposedUntil=now+30;enemy.Karax.Value=k;
+                }
                 enemy.TakeDamage(100000);
             }
             yield return Until(()=>Director.Phase.Value==RunPhase.Sanctuary);

@@ -1,0 +1,473 @@
+"""Rig Karax, the Orbit Devourer, and his three minions (AstralEnemy.Karax / KaraxRig / KaraxMinionRig).
+
+Run:
+  blender.exe -b --factory-startup --python Tools/Blender/rig_karax.py -- <karax.fbx> <minions.glb> <project root>
+
+Writes:
+  Assets/Astral/Resources/Karax/          - Karax.fbx, Karax.rig.json, Textures/ (albedo, normal, metal/gloss, emission)
+  Assets/Astral/Resources/KaraxMinions/   - KaraxHound.fbx, KaraxShield.fbx, KaraxCrystal.fbx (+ .rig.json), Textures/
+  SourceArt/Karax/                        - sources, *_rig.blend, rig_report.json, preview_*.png
+
+Karax is one fused surface (front = -Y): a stone dome, two claws in front, two eye stalks and ten walking legs.
+Everything is found geometrically, from the ten feet that touch the ground:
+  legs   - an axis is traced from each foot back under the dome; vertices near it (below the dome rim) follow it;
+           each splits at its knee (the axis' highest point) into Leg_<i>_Upper / Leg_<i>_Lower, Leg_<i>_Tip marks the foot;
+  claws  - the two big pieces outside the dome above the legs, with the arm back to a shoulder under the dome;
+  eyes   - the stalks over the dome; shell plates - the lower sides of the dome (Shell_L/R hinge near the top, so
+           the game can lift them and expose the core); Core / Flank_L / Flank_R / Front are weightless markers.
+The minion sheet holds three crabs (hound, shield bearer with a separate shield claw, crystal bearer): every leg that
+reaches the ground gets one bone at its hip (Leg_<i>, tip marker Leg_<i>_Tip), other limbs are Claw_<i>, the shield
+piece is Shield and what rises above the crystal bearer's back is Crystal.
+"""
+import bpy, bmesh, sys, json, math, shutil
+from pathlib import Path
+import numpy as np
+from mathutils import Vector, Matrix
+
+argv = sys.argv[sys.argv.index('--') + 1:]
+BOSS_SRC, SHEET_SRC, ROOT = Path(argv[0]).resolve(), Path(argv[1]).resolve(), Path(argv[2]).resolve()
+RES = ROOT / 'Assets/Astral/Resources'
+SRC = ROOT / 'SourceArt/Karax'
+for d in (RES / 'Karax/Textures', RES / 'KaraxMinions/Textures', SRC / 'Textures'):
+    d.mkdir(parents=True, exist_ok=True)
+shutil.copy2(BOSS_SRC, SRC / 'Karax_source.fbx')
+shutil.copy2(SHEET_SRC, SRC / 'KaraxMinions_source.glb')
+report = {}
+
+
+def smooth(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def load(path):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    if str(path).lower().endswith('.fbx'):
+        bpy.ops.import_scene.fbx(filepath=str(path))
+    else:
+        bpy.ops.import_scene.gltf(filepath=str(path))
+    scene = bpy.context.scene
+    obj = [o for o in scene.objects if o.type == 'MESH'][0]
+    mw = obj.matrix_world.copy(); obj.parent = None
+    obj.data.transform(mw); obj.matrix_world = Matrix.Identity(4)
+    for o in list(scene.objects):
+        if o is not obj: bpy.data.objects.remove(o)
+    return obj
+
+
+def arrays(obj):
+    me = obj.data; n = len(me.vertices)
+    V = np.empty(n * 3, np.float32); me.vertices.foreach_get('co', V); V = V.reshape(-1, 3).astype(np.float64)
+    key = np.round(V / 1e-5).astype(np.int64)
+    _, uid = np.unique(key, axis=0, return_inverse=True); uid = uid.ravel()
+    ev = np.empty(len(me.edges) * 2, np.int32); me.edges.foreach_get('vertices', ev)
+    E = np.unique(np.sort(uid[ev.reshape(-1, 2)], 1), axis=0); E = E[E[:, 0] != E[:, 1]]
+    nu = uid.max() + 1
+    U = np.zeros((nu, 3)); np.add.at(U, uid, V); U /= np.bincount(uid, minlength=nu)[:, None]
+    return V, uid, E, U
+
+
+def components(mask, E, nu):
+    par = np.arange(nu)
+    def find(a):
+        r = a
+        while par[r] != r: r = par[r]
+        while par[a] != r: par[a], a = r, par[a]
+        return r
+    for a, b in E[mask[E[:, 0]] & mask[E[:, 1]]]:
+        ra, rb = find(a), find(b)
+        if ra != rb: par[ra] = rb
+    idx = np.where(mask)[0]
+    if len(idx) == 0: return []
+    roots = np.array([find(i) for i in idx])
+    labels, counts = np.unique(roots, return_counts=True)
+    return [idx[roots == labels[k]] for k in np.argsort(-counts)]
+
+
+def polyline_distance(P, pts):
+    """Distance from each point of P to the polyline pts, and the arc length (0..1) of the nearest point."""
+    best = np.full(len(P), np.inf); along = np.zeros(len(P))
+    lengths = [np.linalg.norm(pts[k + 1] - pts[k]) for k in range(len(pts) - 1)]
+    total = max(sum(lengths), 1e-9); acc = 0
+    for k in range(len(pts) - 1):
+        a, b = pts[k], pts[k + 1]; ab = b - a; L = max(lengths[k], 1e-9)
+        t = np.clip(((P - a) @ ab) / (L * L), 0, 1)
+        d = np.linalg.norm(P - (a + t[:, None] * ab), axis=1)
+        better = d < best
+        best[better] = d[better]; along[better] = (acc + t[better] * L) / total
+        acc += L
+    return best, along
+
+
+# ------------------------------------------------------------------ textures
+def texture_roles(obj):
+    roles = {}
+    mat = obj.active_material
+    for node in mat.node_tree.nodes:
+        if node.type != 'TEX_IMAGE' or not node.image: continue
+        name = node.image.name.lower()
+        link = node.outputs['Color'].links[0] if node.outputs['Color'].links else None
+        if 'normal' in name or (link and link.to_node.type == 'NORMAL_MAP'): role = 'Normal'
+        elif 'rough' in name: role = 'Roughness'
+        elif 'metal' in name: role = 'Metallic' if 'rough' not in name else 'MetallicRoughness'
+        elif link and link.to_socket.name == 'Base Color': role = 'BaseColor'
+        elif link and link.to_node.type == 'SEPARATE_COLOR' or (link and 'Metallic' in link.to_socket.name): role = 'MetallicRoughness'
+        else: role = 'BaseColor' if 'BaseColor' not in roles else 'MetallicRoughness'
+        roles[role] = node.image
+    # glTF: one packed metallic-roughness image feeds a separate-colour node.
+    for img in bpy.data.images:
+        if img.size[0] == 0 or img in roles.values(): continue
+        if 'MetallicRoughness' not in roles and 'Metallic' not in roles: roles['MetallicRoughness'] = img
+    return roles
+
+
+def pixels(img, size):
+    copy = img.copy()
+    if copy.size[0] != size: copy.scale(size, size)
+    px = np.empty(size * size * 4, np.float32); copy.pixels.foreach_get(px)
+    bpy.data.images.remove(copy)
+    return px.reshape(-1, 4)
+
+
+def save_png(px, size, path, alpha=False):
+    img = bpy.data.images.new(path.stem, size, size, alpha=alpha)
+    img.pixels.foreach_set(px.astype(np.float32).ravel())
+    img.filepath_raw = str(path); img.file_format = 'PNG'; img.save()
+    bpy.data.images.remove(img)
+
+
+def save_jpg(px, size, path):
+    img = bpy.data.images.new(path.stem, size, size)
+    img.pixels.foreach_set(px.astype(np.float32).ravel())
+    img.filepath_raw = str(path); img.file_format = 'JPEG'
+    bpy.context.scene.render.image_settings.quality = 92
+    img.save(); bpy.data.images.remove(img)
+
+
+def export_textures(obj, out, prefix, size=2048):
+    roles = texture_roles(obj)
+    print(prefix, 'texture roles', {k: v.name for k, v in roles.items()})
+    base = pixels(roles['BaseColor'], size)
+    save_jpg(base, size, out / f'{prefix}_BaseColor.jpg')
+    if 'Normal' in roles:
+        save_jpg(pixels(roles['Normal'], size), size, out / f'{prefix}_Normal.jpg')
+    # Unity Standard: metal in R, smoothness in A.
+    if 'MetallicRoughness' in roles:
+        mr = pixels(roles['MetallicRoughness'], size)
+        metal, rough = mr[:, 2], mr[:, 1]
+    else:
+        metal = pixels(roles['Metallic'], size)[:, 0] if 'Metallic' in roles else np.zeros(len(base))
+        rough = pixels(roles['Roughness'], size)[:, 0] if 'Roughness' in roles else np.full(len(base), .7)
+    ms = np.stack([metal, metal, metal, 1 - rough], 1)
+    save_png(ms, size, out / f'{prefix}_MetallicGloss.png', alpha=True)
+    # Emission: the cosmic core seen through the cracks (saturated violet-blue and its stars).
+    r_, g_, b_ = base[:, 0], base[:, 1], base[:, 2]
+    violet = smooth((b_ - (r_ + g_) * .5 - .1) / .2) * smooth((b_ - .18) / .2)
+    star = smooth((np.minimum(np.minimum(r_, g_), b_) - .8) / .15) * violet.reshape(size, size).astype(bool).ravel()
+    glow = np.clip(np.stack([r_ * violet + star, g_ * violet + star, b_ * violet + star, np.ones_like(r_)], 1), 0, 1)
+    save_png(glow, size, out / f'{prefix}_Emission.png')
+    return roles
+
+
+# ------------------------------------------------------------------ armature + export
+def build(obj, name, bones, weights, out, rig, markers, uid):
+    """bones: name -> (head, tail, parent). markers: weightless bones, same format.
+    weights are per welded vertex (uid maps mesh vertices to them)."""
+    weights = {k: np.asarray(w, float)[uid] for k, w in weights.items()}
+    scene = bpy.context.scene
+    obj.name = obj.data.name = name
+    arm_data = bpy.data.armatures.new(name + '_Armature')
+    arm = bpy.data.objects.new(name + '_Armature', arm_data); scene.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='EDIT')
+    eb = arm_data.edit_bones
+    r = eb.new('Root'); r.head = Vector((0, 0, 0)); r.tail = Vector((0, 0.05, 0)); r.use_deform = False
+    allb = list(bones.items()) + list(markers.items())
+    for bname, (head, tail, parent) in allb:
+        e = eb.new(bname); e.head = Vector(tuple(head)); e.tail = Vector(tuple(tail))
+        if (e.tail - e.head).length < 1e-3: e.tail = e.head + Vector((0, 0, 0.02))
+        e.use_deform = bname not in markers
+    for bname, (head, tail, parent) in allb:
+        eb[bname].parent = eb[parent] if parent and parent in eb else r
+    for e in eb: e.align_roll(Vector((0, 0, 1)) if abs((e.tail - e.head).normalized().z) < .9 else Vector((0, -1, 0)))
+    bpy.ops.object.mode_set(mode='OBJECT')
+    total = np.clip(sum(w for k, w in weights.items() if k != 'Body'), 0, None)
+    over = total > 1
+    for k, w in weights.items():
+        if k != 'Body': w[over] /= total[over]
+    weights['Body'] = 1 - np.clip(sum(w for k, w in weights.items() if k != 'Body'), 0, 1)
+    for bname, w in weights.items():
+        g = obj.vertex_groups.new(name=bname)
+        for value in np.unique(np.round(w[w > 0.002], 3)):
+            g.add(np.where(np.abs(np.round(w, 3) - value) < 1e-6)[0].tolist(), float(value), 'REPLACE')
+    obj.parent = arm
+    obj.modifiers.new('Armature', 'ARMATURE').object = arm
+    for o in scene.objects: o.select_set(o in (obj, arm))
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.export_scene.fbx(filepath=str(out / f'{name}.fbx'), use_selection=True, object_types={'ARMATURE', 'MESH'},
+                             apply_unit_scale=True, apply_scale_options='FBX_SCALE_ALL', axis_forward='-Z', axis_up='Y',
+                             add_leaf_bones=False, bake_anim=False, path_mode='STRIP', embed_textures=False, use_tspace=True)
+    (out / f'{name}.rig.json').write_text(json.dumps(rig, indent=1), encoding='utf8')
+    bpy.ops.wm.save_as_mainfile(filepath=str(SRC / f'{name}_rig.blend'))
+    infl = np.array([len(v.groups) for v in obj.data.vertices])
+    report[name] = {'vertices': len(obj.data.vertices), 'bones': ['Root'] + [b for b, _ in allb],
+                    'weighted': {k: int((w > .5).sum()) for k, w in weights.items()},
+                    'max_influences': int(infl.max()), 'unweighted_vertices': int((infl == 0).sum())}
+    return arm
+
+
+def preview(arm, name, poses, size):
+    """Render the rig in a test pose (bone -> (axis, degrees)) to check the weights."""
+    scene = bpy.context.scene
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='POSE')
+    for bname, (axis, deg) in poses.items():
+        pb = arm.pose.bones.get(bname)
+        if pb: pb.rotation_mode = 'XYZ'; pb.rotation_euler = Vector(axis) * math.radians(deg)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    scene.render.engine = 'BLENDER_EEVEE'
+    scene.render.resolution_x = scene.render.resolution_y = 700
+    w = bpy.data.worlds.new('w'); w.color = (.3, .3, .33); scene.world = w
+    ld = bpy.data.lights.new('sun', 'SUN'); ld.energy = 4
+    lo = bpy.data.objects.new('sun', ld); scene.collection.objects.link(lo); lo.rotation_euler = (.7, .2, .5)
+    cd = bpy.data.cameras.new('cam'); co = bpy.data.objects.new('cam', cd); scene.collection.objects.link(co); scene.camera = co
+    for i, (az, el) in enumerate([(30, 28), (200, 35)]):
+        a, e = math.radians(az), math.radians(el); d = size * 2.2
+        target = Vector((0, 0, size * .2))
+        co.location = target + Vector((d * math.cos(e) * math.sin(a), -d * math.cos(e) * math.cos(a), d * math.sin(e)))
+        co.rotation_euler = (target - co.location).to_track_quat('-Z', 'Y').to_euler()
+        scene.render.filepath = str(SRC / f'preview_{name}_{i}.png'); bpy.ops.render.render(write_still=True)
+
+
+def p3(v): return {'x': round(float(v[0]), 5), 'y': round(float(v[1]), 5), 'z': round(float(v[2]), 5)}
+
+
+# ================================================================== Karax
+obj = load(BOSS_SRC)
+export_textures(obj, RES / 'Karax/Textures', 'Karax')
+V, uid, E, U = arrays(obj); nu = len(U)
+feet = [c for c in components(U[:, 2] < 0.02, E, nu) if len(c) > 3]
+assert len(feet) == 10, f'expected ten feet, found {len(feet)}'
+center = np.mean([U[c].mean(0) for c in feet], 0); center[2] = U[:, 2].min()
+V -= center; U -= center
+obj.data.vertices.foreach_set('co', V.astype(np.float32).ravel()); obj.data.update()
+X, Y, Z = U[:, 0], U[:, 1], U[:, 2]
+R = np.hypot(X, Y); TH = np.arctan2(Y, X)
+height = float(Z.max())
+DOME_R = 0.335          # the dome's rim (its radius from the feet centre)
+DOME_LOW = 0.2          # legs live below this height outside the body
+BODY_R = 0.23           # weights fade into the body inside this radius
+
+# Eyes: the two stalks above the dome, in front.
+top = (Z > 0.37) & (R < DOME_R - .02) & (Y < 0)
+eyes = [c for c in components(top, E, nu) if len(c) > 40][:2]
+assert len(eyes) == 2, f'expected two eye stalks, found {len(eyes)}'
+eyes.sort(key=lambda c: X[c].mean())        # left (-X) first
+eye_xy = [U[c][:, :2].mean(0) for c in eyes]
+eye_top = [float(Z[c].max()) for c in eyes]
+
+# Claws: the two big pieces outside the dome above the legs.
+outside = (R > DOME_R) & (Z > DOME_LOW)
+hands = [c for c in components(outside, E, nu) if len(c) > 200][:2]
+assert len(hands) == 2, f'expected two claws, found {len(hands)}'
+hands.sort(key=lambda c: X[c].mean())
+claw_lines = []
+for c in hands:
+    hc = U[c].mean(0)
+    ang = math.atan2(hc[1], hc[0])
+    d = np.array([math.cos(ang), math.sin(ang), 0])
+    shoulder = d * (BODY_R - .02) + np.array([0, 0, .17])
+    arm_band = (np.abs(((TH - ang + math.pi) % (2 * math.pi)) - math.pi) < .35) & (R > DOME_R - .06) & (R < DOME_R + .03) & (Z > .12) & (Z < .3)
+    elbow = U[arm_band].mean(0) if arm_band.sum() > 5 else (shoulder + hc) / 2
+    far = U[c][np.argmax(np.linalg.norm(U[c][:, :2] - shoulder[:2], axis=1))]
+    claw_lines.append(np.array([shoulder, elbow, hc, far]))
+
+# Legs: trace an axis inward from each foot.
+foot_pts = [U[c].mean(0) for c in feet]
+order = np.argsort([((math.atan2(f[1], f[0]) + math.pi / 2) % (2 * math.pi)) for f in foot_pts])   # from the front, counter-clockwise
+feet = [feet[k] for k in order]; foot_pts = [foot_pts[k] for k in order]
+leg_lines, knees = [], []
+claw_hand = np.zeros(nu, bool)
+for c in hands: claw_hand[c] = True
+for f in foot_pts:
+    ang = math.atan2(f[1], f[0]); rf = math.hypot(f[0], f[1])
+    near = (np.abs(((TH - ang + math.pi) % (2 * math.pi)) - math.pi) < math.radians(12)) & (Z < DOME_LOW) & ~claw_hand
+    pts = []
+    for r in np.arange(BODY_R, rf, .025):
+        m = near & (R >= r) & (R < r + .025)
+        if m.sum() > 3: pts.append(U[m].mean(0))
+    tip = np.array([f[0], f[1], 0.0])
+    pts = [p for p in pts if np.linalg.norm(p[:2]) < rf - .015] + [tip]
+    if len(pts) < 3: pts = [np.array([math.cos(ang) * BODY_R, math.sin(ang) * BODY_R, .14]), (pts[0] + tip) / 2, tip]
+    pts = np.array(pts)
+    inner = pts[1:-1]
+    k = 1 + int(np.argmax(inner[:, 2])) if len(inner) else 1
+    if k <= 1 or k >= len(pts) - 1: k = len(pts) // 2
+    leg_lines.append(pts); knees.append(k)
+
+# Distances of every outer vertex to each limb.
+P = U
+outer = R > BODY_R - .02
+D = np.full((len(P), 12), np.inf); A = np.zeros((len(P), 12))
+for i, pts in enumerate(leg_lines): D[outer, i], A[outer, i] = polyline_distance(P[outer], pts)
+for j, pts in enumerate(claw_lines): D[outer, 10 + j], A[outer, 10 + j] = polyline_distance(P[outer], pts)
+nearest = np.argmin(D, 1); dmin = D[np.arange(len(P)), nearest]
+eye_w = []
+for j, c in enumerate(eyes):
+    lateral = np.linalg.norm(U[:, :2] - eye_xy[j], axis=1)
+    eye_w.append(smooth((Z - .3) / .04) * smooth((.075 - lateral) / .02) * (Y < .05))
+eyes_total = np.clip(eye_w[0] + eye_w[1], 0, 1)
+
+weights, bones, markers = {}, {}, {}
+leg_fade = smooth((R - BODY_R) / .05)
+for i, pts in enumerate(leg_lines):
+    mine = (nearest == i) & (dmin < .075) & (Z < DOME_LOW + .01) & outer & ~claw_hand
+    w = np.where(mine, leg_fade, 0.0) * (1 - eyes_total)
+    k = knees[i]
+    seg = [np.linalg.norm(pts[s + 1] - pts[s]) for s in range(len(pts) - 1)]
+    kneet = sum(seg[:k]) / max(sum(seg), 1e-9)
+    lower = smooth((A[:, i] - (kneet - .06)) / .12)
+    weights[f'Leg_{i}_Upper'] = w * (1 - lower)
+    weights[f'Leg_{i}_Lower'] = w * lower
+    hip, knee, tip = pts[0], pts[k], pts[-1]
+    bones[f'Leg_{i}_Upper'] = (hip, knee, 'Body')
+    bones[f'Leg_{i}_Lower'] = (knee, tip, f'Leg_{i}_Upper')
+    markers[f'Leg_{i}_Tip'] = (tip, tip + np.array([0, 0, .02]), f'Leg_{i}_Lower')
+side = ['L', 'R']
+for j, pts in enumerate(claw_lines):
+    # The dome's own rim stays with the body: only the arm under it and the claw outside it follow.
+    rim = (R < DOME_R + .015) & (Z > .2)
+    mine = ((nearest == 10 + j) & (dmin < .16) & outer & ~rim) | np.isin(np.arange(nu), hands[j])
+    # The claw bends at its elbow, just outside the dome: the arm under the dome stays with the body.
+    w = np.where(mine, smooth((R - (DOME_R - .05)) / .08), 0.0) * (1 - eyes_total)
+    weights[f'Claw_{side[j]}'] = w
+    bones[f'Claw_{side[j]}'] = (pts[1], pts[2], 'Body')
+    markers[f'Claw_{side[j]}_Tip'] = (pts[3], pts[3] + np.array([0, 0, .02]), f'Claw_{side[j]}')
+for j in range(2):
+    weights[f'Eye_{side[j]}'] = eye_w[j]
+    base = np.array([eye_xy[j][0], eye_xy[j][1], .3])
+    bones[f'Eye_{side[j]}'] = (base, np.array([eye_xy[j][0], eye_xy[j][1], eye_top[j]]), 'Body')
+# Shell plates: the lower sides of the dome, hinged near its top.
+limbs = np.clip(sum(w for k, w in weights.items()), 0, 1)
+dome = (R < DOME_R + .015) & (Z > .14)
+for j, s in enumerate((-1, 1)):
+    w = dome * smooth((s * X - .1) / .12) * smooth((.315 - Z) / .07) * (1 - limbs)
+    weights[f'Shell_{side[j]}'] = w
+    bones[f'Shell_{side[j]}'] = (np.array([s * .12, 0, .3]), np.array([s * .12, -.2, .3]), 'Body')
+bones = {'Body': (np.array([0, 0, .13]), np.array([0, 0, .3]), None), **bones}
+dome_top = float(np.percentile(Z[(R < .1)], 99))
+markers['Front'] = (np.array([0, -DOME_R, .15]), np.array([0, -DOME_R - .03, .15]), 'Body')
+markers['Core'] = (np.array([0, .02, .17]), np.array([0, .02, .2]), 'Body')
+for j, s in enumerate((-1, 1)):
+    markers[f'Flank_{side[j]}'] = (np.array([s * (DOME_R - .04), .02, .11]), np.array([s * (DOME_R - .04), .02, .14]), f'Shell_{side[j]}')
+for name in list(bones):
+    h, t, parent = bones[name]; bones[name] = (np.asarray(h, float), np.asarray(t, float), parent)
+
+rig = {'version': 1, 'body': 'Body', 'front': 'Front', 'core': 'Core',
+       'legsUpper': [f'Leg_{i}_Upper' for i in range(10)], 'legsLower': [f'Leg_{i}_Lower' for i in range(10)],
+       'legTips': [f'Leg_{i}_Tip' for i in range(10)],
+       'claws': ['Claw_L', 'Claw_R'], 'clawTips': ['Claw_L_Tip', 'Claw_R_Tip'], 'eyes': ['Eye_L', 'Eye_R'],
+       'shells': ['Shell_L', 'Shell_R'], 'flanks': ['Flank_L', 'Flank_R'],
+       'height': round(height, 5), 'domeRadius': DOME_R, 'domeTop': round(dome_top, 5),
+       'span': round(float(max(np.ptp(X), np.ptp(Y))), 5), 'feet': [p3(f) for f in foot_pts]}
+arm = build(obj, 'Karax', bones, weights, RES / 'Karax', rig, markers, uid)
+report['Karax']['knees'] = knees
+preview(arm, 'Karax', {'Shell_L': ((0, 1, 0), -28), 'Shell_R': ((0, 1, 0), 28), 'Claw_L': ((1, 0, 0), 30),
+                       'Leg_2_Upper': ((1, 0, 0), 25), 'Leg_7_Upper': ((1, 0, 0), -25), 'Eye_R': ((1, 0, 0), 25)}, .6)
+
+
+# ================================================================== minions
+sheet = load(SHEET_SRC)
+export_textures(sheet, RES / 'KaraxMinions/Textures', 'KaraxMinions')
+V0, uid0, E0, U0 = arrays(sheet); nu0 = len(U0)
+islands = [c for c in components(np.ones(nu0, bool), E0, nu0) if len(c) > 100]
+islands.sort(key=lambda c: U0[c, 0].mean())
+assert len(islands) == 4, f'expected four sheet pieces, found {len(islands)}'
+# Left to right: hound, shield claw, shield bearer, crystal bearer.
+hound, shield_claw, shield_body, crystal = islands
+pieces = {'KaraxHound': ([hound], None), 'KaraxShield': ([shield_body, shield_claw], shield_claw), 'KaraxCrystal': ([crystal], None)}
+
+for name, (members, extra_piece) in pieces.items():
+    obj = load(SHEET_SRC)
+    V, uid, E, U = arrays(obj)
+    keep = np.zeros(len(U), bool)
+    for c in members: keep[c] = True
+    bm = bmesh.new(); bm.from_mesh(obj.data); bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not keep[uid[v.index]]], context='VERTS')
+    bm.to_mesh(obj.data); bm.free()
+    V, uid, E, U = arrays(obj); nu = len(U)
+    main = components(np.ones(nu, bool), E, nu)[0]
+    is_main = np.zeros(nu, bool); is_main[main] = True
+    feetm = [c for c in components(is_main & (U[:, 2] < U[is_main, 2].min() + .012), E, nu) if len(c) >= 2]
+    ctr = np.mean([U[c].mean(0) for c in feetm], 0) if feetm else U[main].mean(0)
+    ctr[2] = U[main, 2].min()
+    V -= ctr; U -= ctr
+    obj.data.vertices.foreach_set('co', V.astype(np.float32).ravel()); obj.data.update()
+    X, Y, Z = U[:, 0], U[:, 1], U[:, 2]
+    R = np.hypot(X, Y)
+    top = float(np.percentile(Z[is_main], 99.5))
+    shell_top = float(np.percentile(Z[is_main & (R < np.percentile(R[is_main], 30))], 97))
+    mid = is_main & (Z > .45 * shell_top) & (Z < .8 * shell_top)
+    body_r = float(np.percentile(R[mid], 80))
+    weights, bones, markers = {}, {}, {}
+    rigx = {}
+    # The crystal: everything well above the back.
+    if name == 'KaraxCrystal':
+        crys = smooth((Z - (shell_top + .01)) / .03) * is_main
+        weights['Crystal'] = crys
+        cc = U[crys > .9]
+        base = cc[np.argmin(cc[:, 2])] if len(cc) else np.array([0, 0, shell_top])
+        tipc = cc[np.argmax(cc[:, 2])] if len(cc) else np.array([0, 0, top])
+        bones['Crystal'] = (np.array([base[0], base[1], shell_top]), tipc, 'Body')
+        rigx['crystalTop'] = p3(tipc)
+    else:
+        crys = np.zeros(nu)
+    limb_zone = is_main & (R > body_r * .9) & (Z < shell_top * .5) & (crys < .5)
+    parts = [c for c in components(limb_zone, E, nu) if len(c) > 25]
+    legs = [c for c in parts if Z[c].min() < .012]
+    claws = [c for c in parts if Z[c].min() >= .012 and len(c) > 60]
+    legs.sort(key=lambda c: (math.atan2(Y[c].mean(), X[c].mean()) + math.pi / 2) % (2 * math.pi))
+    claws.sort(key=lambda c: X[c].mean())
+    names = []
+    for i, c in enumerate(legs):
+        bn = f'Leg_{i}'; names.append(bn)
+        w = np.zeros(nu); w[c] = smooth((R[c] - body_r * .9) / (body_r * .15))
+        weights[bn] = w
+        inner = c[R[c] < np.percentile(R[c], 15)]
+        hip = U[inner].mean(0)
+        foot = U[c[np.argmin(Z[c])]]
+        bones[bn] = (hip, foot, 'Body')
+        markers[bn + '_Tip'] = (foot, foot + np.array([0, 0, .02]), bn)
+    cnames = []
+    for i, c in enumerate(claws):
+        bn = f'Claw_{i}'; cnames.append(bn)
+        w = np.zeros(nu); w[c] = smooth((R[c] - body_r * .9) / (body_r * .15))
+        weights[bn] = w
+        inner = c[R[c] < np.percentile(R[c], 15)]
+        hip = U[inner].mean(0); far = U[c[np.argmax(R[c])]]
+        bones[bn] = (hip, far, 'Body')
+    if extra_piece is not None:
+        sh = ~is_main
+        weights['Shield'] = sh.astype(float)
+        sc = U[sh]
+        # Hinged at its point nearest the body axis.
+        hinge = sc[np.argmin(np.hypot(sc[:, 0], sc[:, 1]))]
+        bones['Shield'] = (hinge, sc.mean(0), 'Body')
+        rigx['shieldCenter'] = p3(sc.mean(0))
+    bones = {'Body': (np.array([0, 0, shell_top * .45]), np.array([0, 0, shell_top]), None), **bones}
+    markers['Front'] = (np.array([0, -body_r, shell_top * .45]), np.array([0, -body_r - .02, shell_top * .45]), 'Body')
+    rig = {'version': 1, 'body': 'Body', 'front': 'Front', 'legs': names, 'legTips': [n + '_Tip' for n in names], 'claws': cnames,
+           'shield': 'Shield' if extra_piece is not None else '', 'crystal': 'Crystal' if name == 'KaraxCrystal' else '',
+           'height': round(top, 5), 'shellTop': round(shell_top, 5), 'bodyRadius': round(body_r, 5),
+           'span': round(float(max(np.ptp(X[is_main]), np.ptp(Y[is_main]))), 5), **rigx}
+    for k in list(bones):
+        h, t, parent = bones[k]; bones[k] = (np.asarray(h, float), np.asarray(t, float), parent)
+    arm = build(obj, name, bones, weights, RES / 'KaraxMinions', rig, markers, uid)
+    report[name]['legs'] = len(names); report[name]['claws'] = len(cnames); report[name]['bodyRadius'] = body_r
+    pose = {n: ((1, 0, 0), 25 if i % 2 else -25) for i, n in enumerate(names)}
+    if extra_piece is not None: pose['Shield'] = ((0, 0, 1), 35)
+    if name == 'KaraxCrystal': pose['Crystal'] = ((1, 0, 0), 20)
+    preview(arm, name, pose, .25)
+
+(SRC / 'rig_report.json').write_text(json.dumps(report, indent=2), encoding='utf8')
+print('KARAX RIGGED', json.dumps(report), flush=True)

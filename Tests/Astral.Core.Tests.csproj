@@ -13,5 +13,6 @@
     <Compile Include="InventoryPolishCases.cs" />
     <Compile Include="BiomeZoneCases.cs" />
     <Compile Include="ActivityRoomCases.cs" />
+    <Compile Include="KaraxCases.cs" />
   </ItemGroup>
 </Project>

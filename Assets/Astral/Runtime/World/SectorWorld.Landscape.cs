@@ -40,6 +40,7 @@ namespace Astral
             }
             PlacePools(seed);
         }
+        public float SiteRadius(int site) => siteRadii!=null && site>=0 && site<siteRadii.Length ? siteRadii[site] : 20;
         public float HeightAt(Vector3 point) => pools.Count==0 ? BaseHeightAt(point) : ApplyPools(point,BaseHeightAt(point));
         float BaseHeightAt(Vector3 point)
         {

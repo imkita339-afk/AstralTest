@@ -1,0 +1,38 @@
+{
+ "version": 1,
+ "body": "Body",
+ "front": "Front",
+ "legs": [
+  "Leg_0",
+  "Leg_1",
+  "Leg_2",
+  "Leg_3",
+  "Leg_4",
+  "Leg_5",
+  "Leg_6"
+ ],
+ "legTips": [
+  "Leg_0_Tip",
+  "Leg_1_Tip",
+  "Leg_2_Tip",
+  "Leg_3_Tip",
+  "Leg_4_Tip",
+  "Leg_5_Tip",
+  "Leg_6_Tip"
+ ],
+ "claws": [
+  "Claw_0",
+  "Claw_1"
+ ],
+ "shield": "",
+ "crystal": "Crystal",
+ "height": 0.27962,
+ "shellTop": 0.20224,
+ "bodyRadius": 0.11124,
+ "span": 0.31295,
+ "crystalTop": {
+  "x": 0.10972,
+  "y": 0.10332,
+  "z": 0.31217
+ }
+}

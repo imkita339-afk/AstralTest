@@ -69,12 +69,13 @@ namespace Astral
             PublishFloor(first);
             foreach(var p in Players) { p.PendingReward.Value=0;p.ResetRunEconomy();p.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(new Vector3((p.OwnerClientId%4)*2,0,0),3)); }
         }
-        // Quick start (-astralBoss): the last floor of a mycelium stage, whose end site holds Cibarius.
-        internal void JumpToBossFloor()
+        // Quick start (-astralBoss [karax]): the last floor of a mycelium stage (Cibarius) or of a star cemetery stage (Karax).
+        internal void JumpToBossFloor() => JumpToBossFloor(BiomeId.Mycelium);
+        internal void JumpToBossFloor(BiomeId biome)
         {
             if(!IsServer) return;
             CancelFloor();
-            var next=new RunFloorState{RunSeed=Floor.Value.RunSeed,Stage=0,LocalFloor=TowerRoute.FloorsPerStage,Biome=BiomeId.Mycelium,
+            var next=new RunFloorState{RunSeed=Floor.Value.RunSeed,Stage=0,LocalFloor=TowerRoute.FloorsPerStage,Biome=biome,
                 Mode=RunMode.Standard,Revision=Floor.Value.Revision+1};
             AssignZone(ref next,next);
             PublishFloor(next);
@@ -203,7 +204,7 @@ namespace Astral
                 companion.TeleportOwnerClientRpc(world.FindOpenPoint(ActiveRoom.Value,center+entry.normalized*6+offset,.55f)+Vector3.up*.2f);
             }
             world.SyncCombatSeals();Physics.SyncTransforms();
-            if(boss && AstralEnemy.SpawnCibarius(world,ActiveRoom.Value,entry,Floor.Value)) { Remaining.Value=1;Phase.Value=RunPhase.Combat;return; }
+            if(boss && (AstralEnemy.SpawnCibarius(world,ActiveRoom.Value,entry,Floor.Value) || AstralEnemy.SpawnKarax(world,ActiveRoom.Value,entry,Floor.Value))) { Remaining.Value=1;Phase.Value=RunPhase.Combat;return; }
             int count=boss ? 4+Mathf.Max(0,players.Length-1) : Mathf.Clamp(catalog.BaseEnemies+Sector.Value-1+players.Length-1,4,10);
             for(int i=0;i<count;i++)
             {

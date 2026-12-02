@@ -75,6 +75,7 @@ namespace Astral
         public void Interact()
         {
             if(!IsSpawned || !IsOwner) return;
+            if(TryKaraxDeposit()) return;
             if(NearImprintGate(out var gateOwner,out int gate)) { UseImprintGateServerRpc(gateOwner.NetworkObjectId,gate);return; }
             if(TryStationInteract()) return;
             int slot=NearbyTreasureSlot();

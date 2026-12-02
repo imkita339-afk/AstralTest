@@ -1,0 +1,118 @@
+{
+ "version": 1,
+ "body": "Body",
+ "front": "Front",
+ "core": "Core",
+ "legsUpper": [
+  "Leg_0_Upper",
+  "Leg_1_Upper",
+  "Leg_2_Upper",
+  "Leg_3_Upper",
+  "Leg_4_Upper",
+  "Leg_5_Upper",
+  "Leg_6_Upper",
+  "Leg_7_Upper",
+  "Leg_8_Upper",
+  "Leg_9_Upper"
+ ],
+ "legsLower": [
+  "Leg_0_Lower",
+  "Leg_1_Lower",
+  "Leg_2_Lower",
+  "Leg_3_Lower",
+  "Leg_4_Lower",
+  "Leg_5_Lower",
+  "Leg_6_Lower",
+  "Leg_7_Lower",
+  "Leg_8_Lower",
+  "Leg_9_Lower"
+ ],
+ "legTips": [
+  "Leg_0_Tip",
+  "Leg_1_Tip",
+  "Leg_2_Tip",
+  "Leg_3_Tip",
+  "Leg_4_Tip",
+  "Leg_5_Tip",
+  "Leg_6_Tip",
+  "Leg_7_Tip",
+  "Leg_8_Tip",
+  "Leg_9_Tip"
+ ],
+ "claws": [
+  "Claw_L",
+  "Claw_R"
+ ],
+ "clawTips": [
+  "Claw_L_Tip",
+  "Claw_R_Tip"
+ ],
+ "eyes": [
+  "Eye_L",
+  "Eye_R"
+ ],
+ "shells": [
+  "Shell_L",
+  "Shell_R"
+ ],
+ "flanks": [
+  "Flank_L",
+  "Flank_R"
+ ],
+ "height": 0.45701,
+ "domeRadius": 0.335,
+ "domeTop": 0.35583,
+ "span": 0.96408,
+ "feet": [
+  {
+   "x": 0.29692,
+   "y": -0.401,
+   "z": 0.014
+  },
+  {
+   "x": 0.41096,
+   "y": -0.21785,
+   "z": 0.01134
+  },
+  {
+   "x": 0.4522,
+   "y": 0.04953,
+   "z": 0.01261
+  },
+  {
+   "x": 0.32222,
+   "y": 0.2893,
+   "z": 0.01297
+  },
+  {
+   "x": 0.20409,
+   "y": 0.32773,
+   "z": 0.00927
+  },
+  {
+   "x": -0.20951,
+   "y": 0.31943,
+   "z": 0.00992
+  },
+  {
+   "x": -0.32569,
+   "y": 0.24735,
+   "z": 0.01206
+  },
+  {
+   "x": -0.42522,
+   "y": 0.05504,
+   "z": 0.01347
+  },
+  {
+   "x": -0.41887,
+   "y": -0.26937,
+   "z": 0.01135
+  },
+  {
+   "x": -0.30708,
+   "y": -0.40016,
+   "z": 0.01344
+  }
+ ]
+}

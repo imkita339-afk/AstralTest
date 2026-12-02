@@ -49,6 +49,7 @@ namespace Astral
             clock+=dt;
             if(enemy.Spawning || !EnemyVfxKit.Near(position)) { HideAll();return; }
             var kind=enemy.Spec.Archetype;
+            if(kind==EnemyArchetype.Karax) { HideAll();return; }
             float size=enemy.Spec.BodySize*(enemy.Boss.Value ? 1.5f : 1);
             Vector3 flat=new Vector3(velocity.x,0,velocity.z);
             float speed=flat.magnitude;

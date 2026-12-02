@@ -20,6 +20,7 @@ static class Program
         InventoryPolishCases.Run(Check);
         BiomeZoneCases.Run(Check);
         ActivityRoomCases.Run(Check);
+        KaraxCases.Run(Check);
         Check(!StarGraph.Compatible(Spec(affinity:Affinity.Ranged),Spec(affinity:Affinity.Summon)),"Incompatible types never link");
         Check(Eval(Star(0,0,0,Spec(reach:1.5f)),Star(1,2,0)).Links.Count==0,"Both stars must reach each other");
         Check(Eval(Star(0,0,0,Spec(ports:0)),Star(1,1,0)).Links.Count==0,"Zero-port stars never link");
@@ -74,7 +75,7 @@ static class Program
         }
         Check(seen.Count==3,"2002 run seeds reach all three starts with isolated floor and content streams");
         Check(TowerRoute.Transition(1)==FloorTransition.Lift && TowerRoute.Transition(2)==FloorTransition.Portal,"Two-floor stages use lift then portal");
-        Check(Enum.GetValues(typeof(BiomeId)).Cast<BiomeId>().SelectMany(TowerRoute.Enemies).Distinct().Count()==7,"Biome encounter pools cover seven distinct archetypes without mixing");
+        Check(Enum.GetValues(typeof(BiomeId)).Cast<BiomeId>().SelectMany(TowerRoute.Enemies).Distinct().Count()==9,"Biome encounter pools cover nine distinct archetypes without mixing");
         Check(TowerRoute.Seed(71334,0,1,0)==544119004,"Stable seed mixer has a fixed cross-process reference");
         foreach(int openSeed in Enumerable.Range(-500,1000).Concat(new[]{int.MinValue,int.MaxValue}))
         foreach(int count in new[]{8,10,16})

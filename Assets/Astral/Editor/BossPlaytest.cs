@@ -66,7 +66,7 @@ namespace Astral.Editor
             Check(session.Manager.StartHost(),"host started");
             yield return Until(()=>AstralPlayer.Local && RunDirector.Instance && RunDirector.Instance.IsSpawned);
             var run=RunDirector.Instance;var player=AstralPlayer.Local;var world=SectorWorld.Instance;
-            typeof(RunDirector).GetMethod("JumpToBossFloor",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).Invoke(run,null);
+            run.JumpToBossFloor(BiomeId.Mycelium);
             yield return Wait(1.5f);
             Check(CibariusArena.Hosts(world,run.Floor.Value),"the jump lands on Cibarius's floor");
             // Walk in through the door.

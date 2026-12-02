@@ -211,6 +211,7 @@ namespace Astral
             {
                 if(!e || !e.IsSpawned || e.Health.Value<=0 || e.TrainingTarget.Value) continue;
                 aliveEnemies.Add(e.NetworkObjectId);
+                if(e.IsKaraxSummon) continue;   // his endless waves bring no dust
                 bool elite=e.NetworkObjectId==EliteEnemy.Value;
                 trackedEnemies[e.NetworkObjectId]=(e.transform.position,e.HomeZone.Value,elite);
             }
