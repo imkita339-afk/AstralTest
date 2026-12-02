@@ -113,9 +113,9 @@ namespace Astral
             Stand(center+Vector3.back*13);
             yield return new WaitForSeconds(.4f);
             run.ActiveRoom.Value=end;
-            typeof(RunDirector).GetMethod("StartCombat",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(run,new object[]{player,RunDirector.Players});
+            if((run.ActiveEncounters.Value&(1<<end))==0) typeof(RunDirector).GetMethod("StartCombat",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(run,new object[]{player,RunDirector.Players});
             yield return Until(()=>(boss=FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None).FirstOrDefault(e=>e.IsSpawned && e.IsCibarius))!=null,"Cibarius spawns");
-            Check(FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None).Count(e=>e.IsSpawned)==1 && run.Remaining.Value==1,"he stands alone");
+            Check(FindObjectsByType<AstralEnemy>(FindObjectsSortMode.None).Count(e=>e.IsSpawned && e.HomeZone.Value==end)==1 && run.Remaining.Value==1,"he stands alone in his arena");
             Check(boss.Boss.Value && run.Phase.Value==RunPhase.Combat,"boss combat begins");
             yield return Until(()=>boss.GetComponent<CibariusVisual>() && boss.GetComponentInChildren<SkinnedMeshRenderer>(),"authored idol is presented");
             Check(boss.GetComponentInChildren<SkinnedMeshRenderer>().enabled && boss.GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh.subMeshCount==5,"skinned body with five glow slots");
@@ -131,8 +131,13 @@ namespace Astral
             Action refill=()=>{ if(player.Health.Value<player.MaxHealth) player.Health.Value=player.MaxHealth; };
 
             // ---- Phase 1 ----
-            yield return Until(()=>S.Phase==1 && S.Mode==CibariusMode.Ring,"first ring");
-            Check(boss.TakeWeaponDamage(500,player)==0 && boss.Health.Value==cap,"the raised bell takes no damage");
+            // He fights on foot until the first quarter is gone, then walks back to his mark for the ring puzzle.
+            Check(S.Mode==CibariusMode.Roam,"he starts on foot");
+            refill();boss.TakeWeaponDamage(cap,player);
+            Check(Mathf.Abs(boss.Health.Value-cap*CibariusArena.Threshold(1))<1,"damage on foot stops at the first quarter");
+            yield return Until(()=>S.Mode==CibariusMode.Gather || S.Mode==CibariusMode.Rest || S.Mode==CibariusMode.Ring,"he goes back to his mark",10);
+            yield return Until(()=>S.Phase==1 && S.Mode==CibariusMode.Ring,"first ring",20);
+            float ringHealth=boss.Health.Value;Check(boss.TakeWeaponDamage(500,player)==0 && boss.Health.Value==ringHealth,"the raised bell takes no damage");
             int missed=S.First;
             Stand(boss.transform.position+CibariusArena.Direction(boss.transform,missed)*6.5f);
             float health=player.Health.Value;
@@ -149,13 +154,13 @@ namespace Astral
             refill();
             yield return PlayRings(1,refill);
             yield return Window(1,cap,refill);
-            Check(Mathf.Abs(boss.Health.Value-cap*CibariusArena.Phase2At)<1,"phase 1 damage stops at 60%");
+            Check(Mathf.Abs(boss.Health.Value-cap*CibariusArena.Threshold(2))<1,"phase 1 damage stops at the second quarter");
             yield return Until(()=>S.Phase==2,"phase 2 begins");
 
             // ---- Phase 2 ----
             yield return PlayRings(2,refill);
             yield return Window(2,cap,refill);
-            Check(Mathf.Abs(boss.Health.Value-cap*CibariusArena.Phase3At)<1,"phase 2 damage stops at 15%");
+            Check(Mathf.Abs(boss.Health.Value-cap*CibariusArena.Threshold(3))<1,"phase 2 damage stops at the third quarter");
             yield return Until(()=>S.Phase==3,"phase 3 begins");
 
             // ---- Phase 3 ----
