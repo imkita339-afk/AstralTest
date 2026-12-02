@@ -34,7 +34,45 @@ MonoBehaviour:
   - {fileID: 11400000, guid: b22900cae823b6a4089ad44a46576458, type: 2}
   - {fileID: 11400000, guid: 5e240b3f289602d40adceff31a2c3830, type: 2}
   - {fileID: 11400000, guid: b99ac3163b068504da7afc875f4fc446, type: 2}
-  ProgressionVersion: 1
+  - {fileID: 11400000, guid: bf9b9abb267649618e9d1a6dbdc2aa1e, type: 2}
+  - {fileID: 11400000, guid: 3e79eb73c9a540cea9cb9542338b2319, type: 2}
+  - {fileID: 11400000, guid: 14ad72bd93d44a0eb5abb5fda8449614, type: 2}
+  - {fileID: 11400000, guid: 031900a10aa346c8bca4f7673436895b, type: 2}
+  - {fileID: 11400000, guid: fd637bd5e3a24119aeb5b5ae33ed3c1e, type: 2}
+  - {fileID: 11400000, guid: 3584eccbc3774b25b6caa8469d304b6a, type: 2}
+  - {fileID: 11400000, guid: 40bbca3d43de4d2d8ac36fb2f0f3e5b4, type: 2}
+  - {fileID: 11400000, guid: fb809f746e8f4b61a3b23eddd1445676, type: 2}
+  - {fileID: 11400000, guid: 1debf91aa0014a2e910760fdcbee9704, type: 2}
+  - {fileID: 11400000, guid: 0f0d1a90aa4d46baa131cdcd6428d06c, type: 2}
+  - {fileID: 11400000, guid: bdf034ed3f1b49ec8ad5071b69755e53, type: 2}
+  - {fileID: 11400000, guid: 454ff3c5846540f3a8fe34e6b0314d57, type: 2}
+  - {fileID: 11400000, guid: 5539fbf571004f279758211d0fee4148, type: 2}
+  - {fileID: 11400000, guid: 09cde76febea4e72b889b0e1b518630c, type: 2}
+  - {fileID: 11400000, guid: b58e3eef1df14fbb91389b0567b09df1, type: 2}
+  - {fileID: 11400000, guid: a51d3ca7960f4fc98947457b5536239c, type: 2}
+  - {fileID: 11400000, guid: 6678b3dd4051429e949f30c6e3441b5d, type: 2}
+  - {fileID: 11400000, guid: ded6e86fc9b14f229db800bbf21b618e, type: 2}
+  - {fileID: 11400000, guid: 0f0209c4b76c408b85e88e84ee066b13, type: 2}
+  - {fileID: 11400000, guid: c47382147cf6408baddb4106ecc63a7c, type: 2}
+  - {fileID: 11400000, guid: 54e778338d1f4d18a8fb55b543a455b1, type: 2}
+  - {fileID: 11400000, guid: cce4b77db16341ce87a618981145e618, type: 2}
+  - {fileID: 11400000, guid: 226d7e7e76bf48a3ad4ef8656b9d29ba, type: 2}
+  - {fileID: 11400000, guid: 4df7bf714a834a298bc4fef802585399, type: 2}
+  - {fileID: 11400000, guid: c05e506794fa4de2abc938074f81f7ac, type: 2}
+  - {fileID: 11400000, guid: 324248e71abe418db52d964db5c0d41c, type: 2}
+  - {fileID: 11400000, guid: 40f3a37b0b4c47209e2868fca188876c, type: 2}
+  - {fileID: 11400000, guid: e02e9becc2e14fb5b69ed631f35c8931, type: 2}
+  - {fileID: 11400000, guid: 9fd325b9a4c345a49974db9483b56d34, type: 2}
+  - {fileID: 11400000, guid: 8723b08a126840c182b870546beafb82, type: 2}
+  - {fileID: 11400000, guid: ca8102c0d5b14f50a088cdfcffc0d70d, type: 2}
+  - {fileID: 11400000, guid: ae459df54deb4172821a8eaa40b351ea, type: 2}
+  - {fileID: 11400000, guid: 5a5221e169424d17b21b5539bd4ed5a0, type: 2}
+  - {fileID: 11400000, guid: cf2fc3300f42435b91fe286fbf03bb41, type: 2}
+  - {fileID: 11400000, guid: 16070c4031864b10a39f029af83b1284, type: 2}
+  - {fileID: 11400000, guid: 5917dead5fbc4404a23d312916905dbf, type: 2}
+  - {fileID: 11400000, guid: 70f43ffa5c344f87a4f70e0e55c650c2, type: 2}
+  - {fileID: 11400000, guid: 0a3ba7a19f3b41f280c88ba75283ac33, type: 2}
+  ProgressionVersion: 2
   Constellations:
   - {fileID: 11400000, guid: 3676377e64a948c4aaa34538ab29c081, type: 2}
   - {fileID: 11400000, guid: 1f718e8124d1b6d4a944cb0ef8c5c5d4, type: 2}

@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 246dcc9408b9f1548b6581cf2a8069f6, type: 3}
+  m_Name: janssen
+  m_EditorClassIdentifier: Astral.Runtime::Astral.StarAsset
+  Spec:
+    Id: janssen
+    Name: Janssen
+    Attribute: 0
+    Kind: 1
+    Rarity: 2
+    Radius: 0.27
+    FieldExpansion: 0
+    Planet:
+      GravisRequired: 1
+      TotalRequired: 2
+      Spears: 7
+      LuxRequired: 0
+      ResonRequired: 0
+      TotumRequired: 1
+      Delay: 1
+      AreaRadius: 1.8
+      Damage: 20
+      Slow: 0.2
+      SlowDuration: 1.5
+      DistinctAttributes: 0
+      AreaExpansion: 0
+      GravisDamage: 0.9
+      LuxDamage: 0
+    Affinities: 1
+    Ports: 0
+    Reach: 1.5
+    Power: 0
+    SupportPower: 0.18
+    IsSupport: 0
+  Tint: {r: 1, g: 0.59, b: 0.19, a: 1}
+  Description: "После 1,5 с на месте удар оставляет расплав. Тики по {Gravis}. В расплаве герой восстанавливает немного HP от {Totum}."

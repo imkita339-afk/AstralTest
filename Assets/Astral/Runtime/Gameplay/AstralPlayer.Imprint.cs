@@ -75,7 +75,7 @@ namespace Astral
             var spec=ImprintSpec;if(!spec) return;
             if(Input.GetMouseButton(0) && Time.time>=nextAttack)
             {
-                nextAttack=Time.time+spec.Interval/(1+Stats[AttributeKind.Reson]*StarProgression.AttackPerPoint);
+                nextAttack=Time.time+spec.Interval/((1+Stats[AttributeKind.Reson]*StarProgression.AttackPerPoint)*PlanetOrdinaryRate);
                 Vector3 point=ImprintAimPoint(spec.SealRange);
                 if(heroVisual) heroVisual.WeaponGesture(point-transform.position,-3.5f,.14f);
                 ApplyFormWeight(point-transform.position,false);
@@ -133,6 +133,7 @@ namespace Astral
         readonly Dictionary<int,HashSet<ulong>> lineCrossed=new Dictionary<int,HashSet<ulong>>();
         readonly Dictionary<int,List<ulong>> decoyLured=new Dictionary<int,List<ulong>>();
         readonly HashSet<(int,ulong)> decoyCommitted=new HashSet<(int,ulong)>();
+        readonly Dictionary<int,PlanetAttack> sealPlanetAttacks=new Dictionary<int,PlanetAttack>();
 
         bool ImprintServerReady(Vector3 point)
         {
@@ -149,6 +150,7 @@ namespace Astral
         {
             int id=ImprintMarks[index].Id;
             gateUsers.Remove(id);lineSides.Remove(id);lineCrossed.Remove(id);decoyLured.Remove(id);
+            sealPlanetAttacks.Remove(id);
             decoyCommitted.RemoveWhere(c=>c.Item1==id);
             ImprintMarks.RemoveAt(index);
         }
@@ -157,12 +159,14 @@ namespace Astral
         {
             var spec=ImprintSpec;
             if(!ImprintServerReady(point) || Time.time<serverNextSeal) return;
-            serverNextSeal=Time.time+spec.Interval/(1+Stats[AttributeKind.Reson]*StarProgression.AttackPerPoint)-.05f;
+            serverNextSeal=Time.time+spec.Interval/((1+Stats[AttributeKind.Reson]*StarProgression.AttackPerPoint)*PlanetOrdinaryRate)-.05f;
             point=ImprintClamp(transform.position,point,spec.SealRange);
             // Markers of one stage from one player are replaced on a new placement.
             RemoveMarks(ImprintMarkKind.Seal);
             double now=CombatTime;
-            ImprintMarks.Add(new ImprintMark{Id=NewImprintId(),Kind=ImprintMarkKind.Seal,Position=point,Direction=transform.forward,Began=now,Ends=now+spec.SealLifetime});
+            int id=NewImprintId();
+            ImprintMarks.Add(new ImprintMark{Id=id,Kind=ImprintMarkKind.Seal,Position=point,Direction=transform.forward,Began=now,Ends=now+spec.SealLifetime});
+            sealPlanetAttacks[id]=BeginPlanetAttack(false,point-transform.position);
             MarkAction();
             PlayerSoundClientRpc(GameSound.Inventory,point);
         }
@@ -186,6 +190,7 @@ namespace Astral
             point=ImprintClamp(transform.position,point,spec.LineRange);
             facing.y=0;if(facing.sqrMagnitude<.01f) facing=transform.forward;
             Flow.Value-=spec.LineCost;ImprintReadyAt.Value=now+spec.LineCooldown;
+            BeginPlanetAttack(true,facing,spec.LineCost);
             RemoveMarks(ImprintMarkKind.Line);
             ImprintMarks.Add(new ImprintMark{Id=NewImprintId(),Kind=ImprintMarkKind.Line,Position=point,Direction=facing.normalized,Began=now,Ends=now+spec.LineLifetime});
             MarkAction();EffectClientRpc(point+Vector3.up*.3f,new Color(.45f,.7f,1),1);
@@ -213,6 +218,7 @@ namespace Astral
             if(!ImprintVisible(point) || Mathf.Abs(point.y-a.Position.y)>3.5f || Vector3.Distance(point,a.Position)<1.2f) return;
             if(Flow.Value<spec.GateCost) return;
             Flow.Value-=spec.GateCost;ImprintReadyAt.Value=now+spec.GateCooldown;ImprintOpenUntil.Value=0;
+            BeginPlanetAttack(true,span,spec.GateCost);
             int second=NewImprintId();
             a.Partner=second;a.State=1;a.Began=now;a.Ends=now+spec.GateLifetime;ImprintMarks[first]=a;
             ImprintMarks.Add(new ImprintMark{Id=second,Partner=a.Id,State=1,Kind=ImprintMarkKind.Gate,Position=point,Began=now,Ends=now+spec.GateLifetime});
@@ -241,6 +247,7 @@ namespace Astral
             if(now<ImprintReadyAt.Value || Flow.Value<cost) return;
             point=ImprintClamp(transform.position,point,spec.DecoyRange);
             Flow.Value-=cost;ImprintReadyAt.Value=now+(masquerade ? spec.MasqueradeCooldown : spec.DecoyCooldown);
+            BeginPlanetAttack(true,point-transform.position,cost);
             RemoveMarks(ImprintMarkKind.Decoy);RemoveMarks(ImprintMarkKind.Backup);
             chainEnds=now+(masquerade ? spec.ChainLifetime : spec.DecoyLifetime);
             ImprintOpenUntil.Value=masquerade ? chainEnds : 0;
@@ -350,10 +357,10 @@ namespace Astral
             float damage=SealFormula.Evaluate(Stats);
             mark.State=1;mark.Ends=now+.45f;ImprintMarks[index]=mark;
             ImprintBurstClientRpc(mark.Position,spec.SealRadius);
-            if(victim.TakeWeaponDamage(damage,this,DamageMove.Seal,mark.Position)>0)
+            sealPlanetAttacks.TryGetValue(mark.Id,out var planetAttack);
+            if(victim.TakeWeaponDamage(damage,this,DamageMove.Seal,mark.Position,planetAttack,victim.CombatCenter)>0)
             {
                 Flow.Value=Mathf.Min(MaxFlow,Flow.Value+3);
-                RegisterPlanetWeaponHit();
             }
         }
         void TickLine(ImprintAsset spec,ImprintMark mark,double now)

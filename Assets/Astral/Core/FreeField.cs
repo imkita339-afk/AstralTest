@@ -9,7 +9,16 @@ namespace Astral.Core
     {
         public int GravisRequired=2,TotalRequired=3,Spears=10;
         public int LuxRequired,ResonRequired,TotumRequired;
+        public bool DistinctAttributes;
+        public float AreaExpansion;
+        public float GravisDamage,LuxDamage;
         public float Delay=1,AreaRadius=3f,Damage=20,Slow=.2f,SlowDuration=1.5f;
+
+        internal int Required(AttributeKind attribute) => attribute switch
+        {
+            AttributeKind.Gravis => GravisRequired, AttributeKind.Lux => LuxRequired,
+            AttributeKind.Reson => ResonRequired, AttributeKind.Totum => TotumRequired, _ => 0
+        };
     }
 
     public readonly struct StarContribution
@@ -17,10 +26,10 @@ namespace Astral.Core
         public readonly int PlanetLinks;
         public readonly double RetainedFraction,Points;
 
-        internal StarContribution(ItemSpec star,int planetLinks)
+        internal StarContribution(ItemSpec star,int planetLinks,bool full=false)
         {
             PlanetLinks=planetLinks;
-            RetainedFraction=Math.Pow(StarProgression.RetainedPercentPerPlanet(star)/100.0,planetLinks);
+            RetainedFraction=full ? 1 : Math.Pow(StarProgression.RetainedPercentPerPlanet(star)/100.0,planetLinks);
             Points=Math.Max(0,star.Power)*RetainedFraction;
         }
     }
@@ -34,7 +43,25 @@ namespace Astral.Core
         const float EdgeStiffness=.42f,HeldEdgeTravel=.28f;
         public static List<InventoryItem> Clone(IReadOnlyList<InventoryItem> inventory) => inventory.Select(i=>i.Clone()).ToList();
         public static float HalfSize(IEnumerable<InventoryItem> inventory)
-            => (float)Math.Sqrt(1+inventory.Where(i=>i.OnField && i.Spec!=null).Sum(i=>Math.Max(0,i.Spec.FieldExpansion)));
+        {
+            float area=1;
+            bool anchored=false;
+            foreach(var item in inventory)
+            {
+                if(!item.OnField || item.Spec==null) continue;
+                area+=Math.Max(0,item.Spec.FieldExpansion);
+                anchored|=item.IsPlanet && !item.Detached && item.Spec.Planet?.AreaExpansion>0 && Inside(item,1);
+            }
+            if(!anchored) return (float)Math.Sqrt(area);
+            var active=FieldItems(inventory);
+            var planets=active.Where(i=>i.IsPlanet).ToArray();
+            var links=new List<StarLink>();
+            Connect(active.Where(i=>!i.IsPlanet).ToArray(),planets,links);
+            var items=active.ToDictionary(i=>i.InstanceId);
+            foreach(var planet in planets)
+                if(planet.Spec.Planet?.AreaExpansion>0 && FindRecipe(planet,links,items)!=null) area+=planet.Spec.Planet.AreaExpansion;
+            return (float)Math.Sqrt(area);
+        }
         public static bool Inside(InventoryItem item,float halfSize)
             => Math.Max(Math.Abs(item.X),Math.Abs(item.Y))+item.Radius*(1-BoundaryCompression)<=halfSize+.0005f;
         public static bool Move(IList<InventoryItem> inventory,int id,float x,float y,bool onField)
@@ -173,12 +200,57 @@ namespace Astral.Core
         public static GraphResult Evaluate(IReadOnlyList<InventoryItem> inventory,GraphResult previous=null)
         {
             var result=new GraphResult();
-            var active=inventory.Where(i=>i.OnField && i.Spec!=null).OrderBy(i=>i.InstanceId).ToArray();
+            var active=FieldItems(inventory);
             var planets=active.Where(i=>i.IsPlanet).ToArray();
-            result.FieldHalfSize=HalfSize(active);result.SpaceBonus=result.FieldHalfSize*result.FieldHalfSize-1;
+            var stars=active.Where(i=>!i.IsPlanet).ToArray();
+            var items=active.ToDictionary(i=>i.InstanceId);
+            Connect(stars,planets,result.Links);
+            var planetIds=planets.Select(p=>p.InstanceId).ToHashSet();
+            var directPlanetLinks=result.Links.Where(link=>planetIds.Contains(link.B)).ToLookup(link=>link.A);
+            float area=1+active.Sum(item=>Math.Max(0,item.Spec.FieldExpansion));
+            foreach(var planet in planets)
+            {
+                result.PlanetCharges[planet.InstanceId]=result.Links.Count(link=>link.B==planet.InstanceId);
+                var recipe=FindRecipe(planet,result.Links,items);
+                if(recipe==null && planet.Spec.FieldExpansion<=0) continue;
+                result.ActivePlanets.Add(planet.InstanceId);
+                result.PlanetRecipes.Add(planet.InstanceId,recipe ?? Array.Empty<int>());
+                area+=planet.Spec.Planet?.AreaExpansion ?? 0;
+            }
+            var unpenalized=new HashSet<int>();
+            foreach(var planet in planets)
+            {
+                if(planet.Spec.Id!="gemini" || !PlanetRules.TryPair(planet,planets,result,items,_=>true,true,out var pair)) continue;
+                result.GeminiPairs.Add(planet.InstanceId,pair);
+                if(directPlanetLinks[pair.FirstStar].Count()==2) unpenalized.Add(pair.FirstStar);
+                if(directPlanetLinks[pair.SecondStar].Count()==2) unpenalized.Add(pair.SecondStar);
+            }
+            foreach(var star in stars)
+            {
+                var contribution=new StarContribution(star.Spec,directPlanetLinks[star.InstanceId].Count(),unpenalized.Contains(star.InstanceId));
+                result.StarContributions.Add(star.InstanceId,contribution);
+                result.Attributes[(int)star.Spec.Attribute]+=(float)contribution.Points;
+            }
+            result.FieldHalfSize=(float)Math.Sqrt(area);result.SpaceBonus=area-1;
             foreach(var item in active) result.Fill+=(float)Math.PI*item.Radius*item.Radius;
-            result.Fill=Math.Min(1,result.Fill/(4*result.FieldHalfSize*result.FieldHalfSize));
-            var starsOnField=active.Where(i=>!i.IsPlanet).ToArray();
+            result.Fill=Math.Min(1,result.Fill/(4*area));
+            return result;
+        }
+
+        static InventoryItem[] FieldItems(IEnumerable<InventoryItem> inventory)
+            => inventory.Where(i=>i.OnField && i.Spec!=null).OrderBy(i=>i.InstanceId).ToArray();
+
+        static int[] FindRecipe(InventoryItem planet, List<StarLink> links, Dictionary<int,InventoryItem> items)
+        {
+            if(planet.Detached) return null;
+            bool anchored=planet.Spec.Planet?.AreaExpansion>0;
+            if(anchored && !Inside(planet,1)) return null;
+            return PlanetRules.Recipe(planet,links.Where(link=>link.B==planet.InstanceId)
+                .Select(link=>items[link.A]).Where(star=>!anchored || Inside(star,1)));
+        }
+
+        static void Connect(InventoryItem[] starsOnField,InventoryItem[] planets,List<StarLink> links)
+        {
             var candidates=new List<(InventoryItem A,InventoryItem B,float Distance,bool Retained)>();
             foreach(var star in starsOnField)
             {
@@ -198,30 +270,8 @@ namespace Astral.Core
                 if(used[edge.A.InstanceId]>=Math.Max(0,edge.A.Spec.Ports)) continue;
                 if(!edge.B.IsPlanet && used[edge.B.InstanceId]>=Math.Max(0,edge.B.Spec.Ports)) continue;
                 used[edge.A.InstanceId]++;if(!edge.B.IsPlanet) used[edge.B.InstanceId]++;
-                result.Links.Add(new StarLink(edge.A.InstanceId,edge.B.InstanceId,1));
+                links.Add(new StarLink(edge.A.InstanceId,edge.B.InstanceId,1));
             }
-            var planetIds=planets.Select(p=>p.InstanceId).ToHashSet();
-            var directPlanetLinks=result.Links.Where(link=>planetIds.Contains(link.B)).ToLookup(link=>link.A);
-            foreach(var star in starsOnField)
-            {
-                var contribution=new StarContribution(star.Spec,directPlanetLinks[star.InstanceId].Count());
-                result.StarContributions.Add(star.InstanceId,contribution);
-                result.Attributes[(int)star.Spec.Attribute]+=(float)contribution.Points;
-            }
-            foreach(var planet in planets)
-            {
-                var ids=result.Links.Where(l=>l.B==planet.InstanceId).Select(l=>l.A).ToHashSet();
-                var stars=active.Where(i=>!i.IsPlanet && ids.Contains(i.InstanceId)).ToArray();
-                var spec=planet.Spec.Planet;
-                result.PlanetCharges[planet.InstanceId]=stars.Length;
-                if(planet.Spec.FieldExpansion>0 || stars.Length>=spec.TotalRequired &&
-                    stars.Count(i=>i.Spec.Attribute==AttributeKind.Gravis)>=spec.GravisRequired &&
-                    stars.Count(i=>i.Spec.Attribute==AttributeKind.Lux)>=spec.LuxRequired &&
-                    stars.Count(i=>i.Spec.Attribute==AttributeKind.Reson)>=spec.ResonRequired &&
-                    stars.Count(i=>i.Spec.Attribute==AttributeKind.Totum)>=spec.TotumRequired)
-                    result.ActivePlanets.Add(planet.InstanceId);
-            }
-            return result;
         }
         public static float Distance(InventoryItem a,InventoryItem b)
         { float x=a.X-b.X,y=a.Y-b.Y;return (float)Math.Sqrt(x*x+y*y); }

@@ -80,6 +80,7 @@ namespace Astral
             {
                 Local=this;
                 Motor.Landed+=OnLocalLanding;
+                Motor.Jumped+=OnPlanetLocalJump;
                 var camera=Camera.main;
                 if(camera) { orbitCamera=camera.GetComponent<OrbitCamera>(); orbitCamera.Target=transform; }
                 ProfileServerRpc(AstralSession.Instance.Victories);
@@ -128,6 +129,7 @@ namespace Astral
             }
             finally { publishing=false; }
             Health.Value=Mathf.Min(Health.Value,MaxHealth);Flow.Value=Mathf.Min(Flow.Value,MaxFlow);
+            if(methuselahBossSeen) UpdateMethuselah(false);
         }
         public bool CanEditField => IsSpawned && Health.Value>0 && RunDirector.Instance && !RunDirector.Ended(RunDirector.Instance.Phase.Value);
         public void MoveItem(int id,float x,float y,bool onField) => MoveItemServerRpc(id,x,y,onField);
@@ -263,13 +265,15 @@ namespace Astral
                     ReceiveDamage(CombatDamage.VoidFall(MaxHealth));
                     TeleportOwnerClientRpc(RunDirector.Instance.SafePosition);
                 }
-                TickMars();
                 TickPlanets();TryClaimBossReward();
+                TickMars();
                 TickQueuedImpacts();
                 TickHammer();
                 TickSword();
                 TickImprint();
                 TickFirearm();
+                TickBattlePlanets();
+                FlushBattleCues();
             }
 
             if(!IsOwner || !orbitCamera) return;
@@ -283,7 +287,7 @@ namespace Astral
             else if(HasFirearm) ReadFirearmInput();
             else if(Input.GetMouseButton(0) && Time.time>=nextAttack)
             {
-                nextAttack=Time.time+Weapon.Interval/(1+Stats[AttributeKind.Reson]*StarProgression.AttackPerPoint);
+                nextAttack=Time.time+Weapon.Interval/((1+Stats[AttributeKind.Reson]*StarProgression.AttackPerPoint)*PlanetOrdinaryRate);
                 Vector3 aim=orbitCamera.WeaponSightline(transform.position+Vector3.up,Weapon.Range);
                 // The remote owner can load the swing while the accepted attack travels back.
                 if(!IsServer && heroVisual && RunDirector.Instance.Phase.Value==RunPhase.Combat && Flow.Value>=Weapon.FlowCost)
@@ -330,15 +334,17 @@ namespace Astral
             if(!IsSpawned || !IsOwner || Health.Value<=0) return;
             PlayOwnMovement(GameSound.Dash);
             CancelLocalFirearmCharge();
-            DashServerRpc();
+            DashServerRpc(Motor.DashDirection,orbitCamera ? orbitCamera.Forward : transform.forward);
         }
-        [ServerRpc] void DashServerRpc()
+        [ServerRpc] void DashServerRpc(Vector3 direction,Vector3 aim)
         {
-            if(Health.Value<=0 || Time.time<serverNextDash) return;
+            if(Health.Value<=0 || Time.time<serverNextDash || !PlanetFinite(direction) || !PlanetFinite(aim) ||
+                direction.sqrMagnitude>2 || aim.sqrMagnitude>2) return;
             // A dash keeps a held weapon charge (sword, hammer); it still cancels a committed swing.
             if(Hammer.Value.Action!=HammerAction.Charge) InterruptHammer();
             CancelGunCharge();
             serverNextDash=Time.time+Catalog.DashCooldown; invulnerableUntil=Time.time+.16f;MarkAction();TriggerDashItems();
+            BeginBattleDash(direction,aim);
             RemoteMovementSoundClientRpc(GameSound.Dash,255);
             Flow.Value=Mathf.Min(MaxFlow,Flow.Value+Catalog.DashFlow);
         }
@@ -365,8 +371,14 @@ namespace Astral
                 EffectClientRpc(transform.position+Vector3.up,Color.white,1.5f); return;
             }
             float before=Health.Value;
-            Health.Value=CombatDamage.HealthAfterHit(before,damage,Time.time<guardUntil ? Weapon.BlockReduction : 0);
-            float after=Health.Value;
+            float reduction=Time.time<guardUntil ? Weapon.BlockReduction : 0;
+            float after=CombatDamage.HealthAfterHit(before,AbsorbPlanetShield(damage*(1-Mathf.Clamp01(reduction))));
+            if(after<=0 && TryNucleus())
+            {
+                NotifyPlanetDamageTaken(damage);
+                return;
+            }
+            Health.Value=after;
             if(after>=before) return;
             NotifyPlanetDamageTaken(before-after);
             if(after<=0) { CancelHammerCombat();ResetSwordCombat(); }
@@ -398,7 +410,8 @@ namespace Astral
             float cost=Weapon.FlowCost+(alternate ? 24 : 0);
             if(Flow.Value<cost) return;
             MarkAction();Flow.Value-=cost;
-            serverNextAttack=Time.time+Weapon.Interval/(1+Stats[AttributeKind.Reson]*StarProgression.AttackPerPoint)*(alternate ? 1.4f : 1);
+            var planetAttack=BeginPlanetAttack(alternate,aim,cost);
+            serverNextAttack=Time.time+Weapon.Interval/((1+Stats[AttributeKind.Reson]*StarProgression.AttackPerPoint)*(alternate ? PlanetSpecialRate : PlanetOrdinaryRate))*(alternate ? 1.4f : 1);
             bool ranged=Form.Value==WeaponForm.Emitter;
             float range=Weapon.Range*(alternate ? 1.7f : 1)+(ranged ? 0 : MeleeReachPadding), angle=(ranged ? 16 : Weapon.Arc+MeleeArcPadding)*.5f;
             Vector3 source=transform.position+Vector3.up;
@@ -417,7 +430,7 @@ namespace Astral
                 contacts.Add((enemy,contact));
             }
             // Targets are struck in swing order with a short beat between them; Flow grows per target.
-            if(StrikeSector(source,direction,contacts,damage,decay,alternate,ranged,technique)==0) PlayerSoundClientRpc(GameSound.Miss,source);
+            if(StrikeSector(source,direction,contacts,damage,decay,alternate,ranged,technique,planetAttack)==0) PlayerSoundClientRpc(GameSound.Miss,source);
             if(alternate && Form.Value==WeaponForm.Aegis) { guardUntil=Time.time+1.5f; parryUntil=Time.time+.3f; }
         }
         [ServerRpc] void InteractServerRpc()
@@ -450,6 +463,7 @@ namespace Astral
                 else if(IsServer) sync.ShowServerBlink(position);
             }
             controller.enabled=true;Motor.ResetMotion();Physics.SyncTransforms();
+            secondJumpForPlanets=false;
         }
         [ClientRpc] void EffectClientRpc(Vector3 position,Color color,float size)
         {
@@ -460,6 +474,8 @@ namespace Astral
         {
             ClearTreasureVisuals();
             Motor.Landed-=OnLocalLanding;
+            Motor.Jumped-=OnPlanetLocalJump;
+            PlanetBattleVfx.ClearOwner(this);
             IncomingDamage=default;
             ResetInventoryDragState();
             DisposeHammer();

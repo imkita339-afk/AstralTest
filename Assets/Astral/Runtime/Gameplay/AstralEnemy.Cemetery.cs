@@ -266,7 +266,7 @@ namespace Astral
                 Vector3 point=Vector3.Lerp(shot.Position,next,first);
                 // Mark stopped before callbacks; one shot can never deal repeated/piercing damage.
                 FinishCemeteryLaser(slot,shot,point,normal,worldHit || victim,victim);
-                if(victim) victim.ReceiveDamage(AttackDamage,shot.Origin);
+                if(victim && !victim.TryVelumProjectile(point)) victim.ReceiveDamage(AttackDamage,shot.Origin);
                 return;
             }
             if(distance>=length-.0001f) FinishCemeteryLaser(slot,shot,next,-path.normalized,true,null);

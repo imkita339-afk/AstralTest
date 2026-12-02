@@ -82,6 +82,11 @@ namespace Astral.Core
 
         public static bool TryPlanet(ItemSpec item,out DamageFormula formula)
         {
+            if(item.Planet!=null && (item.Planet.GravisDamage>0 || item.Planet.LuxDamage>0))
+            {
+                formula=new DamageFormula(0,gravis:item.Planet.GravisDamage,lux:item.Planet.LuxDamage);
+                return true;
+            }
             switch(item.Id)
             {
                 case "mars": formula=Mars(item.Planet.Damage); return true;

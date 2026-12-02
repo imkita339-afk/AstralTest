@@ -20,7 +20,8 @@ namespace Astral
         {
             if(!IsServer) return 0;
             CancelInventoryDragForFloor();
-            int count=StarProgression.MergeForNextFloor(Inventory,Catalog.Stars.Select(s=>s.Spec));PublishBoard();return count;
+            int count=UpgradeMethuselahStar() ? 1 : 0;
+            count+=StarProgression.MergeForNextFloor(Inventory,Catalog.Stars.Select(s=>s.Spec));PublishBoard();return count;
         }
         void TryClaimBossReward()
         {

@@ -13,6 +13,7 @@ namespace Astral.Core
         {
             2 => 58,
             3 => 63,
+            4 => 68,
             _ => 40
         };
         public static float DropWeight(int rarity) => rarity<=1 ? 100 : rarity==2 ? 35 : rarity==3 ? 12 : rarity==4 ? 4 : 1;

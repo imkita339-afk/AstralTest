@@ -38,7 +38,7 @@ namespace Astral
             if(view!=null)
             {
                 root.SetPositionAndRotation(transform.position,Quaternion.identity);
-                view.Draw(transform.position,transform.forward,travel,aura,speed,Time.time,opacity);
+                view.Draw(transform.position,transform.forward,travel,aura,speed,Time.time,opacity,Owner.VenusAuraRadius.Value);
             }
             if(!alive && wasAlive) ClearTransient();wasAlive=alive;
         }

@@ -18,11 +18,11 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 1
-    Radius: 0.28
+    Radius: 0.22
     FieldExpansion: 0
     Planet:
       GravisRequired: 0
-      TotalRequired: 2
+      TotalRequired: 1
       Spears: 7
       LuxRequired: 0
       ResonRequired: 1
@@ -32,6 +32,10 @@ MonoBehaviour:
       Damage: 20
       Slow: 0.2
       SlowDuration: 1.5
+      DistinctAttributes: 0
+      AreaExpansion: 0
+      GravisDamage: 0
+      LuxDamage: 0
     Affinities: 1
     Ports: 0
     Reach: 1.5
@@ -39,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.64, g: 0.61, b: 0.57, a: 1}
-  Description: "Не получаешь урон 15 с — ускоряешься.\n· Скорость: +10% и +1% за каждый {Reson}\n· Любой полученный урон снимает ускорение"
+  Description: "5 с без потери HP в бою дают скорость: +6% и +0,6% за {Reson}, максимум +15%."

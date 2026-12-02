@@ -17,6 +17,7 @@ namespace Astral
         {
             public int Pellets,PelletCap,Hits;
             public Vector3 Origin;
+            public PlanetAttack PlanetAttack;
             public readonly Dictionary<AstralEnemy,int> Struck=new Dictionary<AstralEnemy,int>();
         }
         sealed class GunRound
@@ -201,11 +202,10 @@ namespace Astral
             // A target takes damage from at most PelletCap pellets of one shot.
             if(count>=volley.PelletCap) return false;
             volley.Struck[enemy]=count+1;
-            float dealt=enemy.TakeWeaponDamage(damage*spec.Falloff(traveled),this,DamageMove.Hit,volley.Origin);
+            float dealt=enemy.TakeWeaponDamage(damage*spec.Falloff(traveled),this,DamageMove.Hit,volley.Origin,volley.PlanetAttack,point);
             if(dealt<=0) return false;
             if(count==0)
             {
-                RegisterPlanetWeaponHit();
                 if(volley.Hits++==0) { first=true;Flow.Value=Mathf.Min(MaxFlow,Flow.Value+3); }
             }
             if(volley.Pellets>1 && count+1==FirearmRules.StaggerPellets) StaggerByPellets(enemy);

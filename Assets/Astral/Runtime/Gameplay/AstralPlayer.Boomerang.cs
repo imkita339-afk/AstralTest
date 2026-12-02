@@ -132,8 +132,8 @@ namespace Astral
         bool HitHammerFlight(AstralEnemy enemy,HashSet<ulong> hits,float damage,Vector3 contact,Vector3 travel,HammerContact kind,double at)
         {
             ulong id=enemy.NetworkObjectId;
-            if(enemy.TakeWeaponDamage(damage,this,DamageMove.Throw)<=0) return false;
-            hits.Add(id);HammerFlightHits++;RegisterPlanetWeaponHit();
+            if(enemy.TakeWeaponDamage(damage,this,DamageMove.Throw,planetAttack:hammerPlanetAttack,planetContact:contact)<=0) return false;
+            hits.Add(id);HammerFlightHits++;
             // Every further target of one throw returns a little Flow.
             int struck=hammerOutboundHits.Count+hammerReturnHits.Count-1;
             if(struck>0 && struck<MeleeFlowTargets) Flow.Value=Mathf.Min(MaxFlow,Flow.Value+1.5f);
@@ -170,13 +170,13 @@ namespace Astral
             // Consume the one-per-throw event before damage, including repeated RPCs in one tick.
             state.Exploded=true;Hammer.Value=state;HammerAirbursts++;
             Vector3 point=state.Projectile;
+            var planetAttack=BeginPlanetAttack(true,state.Aim);
             bool confirmed=false;
             foreach(var enemy in AstralEnemy.Snapshot)
             {
                 if(!enemy || !enemy.IsSpawned || enemy.Health.Value<=0 || !enemy.TryBodySphere(point,HammerSpec.ThrowBlastRadius,out var contact)) continue;
                 float amount=CombatDamage.Airburst.Evaluate(HammerStats);
-                if(enemy.TakeWeaponDamage(amount,this,DamageMove.Airburst)<=0) continue;
-                RegisterPlanetWeaponHit();
+                if(enemy.TakeWeaponDamage(amount,this,DamageMove.Airburst,planetAttack:planetAttack,planetContact:contact)<=0) continue;
                 if(!confirmed) { PlayerSoundClientRpc(GameSound.HammerHit,contact);confirmed=true; }
                 if(enemy && enemy.IsSpawned) enemy.HammerReaction(.25f);
             }

@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 246dcc9408b9f1548b6581cf2a8069f6, type: 3}
+  m_Name: limen
+  m_EditorClassIdentifier: Astral.Runtime::Astral.StarAsset
+  Spec:
+    Id: limen
+    Name: Limen
+    Attribute: 0
+    Kind: 1
+    Rarity: 3
+    Radius: 0.28
+    FieldExpansion: 0
+    Planet:
+      GravisRequired: 2
+      TotalRequired: 3
+      Spears: 7
+      LuxRequired: 1
+      ResonRequired: 0
+      TotumRequired: 0
+      Delay: 1
+      AreaRadius: 1.8
+      Damage: 20
+      Slow: 0.2
+      SlowDuration: 1.5
+      DistinctAttributes: 0
+      AreaExpansion: 0
+      GravisDamage: 1.25
+      LuxDamage: 0.65
+    Affinities: 1
+    Ports: 0
+    Reach: 1.5
+    Power: 0
+    SupportPower: 0.18
+    IsSupport: 0
+  Tint: {r: 1, g: 0.64, b: 0.41, a: 1}
+  Description: "Пересечение края области соседки обжигает: 1,25 × {Gravis} + 0,65 × {Lux}."

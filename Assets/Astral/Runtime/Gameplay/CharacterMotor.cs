@@ -25,6 +25,7 @@ namespace Astral
         public bool LandedThisFrame { get; private set; }
         public float LandingSpeed { get; private set; }
         public float DashRemaining => Mathf.Max(0,nextDash-clock);
+        internal void ShortenDash(float seconds) => nextDash=Mathf.Max(clock,nextDash-seconds);
         public int JumpsUsed { get; private set; }
         public event Action Dashed;
         public event Action<int> Jumped;

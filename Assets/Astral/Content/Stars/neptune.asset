@@ -32,6 +32,10 @@ MonoBehaviour:
       Damage: 20
       Slow: 0.2
       SlowDuration: 1.5
+      DistinctAttributes: 0
+      AreaExpansion: 0
+      GravisDamage: 0
+      LuxDamage: 1.8
     Affinities: 1
     Ports: 0
     Reach: 1.5
@@ -39,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.24, g: 0.43, b: 0.96, a: 1}
-  Description: "Каждые 15 попаданий оружием по земле катится волна — туда, куда ты целишься.\n· Длина 9 м, ширина 2,4 м\n· Урон: {Lux} × 1,5 и отталкивание\n· Стены и обрывы останавливают волну\n· Попадания способностей планет не считаются"
+  Description: "Каждые 10 успешных применений оружия выпускают волну по прицелу: 1,8 × {Lux} и отталкивание."

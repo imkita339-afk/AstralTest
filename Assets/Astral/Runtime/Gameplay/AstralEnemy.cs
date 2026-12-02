@@ -411,7 +411,12 @@ namespace Astral
             else if(Lobs)
             {
                 Vector3 next=Projectile(s,t);Vector3 travel=next-previousProjectile;
-                if(travel.sqrMagnitude>0 && Physics.SphereCast(previousProjectile,BeetleProjectileRadius,travel.normalized,out var hit,travel.magnitude,WorldMask,QueryTriggerInteraction.Ignore))
+                float distance=travel.magnitude;
+                var hit=default(RaycastHit);
+                bool wall=distance>0 && Physics.SphereCast(previousProjectile,BeetleProjectileRadius,travel/distance,out hit,distance,WorldMask,QueryTriggerInteraction.Ignore);
+                Vector3 end=wall ? previousProjectile+travel*(hit.distance/distance) : next;
+                if(distance>0 && CatchLob(previousProjectile,end)) { Recover();return; }
+                if(wall)
                 {
                     if(IsLobLanding(hit,s.Point)) { DamageArea(hit.point,Spec.AreaRadius);SporeCloud(hit.point); }
                     else CemeteryImpactClientRpc(hit.point,hit.normal,1,.6f);
@@ -420,6 +425,17 @@ namespace Astral
                 previousProjectile=next;
                 if(t>=1) { DamageArea(next,Spec.AreaRadius);SporeCloud(next);Recover(); }
             }
+        }
+
+        static bool CatchLob(Vector3 from,Vector3 end)
+        {
+            foreach(var player in RunDirector.Players)
+            {
+                if(!player || player.Health.Value<=0) continue;
+                Vector3 center=player.transform.position+Vector3.up*.9f;
+                if(SegmentDistance(center,from,end)<=BeetleProjectileRadius+.38f && player.TryVelumProjectile(center)) return true;
+            }
+            return false;
         }
         CollisionFlags Move(Vector3 delta)
         {
@@ -621,10 +637,13 @@ namespace Astral
 
         internal float TakeWeaponDamage(float amount,AstralPlayer source,Vector3? attackOrigin=null) =>
             ApplyDamage(amount,source,attackOrigin,true,source ? source.WeaponDamage(DamageMove.Hit) : default);
-        internal float TakeWeaponDamage(float amount,AstralPlayer source,DamageMove move,Vector3? attackOrigin=null) =>
-            ApplyDamage(amount,source,attackOrigin,true,source ? source.WeaponDamage(move) : default);
+        internal float TakeWeaponDamage(float amount,AstralPlayer source,DamageMove move,Vector3? attackOrigin=null,
+            PlanetAttack planetAttack=null,Vector3? planetContact=null) =>
+            ApplyDamage(amount,source,attackOrigin,true,source ? source.WeaponDamage(move) : default,
+                planetAttack:planetAttack,planetContact:planetContact);
 
-        float ApplyDamage(float amount,AstralPlayer source,Vector3? attackOrigin,bool visibleWeaponContact,DamageSource kind,AstralPlayer credit=null)
+        float ApplyDamage(float amount,AstralPlayer source,Vector3? attackOrigin,bool visibleWeaponContact,DamageSource kind,
+            AstralPlayer credit=null,PlanetAttack planetAttack=null,Vector3? planetContact=null)
         {
             if(!IsServer || !IsSpawned || Health.Value<=0 || !visibleWeaponContact && DrillHidden) return 0;
             if(IsCibarius && !((amount=CibariusDamage(amount))>0)) return 0;
@@ -636,6 +655,8 @@ namespace Astral
             float before=Health.Value;
             float after=CombatDamage.HealthAfterHit(before,amount,reduction);
             if(after>=before) return 0;
+            if(source && planetAttack!=null)
+                source.SavePlanetWeaponImpact(planetAttack,this,planetContact ?? CombatCenter,after<=0,IsPlanetWindup);
             Health.Value=after;
             Provoke(source ? source : credit);
             ReportDamage(before-after,credit ? credit : source,kind,after<=0,guarded);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Astral.Core;
 using UnityEngine;
 
@@ -8,6 +9,7 @@ namespace Astral
     // Client presentation. Earth follows real server flight states, not a target-directed fake arc.
     sealed class AstralPlanetEffect : MonoBehaviour
     {
+        static readonly Dictionary<(AstralPlayer,int),AstralPlanetEffect> earthFlights=new Dictionary<(AstralPlayer,int),AstralPlanetEffect>();
         public int Token,Item;
         AstralPlayer owner;
         AstralPlanetEffectKind kind;
@@ -64,15 +66,26 @@ namespace Astral
         public static void ApplyEarthState(AstralPlayer owner,int token,int item,Vector3 position,Vector3 velocity,float gravity,double at,double expiresAt)
         {
             if(!owner || (owner.NetworkManager && owner.NetworkManager.ServerTime.Time>=expiresAt)) return;
-            AstralPlanetEffect effect=null;
-            foreach(var candidate in owner.GetComponentsInChildren<AstralPlanetEffect>(true))
-                if(candidate && !candidate.terminated && candidate.Token==token && candidate.kind==AstralPlanetEffectKind.Missile) { effect=candidate;break; }
-            if(!effect)
+            var key=(owner,token);
+            if(!earthFlights.TryGetValue(key,out var effect) || !effect || effect.terminated)
             {
                 float remaining=(float)Math.Max(.01,expiresAt-(owner.NetworkManager ? owner.NetworkManager.ServerTime.Time : at));
                 effect=Initialize(owner,token,item,AstralPlanetEffectKind.Missile,position,.18f,remaining,0);
+                earthFlights[key]=effect;
             }
             effect.SetMotion(position,velocity,gravity,at,expiresAt);
+        }
+
+        internal static void ResolveEarth(AstralPlayer owner,int token,Vector3 point,bool impact,Vector3 normal)
+        {
+            if(earthFlights.TryGetValue((owner,token),out var effect) && effect) effect.Resolve(point,impact,normal);
+        }
+
+        void OnDestroy()
+        {
+            if(kind!=AstralPlanetEffectKind.Missile) return;
+            var key=(owner,Token);
+            if(earthFlights.TryGetValue(key,out var effect) && effect==this) earthFlights.Remove(key);
         }
         void SetMotion(Vector3 position,Vector3 velocity,float acceleration,double at,double expiresAt)
         {

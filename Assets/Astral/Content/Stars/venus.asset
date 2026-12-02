@@ -22,7 +22,7 @@ MonoBehaviour:
     FieldExpansion: 0
     Planet:
       GravisRequired: 0
-      TotalRequired: 3
+      TotalRequired: 2
       Spears: 7
       LuxRequired: 2
       ResonRequired: 0
@@ -32,6 +32,10 @@ MonoBehaviour:
       Damage: 20
       Slow: 0.2
       SlowDuration: 1.5
+      DistinctAttributes: 0
+      AreaExpansion: 0
+      GravisDamage: 0
+      LuxDamage: 0.95
     Affinities: 1
     Ports: 0
     Reach: 1.5
@@ -39,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.97, g: 0.72, b: 0.36, a: 1}
-  Description: "Вокруг героя гравитационная аура.\n· Радиус: 3,6 м\n· Урон каждую секунду: {Lux} × 1,5"
+  Description: "Аура радиусом 3,2 м наносит 0,95 × {Lux} раз в секунду."

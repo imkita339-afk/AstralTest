@@ -23,7 +23,7 @@ namespace Astral
         public FirearmSpec Gun => FirearmRules.For(GunModel);
         public bool GunReloading => GunReloadEnds.Value>0;
         public float GunReloadProgress => !GunReloading ? 1 : Mathf.Clamp01(1-(float)(GunReloadEnds.Value-CombatTime)/Mathf.Max(.01f,Gun.Reload));
-        public float GunInterval => Gun.Interval/(1+FirearmRules.RatePerReson*Stats.Reson);
+        public float GunInterval => Gun.Interval/((1+FirearmRules.RatePerReson*Stats.Reson)*PlanetOrdinaryRate);
         Vector3 GunEye => transform.position+Vector3.up*1.15f;
 
         // Owner-side input state (also read by the HUD and the hero visual of the local player).
@@ -164,23 +164,24 @@ namespace Astral
             spread=Mathf.Clamp(float.IsFinite(spread) ? spread : 0,0,12);
             focus=Mathf.Clamp(float.IsFinite(focus) ? focus : spec.MaxRange,1,spec.MaxRange);
             int rounds=Mathf.Min(spec.Burst,GunAmmo.Value);
-            if(FirearmRules.RoundFor(Evolution.Value,GunTuning.Value)==FirearmRound.Tempest) StartCoroutine(TempestBurst(aim.normalized,spread,seed,focus,rounds,spec.BurstStep));
-            else if(rounds>1) StartCoroutine(GunBurst(aim.normalized,spread,seed,rounds,spec.BurstStep));
-            else FireRound(aim.normalized,spread,seed);
+            var planetAttack=BeginPlanetAttack(false,aim);
+            if(FirearmRules.RoundFor(Evolution.Value,GunTuning.Value)==FirearmRound.Tempest) StartCoroutine(TempestBurst(aim.normalized,spread,seed,focus,rounds,spec.BurstStep,planetAttack));
+            else if(rounds>1) StartCoroutine(GunBurst(aim.normalized,spread,seed,rounds,spec.BurstStep,planetAttack));
+            else FireRound(aim.normalized,spread,seed,planetAttack);
         }
-        IEnumerator GunBurst(Vector3 aim,float spread,uint seed,int rounds,float step)
+        IEnumerator GunBurst(Vector3 aim,float spread,uint seed,int rounds,float step,PlanetAttack planetAttack)
         {
             var model=GunModel;
             for(int i=0;i<rounds;i++)
             {
                 if(!GunAllowed || GunModel!=model || GunAmmo.Value<=0) yield break;
-                FireRound(aim,spread,seed+(uint)i*7919);
+                FireRound(aim,spread,seed+(uint)i*7919,planetAttack);
                 if(i<rounds-1) yield return new WaitForSeconds(step);
             }
         }
         // III Шквал: one scattered line per burst. The middle round flies straight along it; the outer two bow out
         // to opposite sides of a plane picked at random for this burst and meet the middle one at the aim point.
-        IEnumerator TempestBurst(Vector3 aim,float spread,uint seed,float focus,int rounds,float step)
+        IEnumerator TempestBurst(Vector3 aim,float spread,uint seed,float focus,int rounds,float step,PlanetAttack planetAttack)
         {
             var model=GunModel;
             var rng=new System.Random((int)(seed&0x7fffffff));
@@ -199,18 +200,18 @@ namespace Astral
                 Vector3 offset=bow*(sides[Mathf.Min(i,2)]*reach);
                 // Bowing into the floor ends the round on it: the lower arc stays flatter.
                 if(offset.y<0) offset.y*=.5f;
-                FireTempestRound(line,focus,offset,(uint)rng.Next(1,int.MaxValue));
+                FireTempestRound(line,focus,offset,(uint)rng.Next(1,int.MaxValue),planetAttack);
                 if(i<rounds-1) yield return new WaitForSeconds(step);
             }
         }
-        void FireTempestRound(Vector3 line,float focus,Vector3 bow,uint seed)
+        void FireTempestRound(Vector3 line,float focus,Vector3 bow,uint seed,PlanetAttack planetAttack)
         {
             var spec=Gun;var model=GunModel;
             Vector3 origin=GunEye;
             float perRound=spec.Shot.Evaluate(Stats);
             GunAmmo.Value--;
             GunShotClientRpc(origin,line,(byte)model,(byte)FirearmRound.Tempest,false);
-            var volley=new GunVolley{Pellets=1,PelletCap=spec.PelletCap,Origin=origin};
+            var volley=new GunVolley{Pellets=1,PelletCap=spec.PelletCap,Origin=origin,PlanetAttack=planetAttack};
             LaunchGunRound(volley,FirearmRound.Tempest,origin,line,perRound,seed,bow.sqrMagnitude>.0001f ? origin+line*focus : Vector3.zero,bow);
             if(GunAmmo.Value<=0) StartGunReload();
         }
@@ -223,7 +224,7 @@ namespace Astral
             var tilt=Quaternion.AngleAxis((float)(radius*System.Math.Cos(angle)),up)*Quaternion.AngleAxis((float)(radius*System.Math.Sin(angle)),side);
             return (tilt*aim).normalized;
         }
-        void FireRound(Vector3 aim,float spread,uint seed)
+        void FireRound(Vector3 aim,float spread,uint seed,PlanetAttack planetAttack)
         {
             var spec=Gun;var model=GunModel;var stats=Stats;
             var family=FirearmRules.RoundFor(Evolution.Value,GunTuning.Value);
@@ -232,10 +233,10 @@ namespace Astral
             float perRound=spec.Shot.Evaluate(stats);
             GunAmmo.Value--;
             GunShotClientRpc(origin,aim,(byte)model,(byte)family,false);
-            if(family==FirearmRound.Rift) FireRift(origin,Scatter(aim,spread,rng),perRound,false);
+            if(family==FirearmRound.Rift) FireRift(origin,Scatter(aim,spread,rng),perRound,false,planetAttack);
             else
             {
-                var volley=new GunVolley{Pellets=spec.Pellets,PelletCap=spec.PelletCap,Origin=origin};
+                var volley=new GunVolley{Pellets=spec.Pellets,PelletCap=spec.PelletCap,Origin=origin,PlanetAttack=planetAttack};
                 for(int p=0;p<spec.Pellets;p++)
                 {
                     if(family==FirearmRound.Beam) FireBeam(volley,origin,Scatter(aim,spread,rng),perRound);
@@ -281,7 +282,7 @@ namespace Astral
             ShowWeaponContact(struck,origin,end-origin,first,false);
         }
         // Singularity: an instant rift along the line. Pierces the first body like the needle of Упор; the next takes 60%.
-        void FireRift(Vector3 origin,Vector3 direction,float damage,bool merged)
+        void FireRift(Vector3 origin,Vector3 direction,float damage,bool merged,PlanetAttack planetAttack)
         {
             var spec=Gun;var ballistics=FirearmRules.RiftRound;
             float reach=spec.MaxRange;
@@ -308,10 +309,9 @@ namespace Astral
             {
                 var (enemy,along)=bodies[i];
                 Vector3 point=origin+direction*along;
-                bool counted=enemy.TakeWeaponDamage(damage*spec.Falloff(along),this,merged ? DamageMove.Special : DamageMove.Hit,origin)>0;
+                bool counted=enemy.TakeWeaponDamage(damage*spec.Falloff(along),this,merged ? DamageMove.Special : DamageMove.Hit,origin,planetAttack,point)>0;
                 if(counted)
                 {
-                    RegisterPlanetWeaponHit();
                     if(hits==0) Flow.Value=Mathf.Min(MaxFlow,Flow.Value+3);
                     GunRiftHitClientRpc(origin,point,new WeaponContact(enemy,point),hits==0,merged);
                     hits++;
@@ -334,7 +334,7 @@ namespace Astral
             Vector3 origin=GunEye,direction=aim.normalized;
             float damage=spec.Shot.Evaluate(Stats)*FirearmRules.MergeFactor*rounds;
             GunShotClientRpc(origin,direction,(byte)FirearmModel.Singularity,(byte)FirearmRound.Rift,true);
-            FireRift(origin,direction,damage,true);
+            FireRift(origin,direction,damage,true,BeginPlanetAttack(true,direction,FirearmRules.MergeCost));
             StartGunReload();
         }
 

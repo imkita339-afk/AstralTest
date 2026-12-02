@@ -92,7 +92,7 @@ namespace Astral
             path.y=0;float reach=path.magnitude;
             Vector3 forward=reach>.001f ? path/reach : Vector3.forward,side=Vector3.Cross(Vector3.up,forward);
             float travel=Mathf.Max(.01f,duration-AstralPlayer.NeptuneWaveFade);
-            float front=Mathf.Min(reach,AstralPlayer.NeptuneWaveSpeed*age);
+            float front=reach*Mathf.Clamp01(age/Mathf.Max(.01f,duration-AstralPlayer.NeptuneWaveFade));
             float fade=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(travel,duration,age));
             float rise=reduced ? 1 : VfxMotion.EaseOut(age/.12f);
             // Wet lane behind the crest.

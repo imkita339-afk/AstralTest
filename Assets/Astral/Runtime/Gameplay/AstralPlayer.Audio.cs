@@ -24,6 +24,7 @@ namespace Astral
 
         void OnLocalLanding(float speed)
         {
+            OnPlanetLanding();
             if (!IsSpawned || !IsOwner || Health.Value <= 0 || speed < 4 || Time.unscaledTimeAsDouble < nextLandingReport) return;
             nextLandingReport = Time.unscaledTimeAsDouble + .15;
             float strength = Mathf.Lerp(.44f, 1, Mathf.InverseLerp(4, 20, speed));

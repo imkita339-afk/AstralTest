@@ -78,6 +78,8 @@ namespace Astral.Core
 
     public sealed class GraphResult
     {
+        public readonly Dictionary<int,int[]> PlanetRecipes=new Dictionary<int,int[]>();
+        public readonly Dictionary<int,PlanetPair> GeminiPairs=new Dictionary<int,PlanetPair>();
         public readonly List<StarLink> Links = new List<StarLink>();
         public readonly List<string> Harmonies = new List<string>();
         public readonly float[] Attributes = new float[4];

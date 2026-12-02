@@ -19,7 +19,7 @@ namespace Astral
         public float HammerMoveFactor => !HammerBusy ? 1 : HammerSpin ? GravihammerRules.SpinMoveFactor : Hammer.Value.Action==HammerAction.Charge ? .72f : CombatTime<Hammer.Value.HitAt ? .42f : .6f;
         public float HammerCharge => HammerSpec && Hammer.Value.Action==HammerAction.Charge ? Mathf.Clamp01((float)(CombatTime-Hammer.Value.Began)/HammerSpec.FullCharge) : 0;
         public bool HammerReady => HammerCharge>=1;
-        public float HammerRate => GravihammerRules.AttacksPerSecond(Stats[AttributeKind.Reson]);
+        public float HammerRate => GravihammerRules.AttacksPerSecond(Stats[AttributeKind.Reson])*PlanetOrdinaryRate;
         public float HammerSpecialCost => GravihammerRules.Cost(HammerSpecialization.Value!=HammerBranch.Universal);
         public CombatStats HammerStats
         {
@@ -37,6 +37,7 @@ namespace Astral
         public int HammerImpacts { get; private set; }
         public int HammerSpinTicks { get; private set; }
         int hammerSequence,hammerCombo;
+        PlanetAttack hammerPlanetAttack;
         double hammerComboUntil,hammerHeldAt,hammerSpinSample,hammerNextSpinHit;
         float hammerFallPreviousY;
         double hammerFallLastMovement;
@@ -139,6 +140,7 @@ namespace Astral
             else
             {
                 // Airborne LMB stays an ordinary strike. There is no third finisher.
+                hammerPlanetAttack=BeginPlanetAttack(false,aim);
                 hammerCombo=CombatTime<=hammerComboUntil ? (hammerCombo+1)%2 : 0;
                 state.Action=HammerAction.Light;state.Combo=hammerCombo;
                 state.HitAt=state.Began+HammerSpec.Windup*HammerTempo;
@@ -168,9 +170,10 @@ namespace Astral
             if(Flow.Value<HammerSpecialCost) { ResetHammerAction();return false; }
             // Commit the action before callbacks: no charge/cancel cost and no duplicate release cost.
             Flow.Value-=HammerSpecialCost;
+            hammerPlanetAttack=BeginPlanetAttack(true,aim,HammerSpecialCost);
             state.Sequence=++hammerSequence;state.Began=CombatTime;state.Aim=HammerPlanar(aim);state.Strength=1;state.Origin=transform.position;state.Resolved=false;
             state.Action=spin ? HammerAction.Spin : HammerSpecialization.Value==HammerBranch.ChargedThrow ? HammerAction.Throw : !HammerIsAxe && !HammerLanding(out _) ? HammerAction.Falling : HammerAction.Heavy;
-            state.HitAt=CombatTime+HammerSpec.ChargeWindup;state.Ends=state.HitAt+HammerSpec.ChargeRecovery;
+            state.HitAt=CombatTime+HammerSpec.ChargeWindup/PlanetSpecialRate;state.Ends=state.HitAt+HammerSpec.ChargeRecovery/PlanetSpecialRate;
             if(spin)
             {
                 state.Ends=CombatTime+3600;hammerSpinSample=CombatTime;hammerNextSpinHit=CombatTime+.12;
@@ -184,7 +187,7 @@ namespace Astral
                 state.Aim=aim.normalized;
                 state.Origin=transform.position+Vector3.up*1.2f;
                 state.Point=state.Origin+state.Aim*HammerSpec.ThrowRange;
-                state.Launched=state.Began+HammerSpec.ChargeWindup;state.ReturnAt=state.HitAt=state.Launched+HammerSpec.ThrowFlight;
+                state.Launched=state.Began+HammerSpec.ChargeWindup/PlanetSpecialRate;state.ReturnAt=state.HitAt=state.Launched+HammerSpec.ThrowFlight;
                 state.FlightEnds=state.ReturnAt+HammerSpec.ThrowReturn;state.Ends=state.FlightEnds+HammerSpec.ThrowReturnGrace+.18;
                 state.Projectile=state.Origin;state.ReturnOrigin=state.Point;hammerFlightSample=state.Launched;hammerGuidance=Vector3.zero;
                 hammerOutboundHits.Clear();hammerReturnHits.Clear();
@@ -200,7 +203,7 @@ namespace Astral
             { ResetHammerAction();return true; }
             return false;
         }
-        void ResetHammerAction() { Hammer.Value=new HammerState{Sequence=++hammerSequence};serverHammerHeld=false;serverNextAttack=Time.time; }
+        void ResetHammerAction() { Hammer.Value=new HammerState{Sequence=++hammerSequence};serverHammerHeld=false;serverNextAttack=Time.time;hammerPlanetAttack=null; }
         void TickHammer()
         {
             if(!IsServer) return;
@@ -221,9 +224,10 @@ namespace Astral
             {
                 if(!serverHammerHeld || CombatTime-hammerHeldAt>.85) { ResetHammerAction();return; }
                 float cost=(float)(CombatTime-hammerSpinSample)*GravihammerRules.SpinCostPerSecond;hammerSpinSample=CombatTime;
-                if(Flow.Value<cost) { Flow.Value=0;ResetHammerAction();return; }
+                if(Flow.Value<cost) { AccumulatePlanetFlow(Flow.Value);Flow.Value=0;ResetHammerAction();return; }
                 Flow.Value-=cost;
-                if(CombatTime>=hammerNextSpinHit) { ResolveHammer(ref state,true);hammerNextSpinHit=CombatTime+GravihammerRules.SpinHitInterval;HammerSpinTicks++; }
+                AccumulatePlanetFlow(cost);
+                if(CombatTime>=hammerNextSpinHit) { ResolveHammer(ref state,true);hammerNextSpinHit=CombatTime+GravihammerRules.SpinHitInterval/PlanetSpecialRate;HammerSpinTicks++; }
                 return;
             }
             if(!state.Resolved && state.Action==HammerAction.Falling)
@@ -293,6 +297,7 @@ namespace Astral
             double hitAt=state.HitAt;
             bool reverse=light && (state.Combo&1)!=0;
             Vector3 center=light ? swingOrigin : point+Vector3.up;
+            var planetAttack=hammerPlanetAttack;
             int chain=NewImpactChain();
             for(int i=0;i<found.Count;i++)
             {
@@ -302,8 +307,7 @@ namespace Astral
                 {
                     if(!Alive(enemy)) return;
                     var struck=new WeaponContact(enemy,contact);
-                    if(enemy.TakeWeaponDamage(damage,this,move)<=0) return;
-                    RegisterPlanetWeaponHit();
+                    if(enemy.TakeWeaponDamage(damage,this,move,planetAttack:planetAttack,planetContact:contact)<=0) return;
                     if(light) GainMeleeFlow(index);
                     if(enemy && enemy.IsSpawned) enemy.HammerReaction(reaction);
                     Vector3 radial=(contact-center).normalized;
@@ -338,10 +342,10 @@ namespace Astral
             int hits=0;
             foreach(var (enemy,contact,skin,_) in found)
             {
-                if(enemy.TakeWeaponDamage(damage,this,DamageMove.Spin)<=0) continue;
+                if(enemy.TakeWeaponDamage(damage,this,DamageMove.Spin,planetAttack:hammerPlanetAttack,planetContact:contact)<=0) continue;
                 float distance=(contact-point).sqrMagnitude;
                 if(distance<nearestDistance) { nearestContact=contact;nearestDistance=distance;nearestSkin=skin; }
-                hits++;RegisterPlanetWeaponHit();
+                hits++;
                 if(enemy && enemy.IsSpawned) enemy.HammerReaction(.23f);
             }
             if(hits==0) { PlayerSoundClientRpc(GameSound.Miss,point+Vector3.up);return; }

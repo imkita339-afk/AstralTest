@@ -18,11 +18,11 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 1
-    Radius: 0.28
+    Radius: 0.2
     FieldExpansion: 0
     Planet:
       GravisRequired: 0
-      TotalRequired: 2
+      TotalRequired: 1
       Spears: 7
       LuxRequired: 1
       ResonRequired: 0
@@ -32,6 +32,10 @@ MonoBehaviour:
       Damage: 20
       Slow: 0.2
       SlowDuration: 1.5
+      DistinctAttributes: 0
+      AreaExpansion: 0
+      GravisDamage: 0
+      LuxDamage: 0.8
     Affinities: 1
     Ports: 0
     Reach: 1.5
@@ -39,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.74, g: 0.79, b: 0.86, a: 1}
-  Description: "Каждые 12 с освещает область вокруг ближайшего врага.\n· Радиус: 4 м\n· Замедляет врагов на 15% на 2 с"
+  Description: "Каждые 10 с освещает цель: 0,8 × {Lux} и замедление на 18% на 2 с в радиусе 3,5 м."

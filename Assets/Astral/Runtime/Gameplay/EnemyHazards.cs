@@ -124,6 +124,7 @@ namespace Astral
                 if(!player || player.Health.Value<=0) continue;
                 Vector3 center=player.transform.position+Vector3.up*.9f;
                 if(SegmentDistance(center,from,end)>b.Radius+PlayerRadius) continue;
+                if(player.TryVelumProjectile(center)) { h.Done=true;return; }
                 if(b.Splash>0) DamageArea(PredictGround(center),b.Splash,b.Damage);
                 else player.ReceiveDamage(b.Damage,from);
                 h.Done=true;return;

@@ -18,7 +18,7 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 2
-    Radius: 0.28
+    Radius: 0.22
     FieldExpansion: 0
     Planet:
       GravisRequired: 1
@@ -32,6 +32,10 @@ MonoBehaviour:
       Damage: 20
       Slow: 0.2
       SlowDuration: 1.5
+      DistinctAttributes: 0
+      AreaExpansion: 0
+      GravisDamage: 0.42
+      LuxDamage: 0.42
     Affinities: 1
     Ports: 0
     Reach: 1.5
@@ -39,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.64, g: 0.51, b: 0.68, a: 1}
-  Description: "Враг погибает в пределах 6 м от тебя — на его месте остаётся ядовитое облако.\n· Облако: радиус 3,5 м, держится 4 с\n· Урон каждую секунду: ({Gravis} + {Lux}) / 2\n· Облака не складывают урон"
+  Description: "Смерть врага в пределах 6 м оставляет облако на 3 с. Тик: 0,42 × ({Gravis} + {Lux}). Перекрытия не складываются."

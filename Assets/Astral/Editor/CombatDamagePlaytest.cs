@@ -174,7 +174,7 @@ namespace Astral.Editor
             yield return Until(()=>player.Build.ActivePlanets.Contains(mars.InstanceId),"Mars has three linked stars");
             float before=target.Health.Value;
             float expected=20+2.4f*player.Stats.Gravis;
-            typeof(AstralPlayer).GetMethod("DashServerRpc",Hidden).Invoke(player,null);
+            typeof(AstralPlayer).GetMethod("DashServerRpc",Hidden).Invoke(player,new object[]{Vector3.forward,Vector3.forward});
             yield return Until(()=>target.Health.Value<before,"Mars dash spears connect");
             Same(before-target.Health.Value,expected,$"Mars at Gravis {player.Stats.Gravis}, HP {before:0.###} -> {target.Health.Value:0.###}");
             PlanetHint(player,mars,expected);

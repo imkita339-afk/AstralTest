@@ -14,6 +14,15 @@ namespace Astral
         }
         readonly List<PlanetControl> planetSlows=new List<PlanetControl>();
         PlanetControl planetFear,planetKnockback;
+        internal bool HasPlanetSlow => PlanetSlowMultiplier<.999f || Time.time<slowUntil && slowAmount>0;
+        internal bool IsPlanetWindup => Attack.Value.Phase==EnemyAttackPhase.Windup || Boss.Value && Telegraph.Value;
+
+        internal void InterruptPlanetWindup()
+        {
+            if(!IsServer || !IsSpawned || Boss.Value || IsBoss || Attack.Value.Phase!=EnemyAttackPhase.Windup) return;
+            CancelAttack();
+            if(RunDirector.Instance) Recover();
+        }
         float PlanetSlowMultiplier
         {
             get

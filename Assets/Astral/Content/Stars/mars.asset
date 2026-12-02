@@ -17,21 +17,25 @@ MonoBehaviour:
     Name: Mars
     Attribute: 0
     Kind: 1
-    Rarity: 2
-    Radius: 0.28
+    Rarity: 3
+    Radius: 0.3
     FieldExpansion: 0
     Planet:
       GravisRequired: 2
       TotalRequired: 3
       Spears: 10
       LuxRequired: 0
-      ResonRequired: 0
+      ResonRequired: 1
       TotumRequired: 0
       Delay: 1
-      AreaRadius: 3
+      AreaRadius: 2.7
       Damage: 20
       Slow: 0.2
       SlowDuration: 1.5
+      DistinctAttributes: 0
+      AreaExpansion: 0
+      GravisDamage: 2.2
+      LuxDamage: 0
     Affinities: 1
     Ports: 0
     Reach: 1.5
@@ -39,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 1, g: 0.38, b: 0.18, a: 1}
-  Description: "Рывок призывает копья: там, откуда ты рванул, и там, где рывок закончился.\n· Удар через 1 с, радиус 3 м\n· Замедляет врагов\n· Урон растёт от {Gravis}"
+  Description: "Рывок оставляет копья на старте и финише. 2,2 × {Gravis} за удар, один удар по врагу за рывок. {Reson} ускоряет появление."

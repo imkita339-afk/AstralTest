@@ -17,21 +17,25 @@ MonoBehaviour:
     Name: Phobos
     Attribute: 0
     Kind: 1
-    Rarity: 3
-    Radius: 0.28
+    Rarity: 2
+    Radius: 0.22
     FieldExpansion: 0
     Planet:
       GravisRequired: 1
       TotalRequired: 2
       Spears: 7
       LuxRequired: 0
-      ResonRequired: 0
+      ResonRequired: 1
       TotumRequired: 0
       Delay: 1
       AreaRadius: 1.8
       Damage: 20
       Slow: 0.2
       SlowDuration: 1.5
+      DistinctAttributes: 0
+      AreaExpansion: 0
+      GravisDamage: 1.2
+      LuxDamage: 0
     Affinities: 1
     Ports: 0
     Reach: 1.5
@@ -39,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.58, g: 0.4, b: 0.37, a: 1}
-  Description: "После рывка ближайший обычный враг пугается и 2 с убегает от тебя.\n· Боссы невосприимчивы"
+  Description: "В конце рывка бьёт ближайшего врага за 1,2 × {Gravis}. Обычная цель отступает. {Reson} сокращает восстановление."

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Astral.Core;
 using UnityEngine;
 
 namespace Astral
@@ -9,9 +11,16 @@ namespace Astral
         static Texture2D atlas,spatium;
         static readonly RenderTexture[] surfaces=new RenderTexture[9];
         static readonly int[] clocks=new int[9];
+        static readonly Dictionary<string,Texture2D> itemArt=new Dictionary<string,Texture2D>();
         static bool initialized;
         public static Texture Get(string id,bool reduced)
         {
+            // New item art uses the same slot and draw calls as the installed inventory.
+            if(!string.IsNullOrEmpty(id) && PlanetRules.Kind(id)>=PlanetKind.Ferrum)
+            {
+                if(!itemArt.TryGetValue(id,out var art)) itemArt[id]=art=Resources.Load<Texture2D>("Progression/Planets/"+id);
+                return art;
+            }
             var identity=PlanetVfxStyle.Identity(id);int index=(int)identity;
             if(!initialized)
             {
@@ -47,6 +56,7 @@ namespace Astral
             foreach(var texture in surfaces) if(texture) { texture.Release();Object.Destroy(texture); }
             if(material) Object.Destroy(material);
             initialized=false;material=null;atlas=null;spatium=null;
+            itemArt.Clear();
             for(int i=0;i<surfaces.Length;i++) surfaces[i]=null;
         }
     }

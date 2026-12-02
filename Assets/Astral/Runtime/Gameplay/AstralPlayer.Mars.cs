@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using Astral.Core;
 using Unity.Netcode;
 using UnityEngine;
@@ -16,6 +15,7 @@ namespace Astral
             public float PlaceAt=-1;
             public Vector3 Point;
             public PlanetSpec Spec;
+            public HashSet<ulong> Struck;
         }
         readonly List<MarsCast> pendingMars=new List<MarsCast>();
         readonly Dictionary<int,MarsSpearEffect> marsVisuals=new Dictionary<int,MarsSpearEffect>();
@@ -37,19 +37,26 @@ namespace Astral
         // Mars: spears rise where the dash starts and where it ends.
         void QueueMars()
         {
+            if(!BattleInProgress) return;
+            SyncBattlePlanets();
             bool start=Physics.Raycast(transform.position+Vector3.up*.3f,Vector3.down,out var hit,20,~(1<<2),QueryTriggerInteraction.Ignore) && hit.normal.y>=.6f;
             float dash=(Catalog.Movement ? Catalog.Movement.DashDuration : .18f)+.12f;
-            foreach(var item in Inventory.Where(i=>i.Spec.Id=="mars" && Build.ActivePlanets.Contains(i.InstanceId)))
+            foreach(var planet in activeBattlePlanets)
             {
+                if(planet.Kind!=PlanetKind.Mars) continue;
+                var item=planet.Item;
                 var spec=item.Spec.Planet;
+                float delay=Mathf.Max(.6f,1.15f-.03f*Stats.Reson);
+                var struck=new HashSet<ulong>();
                 if(start)
                 {
                     int token=++nextMarsToken;
-                    pendingMars.Add(new MarsCast{Token=token,Item=item.InstanceId,Sector=RunDirector.Instance.Sector.Value,At=Time.time+spec.Delay,Point=hit.point,Spec=spec});
-                    MarsPrepareClientRpc(token,item.InstanceId,hit.point,spec.AreaRadius,spec.Delay,spec.Spears);
+                    pendingMars.Add(new MarsCast{Token=token,Item=item.InstanceId,Sector=RunDirector.Instance.Sector.Value,
+                        At=Time.time+delay,Point=hit.point,Spec=spec,Struck=struck});
+                    MarsPrepareClientRpc(token,item.InstanceId,hit.point,spec.AreaRadius,delay,spec.Spears);
                 }
                 pendingMars.Add(new MarsCast{Token=++nextMarsToken,Item=item.InstanceId,Sector=RunDirector.Instance.Sector.Value,
-                    PlaceAt=Time.time+dash,At=Time.time+dash+spec.Delay,Point=transform.position,Spec=spec});
+                    PlaceAt=Time.time+dash,At=Time.time+dash+delay,Point=transform.position,Spec=spec,Struck=struck});
             }
         }
         // The end of the dash: mark the ground there, or drop the strike when the hero is in the air or off the ground.
@@ -59,7 +66,7 @@ namespace Astral
             if(!Physics.Raycast(transform.position+Vector3.up*.3f,Vector3.down,out var hit,20,~(1<<2),QueryTriggerInteraction.Ignore) || hit.normal.y<.6f) return false;
             // Too close to the start: one strike there already covers it.
             foreach(var other in pendingMars)
-                if(other!=cast && other.Item==cast.Item && other.PlaceAt<0 && Mathf.Abs(other.At-(cast.At-.3f))<.4f && Vector3.Distance(other.Point,hit.point)<cast.Spec.AreaRadius*.6f) return false;
+                if(other!=cast && other.Struck==cast.Struck && other.PlaceAt<0 && Vector3.Distance(other.Point,hit.point)<cast.Spec.AreaRadius*.55f) return false;
             cast.Point=hit.point;
             MarsPrepareClientRpc(cast.Token,cast.Item,hit.point,cast.Spec.AreaRadius,Mathf.Max(.05f,cast.At-Time.time),cast.Spec.Spears);
             return true;
@@ -69,7 +76,8 @@ namespace Astral
             for(int i=pendingMars.Count-1;i>=0;i--)
             {
                 var cast=pendingMars[i];
-                bool valid=Health.Value>0 && RunDirector.Instance.Sector.Value==cast.Sector && Build.ActivePlanets.Contains(cast.Item);
+                var state=ActivePlanet(cast.Item);
+                bool valid=state!=null && Health.Value>0 && RunDirector.Instance.Sector.Value==cast.Sector;
                 if(!valid) { MarsResolveClientRpc(cast.Token,false);pendingMars.RemoveAt(i);continue; }
                 if(cast.PlaceAt>=0)
                 {
@@ -77,23 +85,11 @@ namespace Astral
                     if(!PlaceMarsEnd(cast)) { pendingMars.RemoveAt(i);continue; }
                 }
                 if(Time.time<cast.At) continue;
-                float damage=CombatDamage.Mars(cast.Spec.Damage).Evaluate(Stats);
                 foreach(var enemy in AstralEnemy.Snapshot)
                 {
-                    if(enemy.IsSpawned && enemy.Health.Value>0 && enemy.HasDistributedBody)
-                    {
-                        if(!TryDistributedPlanetArea(enemy,cast.Point,cast.Spec.AreaRadius,.3f,out var contact)) continue;
-                        enemy.TakeDamage(damage,this,DamageSource.ForItem("mars"));
-                        PlanetCueClientRpc((byte)PlanetVfxIdentity.Mars,contact,.45f,false);
-                        if(enemy) enemy.ApplySlow(cast.Spec.Slow,cast.Spec.SlowDuration);
-                        continue; // One logical enemy is struck once, even when several clots overlap.
-                    }
-                    if(!enemy.IsSpawned || enemy.Health.Value<=0 || Mathf.Abs(enemy.transform.position.y-cast.Point.y)>3) continue;
-                    Vector3 delta=enemy.transform.position-cast.Point;delta.y=0;
-                    if(delta.sqrMagnitude>cast.Spec.AreaRadius*cast.Spec.AreaRadius || Physics.Linecast(cast.Point+Vector3.up*.3f,enemy.transform.position+Vector3.up*.7f,~(1<<2),QueryTriggerInteraction.Ignore)) continue;
-                    enemy.TakeDamage(damage,this,DamageSource.ForItem("mars"));
-                    PlanetCueClientRpc((byte)PlanetVfxIdentity.Mars,enemy.CombatCenter,.45f,false);
-                    if(enemy) enemy.ApplySlow(cast.Spec.Slow,cast.Spec.SlowDuration);
+                    if(!CoversEnemy(cast.Point,cast.Spec.AreaRadius,enemy,out var contact) || !cast.Struck.Add(enemy.NetworkObjectId)) continue;
+                    if(PlanetStrike(state,enemy)>0) PlanetCueClientRpc((byte)PlanetVfxIdentity.Mars,contact,.45f,false);
+                    if(PlanetAlive(enemy)) enemy.ApplyPlanetSlow(this,cast.Item,planetEpoch,PlanetSlow(cast.Item,cast.Spec.Slow),cast.Spec.SlowDuration);
                 }
                 MarsResolveClientRpc(cast.Token,true);pendingMars.RemoveAt(i);
             }

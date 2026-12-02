@@ -18,20 +18,24 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 5
-    Radius: 0.3
-    FieldExpansion: 0.25
+    Radius: 0.34
+    FieldExpansion: 0
     Planet:
-      GravisRequired: 0
-      TotalRequired: 0
+      GravisRequired: 1
+      TotalRequired: 5
       Spears: 7
-      LuxRequired: 0
-      ResonRequired: 0
-      TotumRequired: 0
+      LuxRequired: 1
+      ResonRequired: 1
+      TotumRequired: 2
       Delay: 1
       AreaRadius: 1.8
       Damage: 20
       Slow: 0.2
       SlowDuration: 1.5
+      DistinctAttributes: 0
+      AreaExpansion: 0.25
+      GravisDamage: 0
+      LuxDamage: 0
     Affinities: 1
     Ports: 0
     Reach: 1.5
@@ -39,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.32, g: 0.7, b: 0.72, a: 1}
-  Description: "Планета-изгой: пока лежит на поле, поле больше на 25%.\n· Подключать звёзды не нужно\n· В Хранилище не действует"
+  Description: "+25% базовой площади за активную Spatium. Планета и пять её звёзд должны помещаться на базовом поле."

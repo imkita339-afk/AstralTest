@@ -82,7 +82,7 @@ namespace Astral
 
         // Ordinary sector attack of the remaining melee forms (and the Emitter beam).
         int StrikeSector(Vector3 source,Vector3 direction,List<(AstralEnemy Enemy,Vector3 Point)> contacts,float damage,float decay,
-            bool alternate,bool ranged,WeaponTechnique technique)
+            bool alternate,bool ranged,WeaponTechnique technique,PlanetAttack planetAttack)
         {
             if(ranged) contacts.Sort((a,b)=>(a.Point-source).sqrMagnitude.CompareTo((b.Point-source).sqrMagnitude));
             else contacts.Sort((a,b)=>SweepOrder(direction,a.Point-source,true).CompareTo(SweepOrder(direction,b.Point-source,true)));
@@ -96,10 +96,10 @@ namespace Astral
                 {
                     if(!Alive(enemy)) return;
                     var struck=new WeaponContact(enemy,contact);
-                    if(enemy.TakeWeaponDamage(damage,this,alternate ? DamageMove.Alternate : DamageMove.Hit)<=0) return;
+                    if(enemy.TakeWeaponDamage(damage,this,alternate ? DamageMove.Alternate : DamageMove.Hit,
+                        planetAttack:planetAttack,planetContact:contact)<=0) return;
                     PresentNonHammerContact(source,contact,technique,struck,index==0);
                     if(decay>0 && enemy && enemy.IsSpawned) enemy.ApplyDecay(decay,this,WeaponDamage(DamageMove.Decay));
-                    RegisterPlanetWeaponHit();
                     GainMeleeFlow(index);
                 });
             }

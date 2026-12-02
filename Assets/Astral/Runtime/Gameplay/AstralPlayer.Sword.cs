@@ -27,7 +27,7 @@ namespace Astral
             2 => "II · Катана",
             _ => "I · Одноручный меч"
         };
-        public float SwordChargeTime => HasKatana ? Blade.KatanaChargeTime : Blade.SwordChargeTime;
+        public float SwordChargeTime => (HasKatana ? Blade.KatanaChargeTime : Blade.SwordChargeTime)/PlanetSpecialRate;
         // Katana: one blink per ПКМ. Shadow: the same blink repeated by the Shadow a second later.
         public float SwordCost => HasShadow ? 30+Stats.Lux : HasKatana ? 26 : Blade.SwordSpecialCost;
         public int SwordCharges => Sword.Value.Action==SwordAction.Charge ? ReadyCharges(Sword.Value) : 0;
@@ -62,6 +62,8 @@ namespace Astral
         readonly HashSet<ulong> slashTargets = new HashSet<ulong>();
         readonly List<SwordStroke> recordedThrusts = new List<SwordStroke>();
         readonly Dictionary<int,float> echoDamage = new Dictionary<int,float>();
+        readonly Dictionary<int,PlanetAttack> echoPlanetAttacks = new Dictionary<int,PlanetAttack>();
+        PlanetAttack bladePlanetAttack;
         int swordSequence, nextCut, ownerReboundSequence;
         double comboExpires, chargeHeartbeat;
         float localNextCut, localNextHeartbeat, previousBladePhase, activeBladeDamage;
@@ -148,7 +150,8 @@ namespace Astral
             else
             {
                 stroke.Action=SwordAction.Slash;stroke.Combo=CombatTime<=comboExpires ? nextCut : 0;
-                stroke.Duration=Mathf.Max(.18f,Blade.Interval/(1+Stats.Reson*StarProgression.AttackPerPoint));
+                stroke.Duration=Mathf.Max(.18f,Blade.Interval/((1+Stats.Reson*StarProgression.AttackPerPoint)*PlanetOrdinaryRate));
+                bladePlanetAttack=BeginPlanetAttack(false,direction);
                 nextCut=(stroke.Combo+1)%3;comboExpires=stroke.Began+stroke.Duration+.52;
                 slashTargets.Clear();slashHit=false;previousBladePhase=0;activeBladeDamage=SwordFormula(false).Evaluate(Stats);
                 PlayerSoundClientRpc(GameSound.Swing,stroke.Origin+Vector3.up);
@@ -161,7 +164,9 @@ namespace Astral
             if(TrySwordAim(aim,true,out _)) NotePlanetAim(aim);
             int count=ReadyCharges(Sword.Value);
             if(count==0 || CombatTime-chargeHeartbeat>.9 || !TrySwordAim(aim,true,out var direction)) { CancelSwordCharge();return; }
-            Flow.Value-=SwordCost;
+            float cost=SwordCost;
+            Flow.Value-=cost;
+            bladePlanetAttack=BeginPlanetAttack(true,direction,cost);
             recordedThrusts.Clear();activeBladeDamage=SwordFormula(true).Evaluate(Stats);
             BeginThrust(LungeAim(direction),0,count);MarkAction();
         }
@@ -288,7 +293,7 @@ namespace Astral
                 float phase=echo.Phase(now);
                 float previous=echo.Phase(lastEchoTick);
                 if(!echo.Hit && SweepBlade(ref echo,previous,phase,echoDamage[echo.Sequence],true)) SwordEchoes[i]=echo;
-                if(phase>=1) { SwordEchoes.RemoveAt(i);echoDamage.Remove(echo.Sequence); }
+                if(phase>=1) { SwordEchoes.RemoveAt(i);echoDamage.Remove(echo.Sequence);echoPlanetAttacks.Remove(echo.Sequence); }
             }
             lastEchoTick=now;
         }
@@ -300,7 +305,7 @@ namespace Astral
             foreach(var original in recordedThrusts)
             {
                 var echo=original;echo.Sequence=++swordSequence;echo.Began=firstAt+(original.Began-start);echo.Hit=false;
-                echoDamage.Add(echo.Sequence,activeBladeDamage);SwordEchoes.Add(echo);
+                echoDamage.Add(echo.Sequence,activeBladeDamage);echoPlanetAttacks.Add(echo.Sequence,bladePlanetAttack);SwordEchoes.Add(echo);
             }
             recordedThrusts.Clear();
         }
@@ -312,6 +317,7 @@ namespace Astral
                 ResolveBlink(ref stroke,damage,echo);
                 return true;
             }
+            var planetAttack=echo ? echoPlanetAttacks[stroke.Sequence] : bladePlanetAttack;
             bool thrust=stroke.Action==SwordAction.Thrust;
             float start=thrust ? SwordMotion.ThrustStart : SwordMotion.SlashStart;
             float end=thrust ? SwordMotion.ThrustEnd : SwordMotion.SlashEnd;
@@ -345,7 +351,7 @@ namespace Astral
                         var target=enemy;var contact=point;var grip=hilt;float amount=damage;
                         QueueImpact(stroke.Sequence,()=>
                         {
-                            if(!Alive(target) || !ApplyBladeContact(target,grip,contact,amount,index==0,DamageMove.Slash)) return;
+                            if(!Alive(target) || !ApplyBladeContact(target,grip,contact,amount,index==0,DamageMove.Slash,planetAttack)) return;
                             slashHit=true;GainMeleeFlow(index);
                         });
                         continue;
@@ -358,7 +364,7 @@ namespace Astral
                     }
                 }
                 if(!closest) continue;
-                if(!ApplyBladeContact(closest,hilt,nearest,damage,true,echo ? DamageMove.Echo : DamageMove.Thrust)) continue;
+                if(!ApplyBladeContact(closest,hilt,nearest,damage,true,echo ? DamageMove.Echo : DamageMove.Thrust,planetAttack)) continue;
                 stroke.Hit=true;stroke.ContactPhase=p;
                 stroke.StopAt=advance;
                 if(!echo && stroke.Remaining==1) SwordReboundClientRpc(stroke.Sequence,stroke.Aim,stroke.Origin+stroke.Aim*stroke.StopAt);
@@ -399,20 +405,21 @@ namespace Astral
             cut.Sort((a,b)=>a.Along.CompareTo(b.Along));
             if(cut.Count>0) stroke.Hit=true;
             var move=echo ? DamageMove.Echo : DamageMove.Blink;
+            var planetAttack=echo ? echoPlanetAttacks[stroke.Sequence] : bladePlanetAttack;
             Vector3 origin=stroke.Origin;
             for(int i=0;i<cut.Count;i++)
             {
                 var target=cut[i].Enemy;var point=cut[i].Point;
                 bool first=i==0;
-                QueueImpact(stroke.Sequence,()=>{ if(Alive(target)) ApplyBladeContact(target,start,point,damage,first,move,origin); });
+                QueueImpact(stroke.Sequence,()=>{ if(Alive(target)) ApplyBladeContact(target,start,point,damage,first,move,planetAttack,origin); });
             }
         }
-        bool ApplyBladeContact(AstralEnemy enemy,Vector3 from,Vector3 point,float damage,bool first,DamageMove move,Vector3? attackOrigin=null)
+        bool ApplyBladeContact(AstralEnemy enemy,Vector3 from,Vector3 point,float damage,bool first,DamageMove move,PlanetAttack planetAttack,Vector3? attackOrigin=null)
         {
             var contact=new WeaponContact(enemy,point);
-            if(enemy.TakeWeaponDamage(damage,this,move,attackOrigin)<=0) return false;
+            if(enemy.TakeWeaponDamage(damage,this,move,attackOrigin,planetAttack,point)<=0) return false;
             PresentNonHammerContact(from,point,WeaponTechnique.Strike,contact,first);
-            RegisterPlanetWeaponHit();return true;
+            return true;
         }
         [ClientRpc] void SwordReboundClientRpc(int sequence,Vector3 aim,Vector3 contactFoot)
         {
@@ -455,7 +462,7 @@ namespace Astral
             if(!IsServer) return;
             if(Sword.Value.Action!=SwordAction.Idle) Sword.Value=default;
             if(SwordEchoes.Count>0) SwordEchoes.Clear();
-            echoDamage.Clear();recordedThrusts.Clear();slashTargets.Clear();
+            echoDamage.Clear();echoPlanetAttacks.Clear();bladePlanetAttack=null;recordedThrusts.Clear();slashTargets.Clear();
             comboExpires=0;nextCut=0;
         }
     }
