@@ -13,8 +13,10 @@ namespace Astral
     {
         AstralEnemy enemy;
         KaraxMinionRig rig;
-        float gait,stride,crouch,pitch,roll,claw,shield,glow=1,flash,lastHealth=-1;
-        Vector3 lastPosition;bool hasLast;
+        float flash,flinch,lastHealth=-1;Vector3 flinchDir;
+        readonly float[] claw=new float[4],clawSpread=new float[4];
+        readonly MinionPose pose=new MinionPose();CrabGait gait;
+        Vector3 lastPosition,velocity;bool hasLast;
         // Crystal.
         Transform crystal;Material crystalMaterial;Light crystalLight;
         ParticleSystem inner;ParticleSystem.Particle[] innerBuffer;
@@ -50,31 +52,73 @@ namespace Astral
         {
             if(!enemy || !enemy.IsSpawned) return;
             float dt=Time.deltaTime;
-            if(lastHealth>=0 && enemy.Health.Value<lastHealth-.01f) flash=1;
+            if(lastHealth>=0 && enemy.Health.Value<lastHealth-.01f)
+            {
+                flash=1;flinch=1;
+                var hero=AstralPlayer.Local;
+                Vector3 away=hero ? transform.position-hero.transform.position : -transform.forward;away.y=0;
+                flinchDir=away.sqrMagnitude>.01f ? away.normalized : -transform.forward;
+            }
             lastHealth=enemy.Health.Value;
-            flash=Mathf.MoveTowards(flash,0,dt*4);
+            flash=Mathf.MoveTowards(flash,0,dt*4);flinch=Mathf.MoveTowards(flinch,0,dt*4);
             if(crystal) { TickCrystal(dt);return; }
             if(rig==null) return;
             Vector3 p=transform.position;
             if(!hasLast) { lastPosition=p;hasLast=true; }
             Vector3 v=(p-lastPosition)/Mathf.Max(1e-4f,dt);v.y=0;lastPosition=p;
-            float speed=Mathf.Min(v.magnitude,12);
+            if(v.magnitude>25) v=Vector3.zero;
+            velocity=Vector3.Lerp(velocity,v,1-Mathf.Exp(-10*dt));
+            float speed=velocity.magnitude;
             var kind=enemy.Spec.Archetype;
-            float cadence=kind==EnemyArchetype.KaraxHound ? 3.2f : kind==EnemyArchetype.KaraxShield ? 2.2f : 2.6f;
-            gait+=speed*cadence*dt;
-            float wantStride=Mathf.Clamp01(speed/3),wantCrouch=0,wantPitch=0,wantRoll=0,wantClaw=0,wantShield=0,wantGlow=1;
+            float s=rig.Scale*.25f;   // metres per model unit, roughly the body's size
+            float t=Time.time+enemy.NetworkObjectId*.7f;
+            // Defaults: a breathing body that leans into its run and bobs with its steps.
+            float height=.02f*Mathf.Sin(t*2.4f)*rig.Height,pitchW=Mathf.Clamp(speed*2.2f,0,10),rollW=0,yawW=0,shieldW=0,shieldLift=0,crystalW=1,glowW=1;
+            Vector3 local=transform.InverseTransformDirection(velocity);
+            rollW=Mathf.Clamp(local.x*3,-10,10);pitchW=Mathf.Clamp(local.z*2.5f,-8,10);
+            for(int i=0;i<4;i++) { claw[i]=.12f*Mathf.Sin(t*1.7f+i*1.3f);clawSpread[i]=0; }
             var st=enemy.Attack.Value;double now=enemy.ServerNow;
+            bool fast=false;
             switch(kind)
             {
                 case EnemyArchetype.KaraxHound:
-                    if(st.Phase==EnemyAttackPhase.Windup) { float k=1-Mathf.Clamp01((float)(st.At-now)/.5f);wantCrouch=.18f*k;wantPitch=-12*k;wantClaw=.6f*k;wantGlow=1+k; }
-                    else if(st.Phase==EnemyAttackPhase.Executing) { wantPitch=18;wantClaw=1;wantStride=1;gait+=dt*20;wantGlow=2; }
+                    if(st.Phase==EnemyAttackPhase.Windup)
+                    {
+                        // Crouches back on its hind legs, claws raised, quivering.
+                        float k=Ease(1-Mathf.Clamp01((float)(st.At-now)/.5f));
+                        height-=.22f*k*rig.Height;pitchW=-14*k;for(int i=0;i<4;i++) { claw[i]=.9f*k;clawSpread[i]=(i%2==0 ? -1 : 1)*18*k; }
+                        rollW+=Mathf.Sin(t*40)*3*k;glowW=1+k;
+                    }
+                    else if(st.Phase==EnemyAttackPhase.Executing)
+                    {
+                        // Springs: stretched long and low, claws driven forward.
+                        height+=.12f*rig.Height;pitchW=20;for(int i=0;i<4;i++) claw[i]=1.1f;glowW=2;fast=true;
+                    }
+                    else if(st.Phase==EnemyAttackPhase.Recovery && now<st.At)
+                    {
+                        float k=Mathf.Clamp01((float)(st.At-now)/.95f);
+                        pitchW=-6*k;height-=.08f*k*rig.Height;
+                    }
                     break;
                 case EnemyArchetype.KaraxShield:
                 {
                     bool open=st.Phase==EnemyAttackPhase.Recovery && now<st.At;
-                    if(st.Phase==EnemyAttackPhase.Windup) { float k=1-Mathf.Clamp01((float)(st.At-now)/.85f);wantShield=-35*k;wantPitch=-6*k;wantRoll=6*k;wantGlow=1+k; }
-                    else if(open) { float k=Mathf.Clamp01((float)(st.At-now)/1.8f);wantShield=55*Mathf.Min(1,k*3);wantRoll=-8;wantCrouch=.08f; }
+                    // Guarding: the shield claw held up before the face.
+                    shieldW=-12;shieldLift=14;
+                    if(st.Phase==EnemyAttackPhase.Windup)
+                    {
+                        float k=Ease(1-Mathf.Clamp01((float)(st.At-now)/.85f));
+                        shieldW=Mathf.Lerp(-12,-55,k);shieldLift=Mathf.Lerp(14,34,k);yawW=-18*k;rollW=8*k;pitchW=-6*k;glowW=1+k;
+                    }
+                    else if(open)
+                    {
+                        // The sweep carries through, then the shield hangs out to the side: its flank is open.
+                        float since=1.8f-(float)(st.At-now);
+                        float sweep=Snap(since/.22f);
+                        shieldW=Mathf.Lerp(-55,60,sweep);shieldLift=Mathf.Lerp(34,0,sweep);yawW=Mathf.Lerp(-18,22,sweep);
+                        rollW=-10*sweep;height-=.06f*rig.Height*sweep;pitchW=4*sweep;
+                        if(since>1.4f) { float back=Ease((since-1.4f)/.4f);shieldW=Mathf.Lerp(60,-12,back);shieldLift=Mathf.Lerp(0,14,back);yawW*=1-back;rollW*=1-back; }
+                    }
                     if(sideGlow)
                     {
                         sideGlow.gameObject.SetActive(open);
@@ -88,15 +132,53 @@ namespace Astral
                     break;
                 }
                 default:
-                    if(st.Phase==EnemyAttackPhase.Windup && st.Variant==1) { wantCrouch=.15f;wantPitch=10;wantGlow=2.5f+Mathf.Sin(Time.time*14);wantStride=0; }
-                    else if(st.Phase==EnemyAttackPhase.Windup) { float k=1-Mathf.Clamp01((float)(st.At-now)/.6f);wantPitch=-10*k;wantGlow=1+1.5f*k; }
+                    if(st.Phase==EnemyAttackPhase.Windup && st.Variant==1)
+                    {
+                        // Plants a crystal: settles low, the crystal on its back swells and pulses.
+                        float k=Ease(1-Mathf.Clamp01((float)(st.At-now)/1.1f));
+                        height-=.25f*k*rig.Height;pitchW=8*k;crystalW=1+.25f*k+.08f*Mathf.Sin(Time.time*22)*k;glowW=2.2f+Mathf.Sin(Time.time*14);
+                        rollW+=Mathf.Sin(Time.time*30)*2*k;
+                    }
+                    else if(st.Phase==EnemyAttackPhase.Windup)
+                    {
+                        float k=Ease(1-Mathf.Clamp01((float)(st.At-now)/.6f));
+                        pitchW=-12*k;crystalW=1+.1f*k;glowW=1+1.5f*k;height+=.05f*k*rig.Height;
+                    }
+                    else if(st.Phase==EnemyAttackPhase.Recovery && now<st.At)
+                    {
+                        // Recoil of the spit.
+                        float k=Mathf.Clamp01((float)(st.At-now)/.7f);
+                        pitchW=-16*k*k;crystalW=1+.06f*k;
+                    }
                     break;
             }
-            float s=1-Mathf.Exp(-12*dt);
-            stride=Mathf.Lerp(stride,wantStride,s);crouch=Mathf.Lerp(crouch,wantCrouch,s);pitch=Mathf.Lerp(pitch,wantPitch,s);roll=Mathf.Lerp(roll,wantRoll,s);
-            claw=Mathf.Lerp(claw,wantClaw,s);shield=Mathf.Lerp(shield,wantShield,s);glow=Mathf.Lerp(glow,wantGlow,s);
-            rig.Apply(gait,stride,crouch,pitch,roll,claw,shield,glow,flash*1.5f);
+            if(flinch>0)
+            {
+                Vector3 f=transform.InverseTransformDirection(flinchDir);
+                pitchW+=f.z*12*flinch;rollW+=-f.x*12*flinch;height-=.05f*flinch*rig.Height;
+            }
+            float smooth=1-Mathf.Exp(-14*dt);
+            pose.Height=Mathf.Lerp(pose.Height,height,smooth);pose.Pitch=Mathf.Lerp(pose.Pitch,pitchW,smooth);pose.Roll=Mathf.Lerp(pose.Roll,rollW,smooth);
+            pose.Yaw=Mathf.Lerp(pose.Yaw,yawW,smooth);pose.Shield=Mathf.Lerp(pose.Shield,shieldW,1-Mathf.Exp(-22*dt));pose.ShieldLift=Mathf.Lerp(pose.ShieldLift,shieldLift,smooth);
+            pose.Crystal=Mathf.Lerp(pose.Crystal,crystalW,smooth);pose.Glow=Mathf.Lerp(pose.Glow,glowW,smooth);pose.Flash=flash*1.5f;
+            for(int i=0;i<4;i++) { pose.Claw[i]=Mathf.Lerp(pose.Claw[i],claw[i],smooth);pose.ClawSpread[i]=Mathf.Lerp(pose.ClawSpread[i],clawSpread[i],smooth); }
+            // Legs: planted feet on IK, short quick steps.
+            if(gait==null)
+            {
+                gait=new CrabGait(rig.Legs);
+                pose.Feet=new Vector3[rig.Legs];
+            }
+            float stride=rig.Height*.55f;
+            gait.Lift=rig.Height*.35f;gait.Threshold=Mathf.Max(.12f,stride*(fast ? .5f : .7f));
+            gait.Duration=fast ? .08f : Mathf.Lerp(.16f,.11f,Mathf.Clamp01(speed/6));gait.MaxStepping=Mathf.Max(2,rig.Legs/2);gait.Lead=.12f;
+            var model=rig.Model;
+            gait.Tick(i=>model.TransformPoint(rig.RestFootLocal(i)),velocity,dt,3);
+            for(int i=0;i<rig.Legs;i++) pose.Feet[i]=gait.Feet[i];
+            rig.Apply(pose);
         }
+
+        static float Ease(float x) { x=Mathf.Clamp01(x);return x*x*(3-2*x); }
+        static float Snap(float x) { x=Mathf.Clamp01(x);return 1-(1-x)*(1-x)*(1-x); }
 
         // ------------------------------------------------------------------ crystal
         void BuildCrystal()

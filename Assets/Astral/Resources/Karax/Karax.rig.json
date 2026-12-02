@@ -40,8 +40,12 @@
   "Leg_9_Tip"
  ],
  "claws": [
-  "Claw_L",
-  "Claw_R"
+  "Claw_L_Arm",
+  "Claw_R_Arm"
+ ],
+ "hands": [
+  "Claw_L_Hand",
+  "Claw_R_Hand"
  ],
  "clawTips": [
   "Claw_L_Tip",

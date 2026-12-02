@@ -271,6 +271,36 @@ outside = (R > DOME_R) & (Z > DOME_LOW)
 hands = [c for c in components(outside, E, nu) if len(c) > 200][:2]
 assert len(hands) == 2, f'expected two claws, found {len(hands)}'
 hands.sort(key=lambda c: X[c].mean())
+# Grow each claw down its forearm: outside the dome rim and off the floor it is its own piece.
+arm_zone = (R > .31) & (Z > .1)
+# A front leg touches the forearm. Split the outside of the body by distance along the surface: what is
+# nearer (walking over the mesh) to a claw's hand than to any foot belongs to that claw.
+import heapq
+outside_mask = R > .29
+adj = [[] for _ in range(nu)]
+for a_, b_ in E:
+    if outside_mask[a_] and outside_mask[b_]:
+        L = float(np.linalg.norm(U[a_] - U[b_])); adj[a_].append((b_, L)); adj[b_].append((a_, L))
+dist = np.full(nu, np.inf); label = np.full(nu, -1)
+heap = []
+for j, c in enumerate(hands):
+    for v in c: dist[v] = 0; label[v] = j; heap.append((0.0, int(v)))
+for i, c in enumerate(feet):
+    for v in c: dist[v] = 0; label[v] = 2 + i; heap.append((0.0, int(v)))
+heapq.heapify(heap)
+while heap:
+    d0, v = heapq.heappop(heap)
+    if d0 > dist[v]: continue
+    for w_, L in adj[v]:
+        if d0 + L < dist[w_]: dist[w_] = d0 + L; label[w_] = label[v]; heapq.heappush(heap, (d0 + L, w_))
+pieces = components(arm_zone, E, nu)
+grown = []
+for j, c in enumerate(hands):
+    k = [p for p in pieces if np.isin(c[:20], p).any()]
+    piece = np.zeros(nu, bool)
+    if k and len(k[0]) < len(c) * 3: piece[k[0]] = True
+    grown.append(np.union1d(c, np.where(piece & (label == j))[0]))
+hands = grown
 claw_lines = []
 for c in hands:
     hc = U[c].mean(0)
@@ -280,7 +310,9 @@ for c in hands:
     arm_band = (np.abs(((TH - ang + math.pi) % (2 * math.pi)) - math.pi) < .35) & (R > DOME_R - .06) & (R < DOME_R + .03) & (Z > .12) & (Z < .3)
     elbow = U[arm_band].mean(0) if arm_band.sum() > 5 else (shoulder + hc) / 2
     far = U[c][np.argmax(np.linalg.norm(U[c][:, :2] - shoulder[:2], axis=1))]
-    claw_lines.append(np.array([shoulder, elbow, hc, far]))
+    # The wrist: where the hand meets the arm (the hand's vertices nearest the body).
+    wrist = U[c][R[c] < np.percentile(R[c], 8)].mean(0)
+    claw_lines.append(np.array([shoulder, elbow, wrist, hc, far]))
 
 # Legs: trace an axis inward from each foot.
 foot_pts = [U[c].mean(0) for c in feet]
@@ -289,6 +321,10 @@ feet = [feet[k] for k in order]; foot_pts = [foot_pts[k] for k in order]
 leg_lines, knees = [], []
 claw_hand = np.zeros(nu, bool)
 for c in hands: claw_hand[c] = True
+# The claws' forearms run low beside the front legs: keep them out of the legs' traces.
+for pts in claw_lines:
+    d_arm, _ = polyline_distance(U, pts[:3])
+    claw_hand |= (d_arm < .05) & (R > BODY_R + .03) & (Z > .08)
 for f in foot_pts:
     ang = math.atan2(f[1], f[0]); rf = math.hypot(f[0], f[1])
     near = (np.abs(((TH - ang + math.pi) % (2 * math.pi)) - math.pi) < math.radians(12)) & (Z < DOME_LOW) & ~claw_hand
@@ -337,19 +373,33 @@ side = ['L', 'R']
 for j, pts in enumerate(claw_lines):
     # The dome's own rim stays with the body: only the arm under it and the claw outside it follow.
     rim = (R < DOME_R + .015) & (Z > .2)
-    mine = ((nearest == 10 + j) & (dmin < .16) & outer & ~rim) | np.isin(np.arange(nu), hands[j])
-    # The claw bends at its elbow, just outside the dome: the arm under the dome stays with the body.
-    w = np.where(mine, smooth((R - (DOME_R - .05)) / .08), 0.0) * (1 - eyes_total)
-    weights[f'Claw_{side[j]}'] = w
-    bones[f'Claw_{side[j]}'] = (pts[1], pts[2], 'Body')
-    markers[f'Claw_{side[j]}_Tip'] = (pts[3], pts[3] + np.array([0, 0, .02]), f'Claw_{side[j]}')
+    seg = [np.linalg.norm(pts[k + 1] - pts[k]) for k in range(len(pts) - 1)]
+    a_wrist = sum(seg[:2]) / max(sum(seg), 1e-9)
+    # The arm is thin (only vertices close to its axis follow it); the hand is big.
+    reach = np.where(A[:, 10 + j] < a_wrist - .04, .055, .16)
+    mine = ((nearest == 10 + j) & (dmin < reach) & outer & ~rim) | np.isin(np.arange(nu), hands[j])
+    # Two joints: the arm turns at the shoulder under the dome (its weight grows from the rim outward, so the
+    # dome's underside barely moves), the hand turns at the wrist.
+    w = np.where(mine, smooth((R - (DOME_R - .07)) / .08), 0.0) * (1 - eyes_total)
+    hand = smooth((A[:, 10 + j] - (a_wrist - .06)) / .12)
+    weights[f'Claw_{side[j]}_Arm'] = w * (1 - hand)
+    weights[f'Claw_{side[j]}_Hand'] = w * hand
+    bones[f'Claw_{side[j]}_Arm'] = (pts[0], pts[2], 'Body')
+    bones[f'Claw_{side[j]}_Hand'] = (pts[2], pts[4], f'Claw_{side[j]}_Arm')
+    markers[f'Claw_{side[j]}_Tip'] = (pts[4], pts[4] + np.array([0, 0, .02]), f'Claw_{side[j]}_Hand')
 for j in range(2):
     weights[f'Eye_{side[j]}'] = eye_w[j]
     base = np.array([eye_xy[j][0], eye_xy[j][1], .3])
     bones[f'Eye_{side[j]}'] = (base, np.array([eye_xy[j][0], eye_xy[j][1], eye_top[j]]), 'Body')
 # Shell plates: the lower sides of the dome, hinged near its top.
 limbs = np.clip(sum(w for k, w in weights.items()), 0, 1)
-dome = (R < DOME_R + .015) & (Z > .14)
+# Only the dome's outer skin opens (its normals face out and up), never the underside where the legs hang.
+nrm = np.empty(len(obj.data.vertices) * 3, np.float32); obj.data.vertices.foreach_get('normal', nrm); nrm = nrm.reshape(-1, 3)
+N = np.zeros((nu, 3)); np.add.at(N, uid, nrm); N /= np.maximum(1e-9, np.linalg.norm(N, axis=1))[:, None]
+radial = np.stack([X, Y, np.zeros_like(X)], 1) / np.maximum(1e-6, R)[:, None]
+facing = (N * (radial * .6 + np.array([0, 0, .8]))).sum(1)
+legs_near = np.min(D[:, :10], 1) < .07
+dome = (R < DOME_R + .015) & (Z > .17) & (facing > .15) & ~legs_near
 for j, s in enumerate((-1, 1)):
     w = dome * smooth((s * X - .1) / .12) * smooth((.315 - Z) / .07) * (1 - limbs)
     weights[f'Shell_{side[j]}'] = w
@@ -366,13 +416,13 @@ for name in list(bones):
 rig = {'version': 1, 'body': 'Body', 'front': 'Front', 'core': 'Core',
        'legsUpper': [f'Leg_{i}_Upper' for i in range(10)], 'legsLower': [f'Leg_{i}_Lower' for i in range(10)],
        'legTips': [f'Leg_{i}_Tip' for i in range(10)],
-       'claws': ['Claw_L', 'Claw_R'], 'clawTips': ['Claw_L_Tip', 'Claw_R_Tip'], 'eyes': ['Eye_L', 'Eye_R'],
+       'claws': ['Claw_L_Arm', 'Claw_R_Arm'], 'hands': ['Claw_L_Hand', 'Claw_R_Hand'], 'clawTips': ['Claw_L_Tip', 'Claw_R_Tip'], 'eyes': ['Eye_L', 'Eye_R'],
        'shells': ['Shell_L', 'Shell_R'], 'flanks': ['Flank_L', 'Flank_R'],
        'height': round(height, 5), 'domeRadius': DOME_R, 'domeTop': round(dome_top, 5),
        'span': round(float(max(np.ptp(X), np.ptp(Y))), 5), 'feet': [p3(f) for f in foot_pts]}
 arm = build(obj, 'Karax', bones, weights, RES / 'Karax', rig, markers, uid)
 report['Karax']['knees'] = knees
-preview(arm, 'Karax', {'Shell_L': ((0, 1, 0), -28), 'Shell_R': ((0, 1, 0), 28), 'Claw_L': ((1, 0, 0), 30),
+preview(arm, 'Karax', {'Shell_L': ((0, 1, 0), -28), 'Shell_R': ((0, 1, 0), 28), 'Claw_L_Arm': ((1, 0, 0), 20), 'Claw_L_Hand': ((1, 0, 0), 30), 'Claw_R_Hand': ((0, 0, 1), 30),
                        'Leg_2_Upper': ((1, 0, 0), 25), 'Leg_7_Upper': ((1, 0, 0), -25), 'Eye_R': ((1, 0, 0), 25)}, .6)
 
 
@@ -422,30 +472,78 @@ for name, (members, extra_piece) in pieces.items():
         rigx['crystalTop'] = p3(tipc)
     else:
         crys = np.zeros(nu)
-    limb_zone = is_main & (R > body_r * .9) & (Z < shell_top * .5) & (crys < .5)
-    parts = [c for c in components(limb_zone, E, nu) if len(c) > 25]
-    legs = [c for c in parts if Z[c].min() < .012]
-    claws = [c for c in parts if Z[c].min() >= .012 and len(c) > 60]
-    legs.sort(key=lambda c: (math.atan2(Y[c].mean(), X[c].mean()) + math.pi / 2) % (2 * math.pi))
-    claws.sort(key=lambda c: X[c].mean())
-    names = []
-    for i, c in enumerate(legs):
-        bn = f'Leg_{i}'; names.append(bn)
-        w = np.zeros(nu); w[c] = smooth((R[c] - body_r * .9) / (body_r * .15))
-        weights[bn] = w
-        inner = c[R[c] < np.percentile(R[c], 15)]
-        hip = U[inner].mean(0)
-        foot = U[c[np.argmin(Z[c])]]
-        bones[bn] = (hip, foot, 'Body')
-        markers[bn + '_Tip'] = (foot, foot + np.array([0, 0, .02]), bn)
-    cnames = []
-    for i, c in enumerate(claws):
-        bn = f'Claw_{i}'; cnames.append(bn)
-        w = np.zeros(nu); w[c] = smooth((R[c] - body_r * .9) / (body_r * .15))
-        weights[bn] = w
-        inner = c[R[c] < np.percentile(R[c], 15)]
-        hip = U[inner].mean(0); far = U[c[np.argmax(R[c])]]
-        bones[bn] = (hip, far, 'Body')
+    # Legs: an axis traced inward from each foot, split at its knee (the axis' highest point).
+    TH = np.arctan2(Y, X)
+    feet = [c for c in components(is_main & (Z < .012), E, nu) if len(c) >= 2]
+    feet.sort(key=lambda c: (math.atan2(Y[c].mean(), X[c].mean()) + math.pi / 2) % (2 * math.pi))
+    zone = is_main & (crys < .5) & (Z < shell_top * .8)
+    hip_r = body_r * .55
+    lines, knees = [], []
+    for c in feet:
+        f = U[c].mean(0); ang = math.atan2(f[1], f[0]); rf = math.hypot(f[0], f[1])
+        near = zone & (np.abs(((TH - ang + math.pi) % (2 * math.pi)) - math.pi) < math.radians(14))
+        step = max(.006, (rf - hip_r) / 9)
+        pts = []
+        for r in np.arange(hip_r, rf - step * .5, step):
+            m = near & (R >= r) & (R < r + step)
+            if m.sum() > 3: pts.append(U[m].mean(0))
+        tip = np.array([f[0], f[1], 0.0])
+        pts = [p for p in pts if np.linalg.norm(p[:2]) < rf - .008] + [tip]
+        if len(pts) < 3:
+            h0 = np.array([math.cos(ang) * hip_r, math.sin(ang) * hip_r, shell_top * .4])
+            pts = [h0, (h0 + tip) / 2 + np.array([0, 0, .03]), tip]
+        pts = np.array(pts)
+        # The knee: the bend's apex, farthest from the straight line hip-foot (outside the inner third).
+        ab = pts[-1] - pts[0]; ab /= max(1e-6, np.linalg.norm(ab))
+        off = np.linalg.norm((pts - pts[0]) - np.outer((pts - pts[0]) @ ab, ab), axis=1)
+        off[:max(1, len(pts) // 3)] = -1; off[-1] = -1
+        k = int(np.argmax(off)) if len(pts) > 2 else 1
+        if k <= 0 or k >= len(pts) - 1: k = len(pts) // 2
+        lines.append(pts); knees.append(k)
+    # Claws: limb pieces in front that never reach the ground.
+    limb_zone = is_main & (R > body_r * .85) & (Z < shell_top * .6) & (crys < .5)
+    cand = [c for c in components(limb_zone, E, nu) if len(c) > 40 and Z[c].min() >= .012]
+    claw_lines = []
+    for c in cand:
+        if len(lines):
+            d = min(polyline_distance(U[c], l)[0].mean() for l in lines)
+            if d < .02: continue
+        inner = U[c[R[c] < np.percentile(R[c], 15)]].mean(0)
+        far = U[c[np.argmax(R[c])]]
+        mid = U[c].mean(0)
+        hipc = inner * (hip_r / max(1e-4, np.linalg.norm(inner[:2])))
+        hipc[2] = inner[2]
+        claw_lines.append((np.array([hipc, inner, mid, far]), c))
+    claw_lines.sort(key=lambda t: t[0][-1][0])
+    allines = lines + [l for l, _ in claw_lines]
+    outer = zone & (R > hip_r * .9)
+    D = np.full((nu, max(1, len(allines))), np.inf); A = np.zeros_like(D)
+    for i, l in enumerate(allines): D[outer, i], A[outer, i] = polyline_distance(U[outer], l)
+    nearest = np.argmin(D, 1); dmin = D[np.arange(nu), nearest]
+    fade = smooth((R - hip_r) / (body_r * .3))
+    thick = .03 * max(.6, shell_top / .2)
+    names, lowers_, tips = [], [], []
+    for i, pts in enumerate(lines):
+        mine = (nearest == i) & (dmin < thick) & outer
+        w = np.where(mine, fade, 0.0)
+        k = knees[i]
+        seg = [np.linalg.norm(pts[t + 1] - pts[t]) for t in range(len(pts) - 1)]
+        kt = sum(seg[:k]) / max(sum(seg), 1e-9)
+        low = smooth((A[:, i] - (kt - .07)) / .14)
+        up, lo = f'Leg_{i}_Upper', f'Leg_{i}_Lower'
+        weights[up] = w * (1 - low); weights[lo] = w * low
+        bones[up] = (pts[0], pts[k], 'Body'); bones[lo] = (pts[k], pts[-1], up)
+        markers[f'Leg_{i}_Tip'] = (pts[-1], pts[-1] + np.array([0, 0, .01]), lo)
+        names.append(up); lowers_.append(lo); tips.append(f'Leg_{i}_Tip')
+    cnames, ctips = [], []
+    for j, (pts, c) in enumerate(claw_lines):
+        i = len(lines) + j
+        mine = ((nearest == i) & (dmin < thick * 1.3) & outer) | np.isin(np.arange(nu), c)
+        bn = f'Claw_{j}'
+        weights[bn] = np.where(mine, fade, 0.0)
+        bones[bn] = (pts[0], pts[-1], 'Body')
+        markers[bn + '_Tip'] = (pts[-1], pts[-1] + np.array([0, 0, .01]), bn)
+        cnames.append(bn); ctips.append(bn + '_Tip')
     if extra_piece is not None:
         sh = ~is_main
         weights['Shield'] = sh.astype(float)
@@ -456,7 +554,7 @@ for name, (members, extra_piece) in pieces.items():
         rigx['shieldCenter'] = p3(sc.mean(0))
     bones = {'Body': (np.array([0, 0, shell_top * .45]), np.array([0, 0, shell_top]), None), **bones}
     markers['Front'] = (np.array([0, -body_r, shell_top * .45]), np.array([0, -body_r - .02, shell_top * .45]), 'Body')
-    rig = {'version': 1, 'body': 'Body', 'front': 'Front', 'legs': names, 'legTips': [n + '_Tip' for n in names], 'claws': cnames,
+    rig = {'version': 2, 'body': 'Body', 'front': 'Front', 'legs': names, 'legsLower': lowers_, 'legTips': tips, 'claws': cnames, 'clawTips': ctips,
            'shield': 'Shield' if extra_piece is not None else '', 'crystal': 'Crystal' if name == 'KaraxCrystal' else '',
            'height': round(top, 5), 'shellTop': round(shell_top, 5), 'bodyRadius': round(body_r, 5),
            'span': round(float(max(np.ptp(X[is_main]), np.ptp(Y[is_main]))), 5), **rigx}
@@ -465,6 +563,7 @@ for name, (members, extra_piece) in pieces.items():
     arm = build(obj, name, bones, weights, RES / 'KaraxMinions', rig, markers, uid)
     report[name]['legs'] = len(names); report[name]['claws'] = len(cnames); report[name]['bodyRadius'] = body_r
     pose = {n: ((1, 0, 0), 25 if i % 2 else -25) for i, n in enumerate(names)}
+    pose.update({n: ((1, 0, 0), -35) for n in lowers_})
     if extra_piece is not None: pose['Shield'] = ((0, 0, 1), 35)
     if name == 'KaraxCrystal': pose['Crystal'] = ((1, 0, 0), 20)
     preview(arm, name, pose, .25)

@@ -1,14 +1,24 @@
 {
- "version": 1,
+ "version": 2,
  "body": "Body",
  "front": "Front",
  "legs": [
-  "Leg_0",
-  "Leg_1",
-  "Leg_2",
-  "Leg_3",
-  "Leg_4",
-  "Leg_5"
+  "Leg_0_Upper",
+  "Leg_1_Upper",
+  "Leg_2_Upper",
+  "Leg_3_Upper",
+  "Leg_4_Upper",
+  "Leg_5_Upper",
+  "Leg_6_Upper"
+ ],
+ "legsLower": [
+  "Leg_0_Lower",
+  "Leg_1_Lower",
+  "Leg_2_Lower",
+  "Leg_3_Lower",
+  "Leg_4_Lower",
+  "Leg_5_Lower",
+  "Leg_6_Lower"
  ],
  "legTips": [
   "Leg_0_Tip",
@@ -16,10 +26,14 @@
   "Leg_2_Tip",
   "Leg_3_Tip",
   "Leg_4_Tip",
-  "Leg_5_Tip"
+  "Leg_5_Tip",
+  "Leg_6_Tip"
  ],
  "claws": [
   "Claw_0"
+ ],
+ "clawTips": [
+  "Claw_0_Tip"
  ],
  "shield": "Shield",
  "crystal": "",

@@ -12,25 +12,27 @@ namespace Astral
         public float Rise;                           // the body lifts (m)
         public float ShellOpen;                      // 0 closed .. 1 the lower sides of the dome lifted open
         public float Tremble;                        // jitter of the plates and body (degrees)
-        public readonly float[] ClawLift=new float[2];   // raise each claw (degrees up)
-        public readonly float[] ClawSpread=new float[2]; // swing each claw outward (degrees)
+        public readonly float[] ClawLift=new float[2];   // raise each arm at the shoulder (degrees up)
+        public readonly float[] ClawWrist=new float[2];  // bend each hand up at the wrist (degrees)
+        public readonly float[] ClawSpread=new float[2]; // swing each arm outward (degrees)
         public readonly Vector3[] ClawAim=new Vector3[2];// world point the claw tip reaches toward ...
         public readonly float[] ClawAimWeight=new float[2]; // ... with this weight
         public readonly Vector3[] Feet=new Vector3[10];  // world foot targets (IK)
         public Vector3 Look;                         // world point the eyes follow
         public float EyeDroop;                       // eyes sag (degrees)
+        public float EyeRetract;                     // eye stalks pull in (0..1), when hurt
         public float Glow=1;                         // emission of the cracks
     }
 
     // The authored Karax (Resources/Karax, rigged by Tools/Blender/rig_karax.py), posed procedurally: body tilt and
-    // sink, the two shell plates, claws that rise, spread and reach for points, eye stalks that follow the heroes
-    // and a two-bone IK on each of the ten legs. Presentation only.
+    // sink, the two shell plates, two-joint claws (shoulder and wrist) that rise, spread and reach for points, eye
+    // stalks that follow the heroes and a two-bone IK on each of the ten legs. Presentation only.
     public sealed class KaraxRig
     {
         [Serializable] sealed class RigData
         {
             public string body,front,core;
-            public string[] legsUpper,legsLower,legTips,claws,clawTips,eyes,shells,flanks;
+            public string[] legsUpper,legsLower,legTips,claws,hands,clawTips,eyes,shells,flanks;
             public float height,domeRadius,domeTop;
         }
         struct Bone { public Transform T;public Quaternion Rest;public Vector3 RestPosition; }
@@ -42,17 +44,19 @@ namespace Astral
         readonly MaterialPropertyBlock block=new MaterialPropertyBlock();
         readonly Color emission;
         Bone body;
-        readonly Bone[] uppers=new Bone[10],lowers=new Bone[10],claws=new Bone[2],eyes=new Bone[2],shells=new Bone[2];
+        readonly Bone[] uppers=new Bone[10],lowers=new Bone[10],arms=new Bone[2],hands=new Bone[2],eyes=new Bone[2],shells=new Bone[2];
         readonly Transform[] tips=new Transform[10],clawTips=new Transform[2],flanks=new Transform[2];
         readonly Vector3[] tipLocal=new Vector3[10],clawTipLocal=new Vector3[2];
         readonly float[] upperLength=new float[10],lowerLength=new float[10];
         readonly float[] shellSign=new float[2];
         Transform core;
-        public Vector3 RestFootLocal(int i) => restFeet[i];
         readonly Vector3[] restFeet=new Vector3[10];
+        public Vector3 RestFootLocal(int i) => restFeet[i];
+        // How far forward a leg stands (-1 back .. 1 front), for poses that lift the front legs.
+        public float Frontness(int i) => Mathf.Clamp(restFeet[i].z/Mathf.Max(.1f,KaraxArena.ShellRadius*1.6f),-1,1);
         public Vector3 Core => core ? core.position : Model.position+Vector3.up*KaraxArena.BodyHeight;
         public Vector3 Flank(int side) => flanks[side] ? flanks[side].position : Core;
-        public Vector3 ClawTip(int side) => claws[side].T.TransformPoint(clawTipLocal[side]);
+        public Vector3 ClawTip(int side) => hands[side].T.TransformPoint(clawTipLocal[side]);
         public Vector3 Foot(int i) => lowers[i].T.TransformPoint(tipLocal[i]);
         public Vector3 Eye(int side) => eyes[side].T.position;
         public Renderer Renderer => skin;
@@ -71,7 +75,8 @@ namespace Astral
             prefab=Resources.Load<GameObject>("Karax/Karax");
             material=Resources.Load<Material>("Karax/Karax");
             data=json ? JsonUtility.FromJson<RigData>(json.text) : null;
-            bool ok=prefab && material && data!=null && data.legsUpper!=null && data.legsUpper.Length==10 && prefab.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            bool ok=prefab && material && data!=null && data.legsUpper!=null && data.legsUpper.Length==10 && data.hands!=null && data.hands.Length==2 &&
+                prefab.GetComponentInChildren<SkinnedMeshRenderer>(true);
             if(!ok) Debug.LogError("Missing boss package Resources/Karax; Karax shows no body.");
             return ok;
         }
@@ -98,7 +103,6 @@ namespace Astral
             root.localScale*=data.domeRadius*KaraxArena.ModelScale/measured;
             Vector3 b=Model.InverseTransformPoint(bodyT.position);
             root.localPosition+=Vector3.up*(.13f*KaraxArena.ModelScale)-b;
-            // Feet on the ground: the lowest tip sets the floor.
             float lowest=float.MaxValue;
             for(int i=0;i<10;i++) lowest=Mathf.Min(lowest,Model.InverseTransformPoint(Find(data.legTips[i]).position).y);
             root.localPosition+=Vector3.down*lowest;
@@ -114,8 +118,8 @@ namespace Astral
             }
             for(int s=0;s<2;s++)
             {
-                claws[s]=Capture(data.claws[s]);clawTips[s]=Find(data.clawTips[s]);
-                clawTipLocal[s]=claws[s].T.InverseTransformPoint(clawTips[s].position);
+                arms[s]=Capture(data.claws[s]);hands[s]=Capture(data.hands[s]);clawTips[s]=Find(data.clawTips[s]);
+                clawTipLocal[s]=hands[s].T.InverseTransformPoint(clawTips[s].position);
                 eyes[s]=Capture(data.eyes[s]);
                 shells[s]=Capture(data.shells[s]);
                 flanks[s]=Find(data.flanks[s]);
@@ -125,8 +129,7 @@ namespace Astral
             for(int s=0;s<2;s++)
             {
                 Vector3 before=Model.InverseTransformPoint(flanks[s] ? flanks[s].position : shells[s].T.position);
-                var axis=Model.forward;
-                shells[s].T.rotation=Quaternion.AngleAxis(10,axis)*shells[s].T.rotation;
+                shells[s].T.rotation=Quaternion.AngleAxis(10,Model.forward)*shells[s].T.rotation;
                 Vector3 after=Model.InverseTransformPoint(flanks[s] ? flanks[s].position : shells[s].T.position);
                 Reset(shells[s]);
                 float outward=Mathf.Sign(before.x);
@@ -148,7 +151,7 @@ namespace Astral
             return new Bone{T=t,Rest=t.localRotation,RestPosition=t.localPosition};
         }
         static void Reset(Bone b) { b.T.localRotation=b.Rest;b.T.localPosition=b.RestPosition; }
-        static Quaternion Toward(Vector3 tilt)
+        internal static Quaternion Toward(Vector3 tilt)
         {
             float angle=tilt.magnitude;
             if(angle<1e-3f) return Quaternion.identity;
@@ -160,45 +163,60 @@ namespace Astral
         {
             Reset(body);
             for(int i=0;i<10;i++) { Reset(uppers[i]);Reset(lowers[i]); }
-            for(int s=0;s<2;s++) { Reset(claws[s]);Reset(eyes[s]);Reset(shells[s]); }
+            for(int s=0;s<2;s++) { Reset(arms[s]);Reset(hands[s]);Reset(eyes[s]);Reset(shells[s]); }
 
             float t=Time.time;
             Vector3 tremble=pose.Tremble>.01f ? new Vector3(Mathf.Sin(t*37),0,Mathf.Cos(t*29))*pose.Tremble : Vector3.zero;
             body.T.rotation=Toward(pose.Lean+tremble)*body.T.rotation;
             body.T.position+=Vector3.up*(pose.Rise-pose.Drop);
-            // Plates: hinged near the top of the dome, lifting their lower edges.
             for(int s=0;s<2;s++)
             {
-                float open=pose.ShellOpen*38+(pose.Tremble>.01f ? Mathf.Sin(t*41+s*2)*pose.Tremble*.6f : 0);
+                float open=pose.ShellOpen*30+(pose.Tremble>.01f ? Mathf.Sin(t*41+s*2)*pose.Tremble*.6f : 0);
                 shells[s].T.rotation=Quaternion.AngleAxis(shellSign[s]*open,body.T.forward)*shells[s].T.rotation;
             }
-            // Claws: lift around the body's side axis, spread around up, then reach toward an aim point.
+            // Claws: the arm lifts and spreads at the shoulder, the hand bends at the wrist; then both reach
+            // toward the aim point (two passes, arm first), so the tip lands where it is sent.
             for(int s=0;s<2;s++)
             {
-                var c=claws[s].T;
+                var a=arms[s].T;var h=hands[s].T;
                 float sideSign=s==0 ? -1 : 1;
-                c.rotation=Quaternion.AngleAxis(-pose.ClawLift[s],body.T.right)*Quaternion.AngleAxis(sideSign*pose.ClawSpread[s],body.T.up)*c.rotation;
-                if(pose.ClawAimWeight[s]>.001f)
-                {
-                    Vector3 from=ClawTip(s)-c.position,to=pose.ClawAim[s]-c.position;
-                    if(from.sqrMagnitude>1e-4f && to.sqrMagnitude>1e-4f)
-                        c.rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.FromToRotation(from,to),Mathf.Clamp01(pose.ClawAimWeight[s]))*c.rotation;
-                }
+                Vector3 outward=body.T.right*sideSign;
+                a.rotation=Quaternion.AngleAxis(-pose.ClawLift[s],body.T.right)*Quaternion.AngleAxis(sideSign*pose.ClawSpread[s],body.T.up)*a.rotation;
+                // The wrist bends around the axis across the hand (perpendicular to the hand and up).
+                Vector3 along=ClawTip(s)-h.position;
+                Vector3 hinge=Vector3.Cross(Vector3.up,along);
+                if(hinge.sqrMagnitude<1e-4f) hinge=outward;
+                h.rotation=Quaternion.AngleAxis(-pose.ClawWrist[s],hinge.normalized)*h.rotation;
+                float w=Mathf.Clamp01(pose.ClawAimWeight[s]);
+                if(w>.001f)
+                    for(int pass=0;pass<2;pass++)
+                    {
+                        Reach(a,s,pose.ClawAim[s],w*.55f);
+                        Reach(h,s,pose.ClawAim[s],w*.8f);
+                    }
             }
-            // Eye stalks follow the look point, sagging when he is stunned open.
+            // Eye stalks follow the look point; they sag when he is stunned open and pull in when hurt.
             for(int s=0;s<2;s++)
             {
                 var e=eyes[s].T;
-                Vector3 up=e.position-body.T.position;up=body.T.up;
                 Vector3 look=pose.Look-e.position;
                 Vector3 bend=Vector3.ProjectOnPlane(look,body.T.up);
                 Vector3 tilt=bend.sqrMagnitude>.01f ? bend.normalized*18 : Vector3.zero;
-                tilt+=body.T.forward*pose.EyeDroop;
+                tilt+=body.T.forward*pose.EyeDroop+body.T.right*(s==0 ? -1 : 1)*Mathf.Sin(t*1.3f+s*2)*4;
                 e.rotation=Toward(tilt)*e.rotation;
+                if(pose.EyeRetract>.01f) e.localScale=Vector3.one*Mathf.Lerp(1,.72f,pose.EyeRetract);
+                else e.localScale=Vector3.one;
             }
             for(int i=0;i<10;i++) SolveLeg(i,pose.Feet[i]);
             block.SetColor("_EmissionColor",emission*Mathf.Max(0,pose.Glow));
             skin.SetPropertyBlock(block);
+        }
+
+        void Reach(Transform joint,int side,Vector3 aim,float weight)
+        {
+            Vector3 from=ClawTip(side)-joint.position,to=aim-joint.position;
+            if(from.sqrMagnitude<1e-4f || to.sqrMagnitude<1e-4f) return;
+            joint.rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.FromToRotation(from,to),weight)*joint.rotation;
         }
 
         void SolveLeg(int j,Vector3 target)
@@ -225,13 +243,28 @@ namespace Astral
         public void Destroy() { if(Model) { Model.gameObject.SetActive(false);Object.Destroy(Model.gameObject); } }
     }
 
-    // A minion of Karax (Resources/KaraxMinions): a body, single-bone legs, claws, and a shield or a crystal.
+    // What KaraxMinionRig poses each frame.
+    public sealed class MinionPose
+    {
+        public float Height;                         // body up (+) or down (-), metres
+        public float Pitch,Roll;                     // degrees: nose down (+), right side down (+)
+        public float Yaw;                            // degrees: body twist
+        public Vector3[] Feet=new Vector3[0];        // world foot targets (IK)
+        public readonly float[] Claw=new float[4];   // each claw raised forward (0..1, negative lowers)
+        public readonly float[] ClawSpread=new float[4];
+        public float Shield;                         // degrees the shield claw swings out (+) or across (-)
+        public float ShieldLift;                     // degrees the shield claw rises
+        public float Crystal=1;                      // crystal scale pulse
+        public float Glow=1,Flash;
+    }
+
+    // A minion of Karax (Resources/KaraxMinions): a body, two-bone legs on IK, claws, and a shield or a crystal.
     public sealed class KaraxMinionRig
     {
         [Serializable] sealed class RigData
         {
             public string body,front,shield,crystal;
-            public string[] legs,legTips,claws;
+            public string[] legs,legsLower,legTips,claws,clawTips;
             public float height,shellTop,bodyRadius,span;
         }
         struct Bone { public Transform T;public Quaternion Rest;public Vector3 RestPosition; }
@@ -244,12 +277,16 @@ namespace Astral
         readonly Color emission;
         Bone body,shield,crystal;
         readonly bool hasShield,hasCrystal;
-        readonly Bone[] legs,claws;
-        readonly Vector3[] legOut;
+        readonly Bone[] uppers,lowers,claws;
+        readonly Vector3[] tipLocal,restFeet;
+        readonly float[] upperLength,lowerLength;
         public readonly float Height;
+        public int Legs => uppers.Length;
+        public int Claws => claws.Length;
         public Renderer Renderer => skin;
-        public Vector3 CrystalTop { get; private set; }
         public float Scale { get; }
+        public Vector3 RestFootLocal(int i) => restFeet[i];
+        public Vector3 Body => body.T.position;
 
         public static KaraxMinionRig Create(Transform owner,string name,float width)
         {
@@ -257,7 +294,8 @@ namespace Astral
             var json=Resources.Load<TextAsset>("KaraxMinions/"+name+".rig");
             if(!material) material=Resources.Load<Material>("KaraxMinions/KaraxMinions");
             var data=json ? JsonUtility.FromJson<RigData>(json.text) : null;
-            if(!prefab || !material || data==null || data.legs==null) { Debug.LogError("Missing minion package Resources/KaraxMinions/"+name);return null; }
+            if(!prefab || !material || data==null || data.legs==null || data.legsLower==null || data.legsLower.Length!=data.legs.Length)
+            { Debug.LogError("Missing minion package Resources/KaraxMinions/"+name);return null; }
             return new KaraxMinionRig(owner,prefab,data,width);
         }
 
@@ -286,13 +324,16 @@ namespace Astral
             if(lowest<float.MaxValue) root.localPosition+=Vector3.down*lowest;
             Height=data.height*Scale;
             body=Capture(data.body);
-            legs=new Bone[data.legs.Length];legOut=new Vector3[legs.Length];
-            for(int i=0;i<legs.Length;i++)
+            int n=data.legs.Length;
+            uppers=new Bone[n];lowers=new Bone[n];tipLocal=new Vector3[n];restFeet=new Vector3[n];upperLength=new float[n];lowerLength=new float[n];
+            for(int i=0;i<n;i++)
             {
-                legs[i]=Capture(data.legs[i]);
+                uppers[i]=Capture(data.legs[i]);lowers[i]=Capture(data.legsLower[i]);
                 var tip=Find(root,data.legTips[i]);
-                Vector3 o=tip ? tip.position-legs[i].T.position : legs[i].T.position-Model.position;o.y=0;
-                legOut[i]=o.sqrMagnitude>1e-6f ? Model.InverseTransformDirection(o.normalized) : Vector3.right;
+                tipLocal[i]=lowers[i].T.InverseTransformPoint(tip.position);
+                upperLength[i]=Vector3.Distance(uppers[i].T.position,lowers[i].T.position);
+                lowerLength[i]=Vector3.Distance(lowers[i].T.position,tip.position);
+                restFeet[i]=Model.InverseTransformPoint(tip.position);
             }
             claws=new Bone[data.claws!=null ? data.claws.Length : 0];
             for(int i=0;i<claws.Length;i++) claws[i]=Capture(data.claws[i]);
@@ -314,35 +355,50 @@ namespace Astral
             if(!t) throw new InvalidOperationException("Karax minion rig has no bone "+name);
             return new Bone{T=t,Rest=t.localRotation,RestPosition=t.localPosition};
         }
-        static void Reset(Bone b) { b.T.localRotation=b.Rest;b.T.localPosition=b.RestPosition; }
+        static void Reset(Bone b) { b.T.localRotation=b.Rest;b.T.localPosition=b.RestPosition;b.T.localScale=Vector3.one; }
 
-        // gait: stride phase (radians); stride: 0..1 how hard the legs swing; crouch: body down (m); pitch: degrees
-        // (positive = nose down); claw: 0..1 claws raised forward; shield: degrees the shield claw swings out;
-        // crystal: glow of the crystal; glow: emission; flash: white hit flash.
-        public void Apply(float gait,float stride,float crouch,float pitch,float roll,float claw,float shieldOpen,float glow,float flash)
+        public void Apply(MinionPose pose)
         {
             Reset(body);
-            foreach(var l in legs) Reset(l);
+            for(int i=0;i<uppers.Length;i++) { Reset(uppers[i]);Reset(lowers[i]); }
             foreach(var c in claws) Reset(c);
             if(hasShield) Reset(shield);
             if(hasCrystal) Reset(crystal);
-            body.T.rotation=Quaternion.AngleAxis(pitch,Model.right)*Quaternion.AngleAxis(roll,Model.forward)*body.T.rotation;
-            body.T.position+=Vector3.down*crouch+Vector3.up*Mathf.Abs(Mathf.Sin(gait))*.06f*stride*Scale;
-            for(int i=0;i<legs.Length;i++)
-            {
-                float phase=gait+(i%2==0 ? 0 : Mathf.PI);
-                Vector3 outward=Model.TransformDirection(legOut[i]);
-                Vector3 hinge=Vector3.Cross(Vector3.up,outward);
-                float lift=Mathf.Max(0,Mathf.Sin(phase))*22*stride;
-                float swing=Mathf.Cos(phase)*16*stride;
-                legs[i].T.rotation=Quaternion.AngleAxis(swing,Vector3.up)*Quaternion.AngleAxis(-lift,hinge)*Quaternion.AngleAxis(crouch*25,hinge)*legs[i].T.rotation;
-            }
+            body.T.rotation=Quaternion.AngleAxis(pose.Yaw,Vector3.up)*Quaternion.AngleAxis(pose.Pitch,Model.right)*Quaternion.AngleAxis(-pose.Roll,Model.forward)*body.T.rotation;
+            body.T.position+=Vector3.up*pose.Height;
             for(int i=0;i<claws.Length;i++)
-                claws[i].T.rotation=Quaternion.AngleAxis(-claw*40,Model.right)*claws[i].T.rotation;
-            if(hasShield) shield.T.rotation=Quaternion.AngleAxis(shieldOpen,Vector3.up)*shield.T.rotation;
-            if(hasCrystal) CrystalTop=crystal.T.position+Vector3.up*.6f*Scale*.25f;
-            block.SetColor("_EmissionColor",emission*glow+Color.white*flash);
+            {
+                float raise=i<pose.Claw.Length ? pose.Claw[i] : 0,spread=i<pose.ClawSpread.Length ? pose.ClawSpread[i] : 0;
+                Vector3 side=Vector3.Cross(Vector3.up,claws[i].T.position-body.T.position);
+                if(side.sqrMagnitude<1e-6f) side=Model.right;
+                claws[i].T.rotation=Quaternion.AngleAxis(spread,Vector3.up)*Quaternion.AngleAxis(-raise*40,side.normalized)*claws[i].T.rotation;
+            }
+            if(hasShield) shield.T.rotation=Quaternion.AngleAxis(pose.Shield,Vector3.up)*Quaternion.AngleAxis(-pose.ShieldLift,Model.right)*shield.T.rotation;
+            if(hasCrystal) crystal.T.localScale=Vector3.one*pose.Crystal;
+            if(pose.Feet!=null && pose.Feet.Length==uppers.Length)
+                for(int i=0;i<uppers.Length;i++) SolveLeg(i,pose.Feet[i]);
+            block.SetColor("_EmissionColor",emission*pose.Glow+Color.white*pose.Flash);
             skin.SetPropertyBlock(block);
+        }
+
+        void SolveLeg(int j,Vector3 target)
+        {
+            var up=uppers[j].T;var lo=lowers[j].T;
+            float a=upperLength[j],b=lowerLength[j];
+            if(a<1e-4f || b<1e-4f) return;
+            Vector3 hip=up.position,knee=lo.position;
+            Vector3 toTarget=target-hip;
+            float d=Mathf.Clamp(toTarget.magnitude,Mathf.Abs(a-b)+.01f,(a+b)*.999f);
+            Vector3 dir=toTarget.sqrMagnitude>1e-8f ? toTarget.normalized : Vector3.down;
+            Vector3 pole=knee-hip;pole-=dir*Vector3.Dot(pole,dir);
+            if(pole.sqrMagnitude<1e-8f) pole=Vector3.up;
+            pole=(pole.normalized+Vector3.up*.5f).normalized;pole-=dir*Vector3.Dot(pole,dir);pole.Normalize();
+            float x=(a*a+d*d-b*b)/(2*d),h=Mathf.Sqrt(Mathf.Max(0,a*a-x*x));
+            Vector3 kneeTarget=hip+dir*x+pole*h;
+            up.rotation=Quaternion.FromToRotation(knee-hip,kneeTarget-hip)*up.rotation;
+            knee=lo.position;
+            Vector3 foot=lo.TransformPoint(tipLocal[j]);
+            lo.rotation=Quaternion.FromToRotation(foot-knee,hip+dir*d-knee)*lo.rotation;
         }
 
         public void Destroy() { if(Model) { Model.gameObject.SetActive(false);Object.Destroy(Model.gameObject); } }
