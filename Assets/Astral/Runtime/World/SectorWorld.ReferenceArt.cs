@@ -76,6 +76,7 @@ namespace Astral
         }
         void DressReferenceSite(int site,System.Random rng)
         {
+            if(IsBossArena(site)) { DressBossArena(site,rng);return; }
             Vector3 center=Position(site);float phase=(float)rng.NextDouble()*Mathf.PI*2;
             var occupied = new List<Vector3>();
             DressLocationShoulders(site, occupied);

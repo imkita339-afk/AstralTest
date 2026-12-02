@@ -41,7 +41,11 @@ Shader "Astral/Planets/Battle Matter"
                 float3 normal : TEXCOORD1;
                 float4 tint : TEXCOORD2;
                 float4 timeline : TEXCOORD3;
+                float4 screen : TEXCOORD4;
+                float eye : TEXCOORD5;
             };
+            UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
+            float _AstralSoftDepth;
 
             Pixel vert(Pose v)
             {
@@ -52,6 +56,8 @@ Shader "Astral/Planets/Battle Matter"
                 o.normal=UnityObjectToWorldNormal(v.normal);
                 o.tint=UNITY_ACCESS_INSTANCED_PROP(Planet,_PlanetTint);
                 o.timeline=UNITY_ACCESS_INSTANCED_PROP(Planet,_PlanetTimeline);
+                o.screen=ComputeScreenPos(o.position);
+                o.eye=-UnityObjectToViewPos(v.vertex).z;
                 return o;
             }
 
@@ -180,7 +186,22 @@ Shader "Astral/Planets/Battle Matter"
                     bright=key*key*.46+rim*.36;
                     shade=(1-key)*.33;
                 }
+                // Arrival: ground forms announce themselves with one expanding ring of light.
+                bool groundForm=mode>=2.5 && mode<5.5 || mode>=6.5 && mode<7.5;
+                if(groundForm && t>0)
+                {
+                    float wave=saturate(t*3.6);
+                    bright+=bounds*feather(r-wave,.055)*(1-wave)*1.6;
+                    body+=bounds*(1-r)*(1-wave)*.12;
+                }
                 float opacity=i.tint.a*i.timeline.w;
+                // Soft contact: fade where the sheet meets terrain, props or bodies instead of a hard cut.
+                if(_AstralSoftDepth>.5)
+                {
+                    float scene=LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_PROJ(_CameraDepthTexture,UNITY_PROJ_COORD(i.screen)));
+                    bool flat=groundForm || mode>=7.5 && mode<8.5 || mode>=9.5 && mode<10.5 || mode>=11.5 && mode<12.5;
+                    opacity*=saturate((scene-i.eye)/(mode>=12.5 ? .05 : flat ? .035 : .22));
+                }
                 float alpha=saturate((body+shade+bright*.30)*opacity);
                 float3 lighting=lerp(tone*.55,tone,body)+white*bright*1.45;
                 float3 color=(lighting*(body+bright*.44)+tone*.16*shade)*opacity;

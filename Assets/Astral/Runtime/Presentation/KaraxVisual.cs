@@ -286,7 +286,7 @@ namespace Astral
                     float k=Ease((float)(now-s.ModeAt)/.8f);
                     target.Rise=.8f*k;target.Lean=-fwd*12*k;
                     target.ClawLift[0]=target.ClawLift[1]=20*k;target.ClawWrist[0]=target.ClawWrist[1]=28*k;
-                    target.ClawSpread[0]=target.ClawSpread[1]=34*k;
+                    target.ClawSpread[0]=target.ClawSpread[1]=24*k;
                     target.Glow=2+1.5f*Mathf.Sin((float)now*9);target.Tremble=1.2f*k;target.Look=transform.position+Vector3.up*30+fwd*10;
                     for(int i=0;i<10;i++)
                     {
@@ -300,7 +300,7 @@ namespace Astral
                     // Turns on the hero, claws up and open, hunkered on wide-planted feet.
                     float k=Ease((float)(now-s.ModeAt)/KaraxArena.SwingLength(s.Phase));
                     target.ClawLift[0]=target.ClawLift[1]=Mathf.Lerp(4,22,k);target.ClawWrist[0]=target.ClawWrist[1]=30*k;
-                    target.ClawSpread[0]=target.ClawSpread[1]=26*k;
+                    target.ClawSpread[0]=target.ClawSpread[1]=20*k;
                     target.Lean=-dashDir*8*k;target.Drop=.25f*k;target.Glow=1.4f+.8f*k;
                     target.Tremble=k>.85f ? 1.2f : 0;
                     for(int i=0;i<10;i++) footOffsetTarget[i]=Flat(rig.Model.TransformDirection(rig.RestFootLocal(i))).normalized*.5f*k;

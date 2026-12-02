@@ -40,11 +40,14 @@ namespace Astral.Core
     {
         public const float ContactTolerance=.024f,SoftCompression=.12f,BoundaryCompression=.1f,BondReleaseGap=.12f;
         public const float PlanetRepulsionScale=1.10f,MoveStep=.02f,MaxCoordinate=4;
+        // Base square area of the field (capacity). 1.4 = forty percent more room than the original unit square.
+        public const float BaseArea=1.4f;
+        public static float BaseHalfSize => (float)Math.Sqrt(BaseArea);
         const float EdgeStiffness=.42f,HeldEdgeTravel=.28f;
         public static List<InventoryItem> Clone(IReadOnlyList<InventoryItem> inventory) => inventory.Select(i=>i.Clone()).ToList();
         public static float HalfSize(IEnumerable<InventoryItem> inventory)
         {
-            float area=1;
+            float area=BaseArea;
             bool anchored=false;
             foreach(var item in inventory)
             {
@@ -207,7 +210,7 @@ namespace Astral.Core
             Connect(stars,planets,result.Links);
             var planetIds=planets.Select(p=>p.InstanceId).ToHashSet();
             var directPlanetLinks=result.Links.Where(link=>planetIds.Contains(link.B)).ToLookup(link=>link.A);
-            float area=1+active.Sum(item=>Math.Max(0,item.Spec.FieldExpansion));
+            float area=BaseArea+active.Sum(item=>Math.Max(0,item.Spec.FieldExpansion));
             foreach(var planet in planets)
             {
                 result.PlanetCharges[planet.InstanceId]=result.Links.Count(link=>link.B==planet.InstanceId);
@@ -231,7 +234,7 @@ namespace Astral.Core
                 result.StarContributions.Add(star.InstanceId,contribution);
                 result.Attributes[(int)star.Spec.Attribute]+=(float)contribution.Points;
             }
-            result.FieldHalfSize=(float)Math.Sqrt(area);result.SpaceBonus=area-1;
+            result.FieldHalfSize=(float)Math.Sqrt(area);result.SpaceBonus=area-BaseArea;
             foreach(var item in active) result.Fill+=(float)Math.PI*item.Radius*item.Radius;
             result.Fill=Math.Min(1,result.Fill/(4*area));
             return result;

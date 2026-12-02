@@ -20,10 +20,10 @@ MonoBehaviour:
     Model: {fileID: 100000, guid: c017d4cf18953be4050ae26cf341a25b, type: 3}
     ColliderSize: {x: 1.6, y: 0.8, z: 3.4}
   - Id: CrystalCluster
-    Model: {fileID: 100000, guid: 0a10eab7c569d563f072254dd917bc95, type: 3}
+    Model: {fileID: 100000, guid: fbb90d86eb50680284cc7066caad3235, type: 3}
     ColliderSize: {x: 1.2, y: 1.5, z: 1.2}
   - Id: StellarRemnant
-    Model: {fileID: 100000, guid: 6d86b8bd8375c69cb97b4f4307484530, type: 3}
+    Model: {fileID: 100000, guid: 64bf0d9368f9c6324fb0d8d27cd72909, type: 3}
     ColliderSize: {x: 3, y: 1.2, z: 3}
   - Id: GiantMushroom
     Model: {fileID: 100000, guid: 77f773efde86bd006ef76c400163b283, type: 3}
@@ -35,7 +35,7 @@ MonoBehaviour:
     Model: {fileID: 100000, guid: f29e218311bdd7ea04d18a8f6613cb40, type: 3}
     ColliderSize: {x: 4, y: 2.8, z: 3.8}
   - Id: BrokenDuct
-    Model: {fileID: 100000, guid: 56c858097e49679d9365932eac4b90df, type: 3}
+    Model: {fileID: 100000, guid: 3eeba86929e0e459459ece0ee02cfcfc, type: 3}
     ColliderSize: {x: 3.5, y: 3.6, z: 1}
   - Id: WasteTank
     Model: {fileID: 100000, guid: 46ea3b37aa4505ab580e082662944207, type: 3}
@@ -52,3 +52,12 @@ MonoBehaviour:
   - Id: TowerArcade
     Model: {fileID: 100000, guid: b068f0da14b466190b6472baab3c2516, type: 3}
     ColliderSize: {x: 0, y: 0, z: 0}
+  - Id: RuinColumn
+    Model: {fileID: 8813336759642423746, guid: 35364be53d58aed429ad82d8cffc45fb, type: 3}
+    ColliderSize: {x: 1.92632, y: 2.9, z: 1.9026743}
+  - Id: FoldedStone
+    Model: {fileID: 7434624730516461076, guid: 2101bfd6f4e1dcc40b82ef9edb32d111, type: 3}
+    ColliderSize: {x: 1.7413481, y: 0.92261606, z: 2.72}
+  - Id: SalvageCrate
+    Model: {fileID: 7186093969555926294, guid: 1079f6c95fc8a614bbb9931c0250d252, type: 3}
+    ColliderSize: {x: 1.445, y: 1.668604, z: 0.9751514}

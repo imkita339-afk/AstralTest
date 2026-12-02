@@ -175,63 +175,32 @@ namespace Astral
             if(!EvolutionModalVisible) { evolutionShownAt=-1;return; }
             if(evolutionShownAt<0) evolutionShownAt=Time.unscaledTime;
             EnsureEvolutionStyles();
-            BuildEvolutionCards();
-            if(evolutionCards.Count==0) return;
             float age=Time.unscaledTime-evolutionShownAt,appear=Gentle ? 1 : Mathf.SmoothStep(0,1,age/.45f);
             // A short arming delay so a held attack click cannot pick a branch by accident.
             bool armed=age>.6f && evolutionPickedTier<0;
             var before=GUI.color;
             Fill(new Rect(0,0,width,height),new Color(.02f,.015f,.045f,.8f*appear));
-            int count=evolutionCards.Count;
-            float gap=24,cardW=Mathf.Min(300,(width-80-gap*(count-1))/count),cardH=430;
-            float total=count*cardW+(count-1)*gap,x0=width*.5f-total*.5f,y0=height*.5f-cardH*.5f+30;
+            int current=BuildWeaponTree(Player.Form.Value);
+            int choices=0;foreach(var n in weaponTree) if(n.Available) choices++;
             GUI.color=before*new Color(1,1,1,appear);
-            Text(0,y0-132,width,56,"Эволюция оружия",evolutionTitle);
-            Text(0,y0-74,width,28,"Сейчас: "+CurrentWeaponName()+" · ступень "+Roman(Player.Evolution.Value)+
-                (count>1 ? ". Выбери одну ветку — выбор нельзя отменить." : ". Следующая ступень готова."),centered);
-            for(int i=0;i<count;i++)
+            Text(0,30,width,56,"Эволюция оружия",evolutionTitle);
+            Text(0,88,width,28,"Сейчас: "+CurrentWeaponName()+" · ступень "+Roman(Player.Evolution.Value)+
+                (choices>1 ? ". Выбери ветку — выбор нельзя отменить, остальные закроются." : ". Следующая ступень готова."),centered);
+            GUI.color=before;
+            float treeW=Mathf.Min(1180,width-80);
+            var area=new Rect(width*.5f-treeW*.5f,134,treeW,Mathf.Max(360,height-134-214));
+            int picked=current>=0 ? DrawWeaponTree(area,TreeMode.Evolution,appear,armed) : -1;
+            DrawWeaponTreeDetail(new Rect(area.x,area.yMax+8,area.width,96),appear);
+            if(picked>=0 && weaponTree[picked].Pick!=null)
             {
-                var c=evolutionCards[i];
-                float rise=Gentle ? 0 : (1-Mathf.SmoothStep(0,1,(age-.07f*i)/.4f))*26;
-                var card=new Rect(x0+i*(cardW+gap),y0+rise,cardW,cardH);
-                bool over=armed && card.Contains(Event.current.mousePosition);
-                float lift=over ? 1 : 0;
-                var shown=new Rect(card.x,card.y-lift*6,card.width,card.height);
-                art.DrawPanel(new Rect(shown.x-6,shown.y-6,shown.width+12,shown.height+12),new Color(1,1,1,.95f*appear));
-                Fill(new Rect(shown.x,shown.y,shown.width,shown.height*.45f),WithAlpha(c.Hue,(.05f+.07f*lift)*appear));
-                Vector2 emblem=new Vector2(shown.center.x,shown.y+104);
-                float pulse=Gentle ? 1 : 1+.06f*Mathf.Sin(Time.unscaledTime*2.2f+i);
-                HaloAt(emblem,170*pulse*(1+.15f*lift),WithAlpha(c.Hue,(.5f+.35f*lift)*appear));
-                SoftRingAt(emblem,52+5*lift,WithAlpha(c.Hue,.6f*appear));
-                if(!Gentle) SpikesAt(emblem,130,Time.unscaledTime*12+i*30,new Color(1,1,1,(.25f+.3f*lift)*appear));
-                if(c.Picture)
-                {
-                    float w=shown.width-12;
-                    GUI.DrawTexture(new Rect(shown.center.x-w*.5f,emblem.y-w/3.2f,w,w/1.6f),c.Picture,ScaleMode.ScaleToFit,true);
-                }
-                else GUI.Label(new Rect(emblem.x-50,emblem.y-28,100,56),c.Tier.Substring(0,c.Tier.IndexOf(' ')>0 ? c.Tier.IndexOf(' ') : c.Tier.Length),evolutionTitle);
-                var tierColor=GUI.color;GUI.color=tierColor*WithAlpha(Color.Lerp(c.Hue,Color.white,.3f),1);
-                GUI.Label(new Rect(shown.x+10,shown.y+196,shown.width-20,22),c.Tier,evolutionTier);
-                GUI.color=tierColor;
-                GUI.Label(new Rect(shown.x+14,shown.y+220,shown.width-28,36),c.Name,evolutionName);
-                GUI.color=tierColor*WithAlpha(Color.Lerp(c.Hue,Color.white,.45f),1);
-                GUI.Label(new Rect(shown.x+16,shown.y+258,shown.width-32,40),c.Caption,evolutionCaption);
-                GUI.color=tierColor;
-                GUI.Label(new Rect(shown.x+18,shown.y+300,shown.width-36,82),c.Detail,evolutionDetail);
-                Fill(new Rect(shown.x+18,shown.yMax-50,shown.width-36,1),WithAlpha(c.Hue,(.35f+.5f*lift)*appear));
-                string footer=!armed ? "…" : over ? "Нажми, чтобы выбрать" : "Выбрать";
-                GUI.Label(new Rect(shown.x+10,shown.yMax-44,shown.width-20,32),footer,centered);
-                Outline(shown,WithAlpha(c.Hue,(.3f+.55f*lift)*appear),over ? 1.5f : 1);
-                if(armed && appear>.6f && GUI.Button(card,GUIContent.none,GUIStyle.none))
-                {
-                    evolutionPickedTier=Player.Evolution.Value;evolutionPickedAt=Time.unscaledTime;evolutionModalOpen=false;
-                    c.Pick();
-                    GameplayAudio.Play(GameSound.Inventory,Player.NetworkObjectId,Player.transform.position,true);
-                }
+                evolutionPickedTier=Player.Evolution.Value;evolutionPickedAt=Time.unscaledTime;evolutionModalOpen=false;
+                weaponTree[picked].Pick();
+                GameplayAudio.Play(GameSound.Inventory,Player.NetworkObjectId,Player.transform.position,true);
             }
-            float footY=y0+cardH+22;
-            Text(0,footY,width,26,"Выход с этажа откроется после выбора.",centered);
-            if(Click(new Rect(width*.5f-110,footY+34,220,42),"Позже · Esc")) evolutionModalOpen=false;
+            float footY=area.yMax+112;
+            GUI.color=before*new Color(1,1,1,appear);
+            Text(0,footY,width,26,"Подсвеченные ветки доступны сейчас. Выход с этажа откроется после выбора.",centered);
+            if(Click(new Rect(width*.5f-110,footY+32,220,42),"Позже · Esc")) evolutionModalOpen=false;
             GUI.color=before;
         }
 

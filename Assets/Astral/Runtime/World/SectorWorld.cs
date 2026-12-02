@@ -172,6 +172,7 @@ namespace Astral
             CullModules();
             SyncCombatSeals();
             SyncTerrainEffects();
+            TickLiquidProbe();
             BlendZoneAtmosphere();
             if(boundaryLive && AstralSession.Instance) boundaryLive.SetFloat("_Motion",AstralSession.Instance.ReducedEffects ? 0 : 1);
             if(AstralSession.Instance) foreach(var zoneWall in boundaryZoneLive) if(zoneWall) zoneWall.SetFloat("_Motion",AstralSession.Instance.ReducedEffects ? 0 : 1);

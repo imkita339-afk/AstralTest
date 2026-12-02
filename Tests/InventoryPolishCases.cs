@@ -59,16 +59,17 @@ static class InventoryPolishCases
             check(clicked.All(i=>!i.Detached) && (mode==InventoryDragMode.Single ? Math.Abs(clicked[1].X-.12f)<.000001 : clicked[1].X<0),"Two-click placement applies "+mode+" mechanics atomically and releases its contacts");
         }
 
+        float h=FreeField.BaseHalfSize;
         foreach(int side in new[]{-1,1})
         {
-            var edge=new List<InventoryItem>{Star(1,side*.86f,0)};var model=new InventoryDragModel();
+            var edge=new List<InventoryItem>{Star(1,side*.86f*h,0)};var model=new InventoryDragModel();
             model.Apply(edge,new InventoryDragCommand(1,1,InventoryDragMode.Single,begin:true));
             for(int frame=0;frame<12;frame++)
             {
-                model.Apply(edge,new InventoryDragCommand(frame+2,1,InventoryDragMode.Single,side*.90f,0,move:true,onField:true));Trace("soft_edge_"+side,frame,edge);
+                model.Apply(edge,new InventoryDragCommand(frame+2,1,InventoryDragMode.Single,side*.90f*h,0,move:true,onField:true));Trace("soft_edge_"+side,frame,edge);
             }
-            check(edge[0].OnField && Math.Abs(edge[0].X)<.9f,"A small sustained "+(side<0 ? "left" : "right")+" overshoot compresses the edge without creeping into storage");
-            model.Apply(edge,new InventoryDragCommand(14,1,InventoryDragMode.Single,side*1.1f,0,move:true,onField:true));Trace("edge_pressure_"+side,12,edge);
+            check(edge[0].OnField && Math.Abs(edge[0].X)<.9f*h,"A small sustained "+(side<0 ? "left" : "right")+" overshoot compresses the edge without creeping into storage");
+            model.Apply(edge,new InventoryDragCommand(14,1,InventoryDragMode.Single,side*1.1f*h,0,move:true,onField:true));Trace("edge_pressure_"+side,12,edge);
             check(!edge[0].OnField && model.State.Overflowed && edge.Count==1 && edge[0].InstanceId==1,"Sufficient "+(side<0 ? "left" : "right")+" pressure crosses the soft edge and preserves the stored item");
             model.Apply(edge,new InventoryDragCommand(15,1,InventoryDragMode.Single,0,0,move:true,onField:true));
             check(!edge[0].OnField,"A continuing drag cannot automatically resurrect its ejected item on the field");
@@ -76,9 +77,9 @@ static class InventoryPolishCases
             model.Apply(edge,new InventoryDragCommand(17,1,InventoryDragMode.Single,0,0,begin:true,move:true,onField:true,end:true));
             check(edge[0].OnField && !edge[0].Detached,"A new deliberate action can retrieve the exact ejected item from storage");
         }
-        var pressure=new List<InventoryItem>{Planet(1,.2f,0),Star(2,.85f,0)};FreeField.Detach(pressure,1);
-        FreeField.Move(pressure,1,.4f,0,true);check(pressure.All(i=>i.OnField),"Gentle pressure near an edge can leave both the pusher and neighbor on the field");
-        FreeField.Move(pressure,1,.7f,0,true);Trace("neighbor_pressure",1,pressure);
+        var pressure=new List<InventoryItem>{Planet(1,.2f*h,0),Star(2,.85f*h,0)};FreeField.Detach(pressure,1);
+        FreeField.Move(pressure,1,.4f*h,0,true);check(pressure.All(i=>i.OnField),"Gentle pressure near an edge can leave both the pusher and neighbor on the field");
+        FreeField.Move(pressure,1,.7f*h,0,true);Trace("neighbor_pressure",1,pressure);
         check(pressure[0].OnField && !pressure[1].OnField && pressure.Count==2,"A stronger physical push can eject a neighbor into storage without deleting it");
 
         foreach(bool heavy in new[]{false,true}) foreach(float dt in new[]{1/120f,1/30f,.5f})
@@ -93,8 +94,8 @@ static class InventoryPolishCases
         check(drifting.X>50 && drifting.X<=53.0001f,"Interior release preserves a short measurable drift within its explicit distance budget");
         foreach(float zoom in new[]{.6f,1f,2.5f})
         {
-            float scale=215*zoom,origin=.88f*scale;
-            var edge=new List<InventoryItem>{Star(1,.88f,0)};var session=new InventoryDragModel();
+            float scale=215*zoom,origin=.88f*h*scale;
+            var edge=new List<InventoryItem>{Star(1,.88f*h,0)};var session=new InventoryDragModel();
             session.Apply(edge,new InventoryDragCommand(1,1,InventoryDragMode.Single,begin:true));
             var motor=new GuidedDrag(origin,0,origin,0,false,scale*2.4f);motor.Guide(origin+1000,0);motor.Tick(1/60f);
             session.Apply(edge,new InventoryDragCommand(2,1,InventoryDragMode.Single,motor.X/scale,0,move:true,onField:true));
@@ -113,7 +114,7 @@ static class InventoryPolishCases
         var planets=new List<InventoryItem>{Planet(1,-.28f,0),Planet(2,.28f,0)};
         float fill=FreeField.Evaluate(planets).Fill;FreeField.Move(planets,1,-.28f,0,true);
         check(FreeField.Distance(planets[0],planets[1])>.60f && planets.All(i=>i.OnField),"Two touching planets repel into a small halo beyond their physical discs");
-        check(planets.All(i=>Math.Abs(i.Radius-.28f)<.000001) && Math.Abs(FreeField.Evaluate(planets).Fill-fill)<.000001 && FreeField.HalfSize(planets)==1,"Planet repulsion does not change physical area, item radii or usable field size");
+        check(planets.All(i=>Math.Abs(i.Radius-.28f)<.000001) && Math.Abs(FreeField.Evaluate(planets).Fill-fill)<.000001 && Math.Abs(FreeField.HalfSize(planets)-FreeField.BaseHalfSize)<.0001f,"Planet repulsion does not change physical area, item radii or usable field size");
         var powered=new List<InventoryItem>{Planet(1),Star(2,.4f,0),Star(3,-.4f,0),Star(4,0,.4f,attribute:AttributeKind.Reson)};
         FreeField.Move(powered,1,0,0,true);var build=FreeField.Evaluate(powered);
         check(build.ActivePlanets.Contains(1) && build.PlanetCharges[1]==3 && Math.Abs(build[AttributeKind.Gravis]-.8f)<.00001 && Math.Abs(build[AttributeKind.Reson]-.4f)<.00001,"Planet activation counts distinct stars while directly linked tier I stars retain forty percent");
@@ -122,10 +123,10 @@ static class InventoryPolishCases
         var capped=new List<InventoryItem>{Planet(1,-.4f),Planet(2,.4f),Star(3,0,0,ports:1)};
         check(FreeField.Evaluate(capped).Links.Count==1,"Planet halos do not invent feeding links or bypass a star's one-port capacity");
         var space=Planet(10);space.Spec.Id="spatium";space.Spec.FieldExpansion=.25f;
-        var expanded=new List<InventoryItem>{space,Star(11,1.00f,.2f),Star(12,0,0)};
+        var expanded=new List<InventoryItem>{space,Star(11,(float)Math.Sqrt(FreeField.BaseArea+.25f)-.118f,.2f),Star(12,0,0)};
         FreeField.SettleOverflow(expanded);check(expanded[1].OnField && Math.Abs(FreeField.Evaluate(expanded).SpaceBonus-.25f)<.00001,"Spatium still supplies its exact additive expansion before overflow is evaluated");
         var shrink=new InventoryDragModel();shrink.Apply(expanded,new InventoryDragCommand(1,10,InventoryDragMode.Single,begin:true,move:true,onField:false,end:true));Trace("spatium_shrink",1,expanded);
-        check(expanded.Count==3 && !space.OnField && !expanded[1].OnField && expanded[2].OnField && FreeField.HalfSize(expanded)==1 && expanded.All(i=>!i.Detached),"Removing Spatium settles the shrink cascade into storage and clears drag state");
+        check(expanded.Count==3 && !space.OnField && !expanded[1].OnField && expanded[2].OnField && Math.Abs(FreeField.HalfSize(expanded)-FreeField.BaseHalfSize)<.0001f && expanded.All(i=>!i.Detached),"Removing Spatium settles the shrink cascade into storage and clears drag state");
 
         // Simulate several outstanding commands, delayed authority, an unrelated board
         // update and out-of-date acks. These are state-reconciliation tests, not snapshots

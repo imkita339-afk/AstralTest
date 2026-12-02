@@ -29,6 +29,7 @@ namespace Astral
                 sitePositions[i]=new Vector3(p.X*RoomSpacing+(i==0 ? 0 : ((float)rng.NextDouble()*6-3)*RoomWidthScale),0,p.Z*RoomSpacing+(i==0 ? 0 : ((float)rng.NextDouble()*6-3)*RoomWidthScale));
                 siteRadii[i]=(14+(float)rng.NextDouble()*3)*RoomWidthScale;
             }
+            EnlargeBossSite();
             for(int i=0;i<sitePositions.Length;i++) sitePositions[i]=SurfacePoint(sitePositions[i]);
             for(int i=0;i<sitePositions.Length;i++) foreach(int n in Layout.Rooms[i].Neighbors) if(n>i)
             {
@@ -44,9 +45,11 @@ namespace Astral
         public float HeightAt(Vector3 point) => pools.Count==0 ? BaseHeightAt(point) : ApplyPools(point,BaseHeightAt(point));
         float BaseHeightAt(Vector3 point)
         {
-            float nearest=float.MaxValue;Vector3 center=Vector3.zero;
-            foreach(var site in sitePositions)
-            { float d=new Vector2(point.x-site.x,point.z-site.z).magnitude;if(d<nearest) { nearest=d;center=site; } }
+            float nearest=float.MaxValue;Vector3 center=Vector3.zero;int nearestSite=-1;
+            for(int i=0;i<sitePositions.Length;i++)
+            { var site=sitePositions[i];float d=new Vector2(point.x-site.x,point.z-site.z).magnitude;if(d<nearest) { nearest=d;center=site;nearestSite=i; } }
+            // A boss arena is level across its whole fighting floor, not just a landing pad.
+            if(nearestSite==bossLandingSite) nearest=Mathf.Max(0,nearest-bossLanding);
             if(!MixedBiomes) return ReliefHeight(floorState.Biome,primaryBiome ? primaryBiome.ReliefScale : biome.ReliefScale,point,center,nearest);
             // Mixed floor: each zone keeps its own relief; the passage band blends the two.
             ZoneWeights(point,out int first,out int second,out float share);

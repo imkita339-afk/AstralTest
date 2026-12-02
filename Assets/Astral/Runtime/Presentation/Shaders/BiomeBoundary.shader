@@ -26,15 +26,17 @@ Shader "Astral/Biome Veil Wall"
             #pragma target 3.0
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
+            #include "Assets/Astral/Runtime/Presentation/Shaders/AstralSeeThrough.cginc"
             float4 _Color,_Rim,_FogTint;float _Density,_Depth,_Style,_Motion,_Seal;
-            struct v2f {float4 pos:SV_POSITION;float3 world:TEXCOORD0;float2 uv:TEXCOORD1;UNITY_FOG_COORDS(2)};
+            struct v2f {float4 pos:SV_POSITION;float3 world:TEXCOORD0;float2 uv:TEXCOORD1;UNITY_FOG_COORDS(2) float4 screen:TEXCOORD3;float eye:TEXCOORD4;};
             v2f vert(appdata_base v)
             {
                 v2f o;float3 world=mul(unity_ObjectToWorld,v.vertex).xyz;
                 float t=_Time.y*.22;
                 float amplitude=lerp(.025,.16,saturate(v.texcoord.y/5))*_Motion;
                 world.xz+=float2(sin(world.z*.23+world.y*.32+t),cos(world.x*.21-world.y*.27-t*.8))*amplitude;
-                o.pos=UnityWorldToClipPos(world);o.world=world;o.uv=v.texcoord.xy;UNITY_TRANSFER_FOG(o,o.pos);return o;
+                o.pos=UnityWorldToClipPos(world);o.world=world;o.uv=v.texcoord.xy;UNITY_TRANSFER_FOG(o,o.pos);
+                o.screen=ComputeScreenPos(o.pos);o.eye=-UnityWorldToViewPos(world).z;return o;
             }
             float hash(float3 p)
             {p=frac(p*.1031);p+=dot(p,p.yzx+33.33);return frac((p.x+p.y)*p.z);}
@@ -46,6 +48,8 @@ Shader "Astral/Biome Veil Wall"
             }
             fixed4 frag(v2f i):SV_Target
             {
+                // A wall or combat seal between the camera and the hero opens the same window as props.
+                AstralSeeThroughClip(i.screen,i.eye,.92);
                 float3 ray=normalize(i.world-_WorldSpaceCameraPos);
                 float time=_Time.y*.11*_Motion;
                 float3 accumulated=0;float transmission=1;

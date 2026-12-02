@@ -112,21 +112,9 @@ namespace Astral
         }
         void DrawFirearmAdmin()
         {
-            Text(28,131,800,42,"Выбери ствол, чтобы сразу экипировать его.",body);
-            var options=new (string Label,int Tier,FirearmTuning Tuning)[]
-            {
-                ("I · Карабин",1,FirearmTuning.None),("III · Сингулярность",3,FirearmTuning.Brace),
-                ("III · Шквал",3,FirearmTuning.Maneuver),("III · Картечь",3,FirearmTuning.Close),
-                ("II · Упор",2,FirearmTuning.Brace),("II · Манёвр",2,FirearmTuning.Maneuver),("II · Сближение",2,FirearmTuning.Close)
-            };
-            for(int i=0;i<options.Length;i++)
-            {
-                var o=options[i];
-                var rect=new Rect(28+(i%4)*202,190+(i/4)*58,194,48);
-                bool current=Player.HasFirearm && Player.Evolution.Value==o.Tier && (o.Tier==1 || Player.GunTuning.Value==o.Tuning);
-                if(Click(rect,o.Label,current)) Player.TryAdminEquipFirearm(o.Tier,o.Tuning,out adminMessage);
-            }
-            Text(28,320,800,44,adminMessage,body);
+            Text(28,126,800,26,"Огнестрел · нажми на ступень, чтобы сразу её экипировать.",small);
+            AdminWeaponTree(WeaponForm.Firearm,new Rect(28,156,804,436));
+            Text(28,604,800,44,adminMessage,body);
         }
     }
 }

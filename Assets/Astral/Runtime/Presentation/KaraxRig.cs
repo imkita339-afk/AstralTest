@@ -171,7 +171,7 @@ namespace Astral
             body.T.position+=Vector3.up*(pose.Rise-pose.Drop);
             for(int s=0;s<2;s++)
             {
-                float open=pose.ShellOpen*30+(pose.Tremble>.01f ? Mathf.Sin(t*41+s*2)*pose.Tremble*.6f : 0);
+                float open=pose.ShellOpen*26+(pose.Tremble>.01f ? Mathf.Sin(t*41+s*2)*pose.Tremble*.6f : 0);
                 shells[s].T.rotation=Quaternion.AngleAxis(shellSign[s]*open,body.T.forward)*shells[s].T.rotation;
             }
             // Claws: the arm lifts and spreads at the shoulder, the hand bends at the wrist; then both reach

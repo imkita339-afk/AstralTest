@@ -92,8 +92,28 @@ namespace Astral
         }
 
         static Shader liquidShader;
+        static readonly int LiquidProbeId=Shader.PropertyToID("_AstralLiquidProbe");
+        readonly List<Material> liquidMaterials=new List<Material>();
+        Vector3 liquidProbeLast;float liquidProbeQuiet=10;
+        // Rings on the liquid where the local hero wades; reduced effects calm the surface.
+        void TickLiquidProbe()
+        {
+            float motion=AstralSession.Instance && AstralSession.Instance.ReducedEffects ? 0 : 1;
+            foreach(var material in liquidMaterials) if(material) material.SetFloat("_Motion",motion);
+            var hero=AstralPlayer.Local;
+            liquidProbeQuiet+=Time.deltaTime;
+            if(hero && pools.Count>0)
+            {
+                Vector3 at=hero.transform.position;
+                bool wading=LiquidDepthAt(at+Vector3.up*.05f)>.01f;
+                if(wading && (at-liquidProbeLast).sqrMagnitude>.0004f) liquidProbeQuiet=0;
+                liquidProbeLast=at;
+            }
+            Shader.SetGlobalVector(LiquidProbeId,new Vector4(liquidProbeLast.x,liquidProbeLast.y,liquidProbeLast.z,Mathf.Min(liquidProbeQuiet,10)));
+        }
         void BuildLiquids()
         {
+            liquidMaterials.Clear();
             if(pools.Count==0) return;
             if(!liquidShader) liquidShader=Resources.Load<Shader>("BiomeLiquid");
             var root=new GameObject("Biome liquids").transform;root.SetParent(generated,false);
@@ -111,7 +131,7 @@ namespace Astral
                         material.SetColor("_Glow",owner.LiquidGlow);
                         material.SetFloat("_Style",(float)owner.Id);
                     }
-                    TrackWorldMaterial(material);byBiome[owner]=material;
+                    TrackWorldMaterial(material);byBiome[owner]=material;liquidMaterials.Add(material);
                 }
                 var mesh=PoolMesh(pool);combinedMeshes.Add(mesh);
                 var go=new GameObject("Liquid pool / room "+pool.Room){layer=2};go.transform.SetParent(root,false);

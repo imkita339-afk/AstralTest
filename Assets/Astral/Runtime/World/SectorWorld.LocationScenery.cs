@@ -257,9 +257,16 @@ namespace Astral
             var model = AstralSession.Instance.Catalog.Environment.Find(family)?.Model;
             if (!model) return;
             var finishes = model.GetComponentsInChildren<Renderer>().SelectMany(r => r.sharedMaterials);
-            Material source = finishes.FirstOrDefault(m => m && m.name == finish) ?? finishes.FirstOrDefault(m => m);
-            if (!source) return;
-            if (!modelMaterials.TryGetValue((biome.Id,source), out var material)) material = source;
+            Material source = finishes.FirstOrDefault(m => m && m.name == finish);
+            Material material;
+            if (source)
+            { if (!modelMaterials.TryGetValue((biome.Id,source), out material)) material = source; }
+            else
+            {
+                // Textured kit models carry one atlas; procedural tubes cannot use its UVs.
+                Color plain = finish == "env_v2_Steel" ? new Color(.36f,.33f,.36f) : new Color(.78f,.7f,.6f);
+                if (!materials.TryGetValue(plain, out material)) { material = CosmicVisuals.Material(plain); materials.Add(plain, material); }
+            }
             var mesh = tubes.Build(label);
             combinedMeshes.Add(mesh);
             var go = new GameObject(label);

@@ -39,17 +39,9 @@ namespace Astral
 
         void DrawImprintAdmin()
         {
-            Text(28,131,800,42,"Выбери ступень Печатника, чтобы сразу экипировать его.",body);
-            void Stage(int column,int row,int tier,ImprintBranch branch)
-            {
-                var rect=new Rect(28+column*272,207+row*60,260,48);
-                bool current=Player.Form.Value==WeaponForm.Imprint && Player.Evolution.Value==tier && (tier==1 || Player.ImprintPath.Value==branch);
-                if(Click(rect,AstralPlayer.ImprintStageLabel(tier,branch),current)) Player.TryAdminEquipImprint(tier,branch,out adminMessage);
-            }
-            Stage(0,0,1,ImprintBranch.None);
-            Stage(1,0,2,ImprintBranch.Threshold);Stage(2,0,3,ImprintBranch.Threshold);
-            Stage(1,1,2,ImprintBranch.Decoy);Stage(2,1,3,ImprintBranch.Decoy);
-            Text(28,350,800,44,adminMessage,body);
+            Text(28,126,800,26,"Печатник · нажми на ступень, чтобы сразу её экипировать.",small);
+            AdminWeaponTree(WeaponForm.Imprint,new Rect(28,156,804,436));
+            Text(28,604,800,44,adminMessage,body);
         }
 
         void DrawImprintReadiness()

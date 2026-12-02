@@ -170,10 +170,78 @@ def export_textures(obj, out, prefix, size=2048):
 
 
 # ------------------------------------------------------------------ armature + export
-def build(obj, name, bones, weights, out, rig, markers, uid):
+def rip_rigid(obj, weights, groups):
+    """Cut the fused surface along the border of each rigid limb (a set of bones) and make
+    that limb's weights hard. The claws are fused to the dome rim and the front legs: a soft
+    weight border stretched those faces into flat sheets whenever a claw rose or spread.
+    Split edges let the limb move as one piece; the seam sits under the rim. Returns the
+    weights for the new vertex list."""
+    import bmesh
+    me = obj.data
+    nv = len(me.vertices)
+    label = np.full(nv, -1)
+    for gi, names in enumerate(groups):
+        total = sum(weights[n] for n in names if n in weights)
+        label[total > .5] = gi
+    bm = bmesh.new(); bm.from_mesh(me)
+    bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
+    orig = bm.verts.layers.int.new('orig'); flab = bm.faces.layers.int.new('lab')
+    for v in bm.verts: v[orig] = v.index
+    for f in bm.faces:
+        ls = [int(label[v.index]) for v in f.verts]
+        f[flab] = max(set(ls), key=ls.count) + 1
+    cut = [e for e in bm.edges if len(e.link_faces) >= 2 and len({f[flab] for f in e.link_faces}) > 1]
+    bmesh.ops.split_edges(bm, edges=cut)
+    # Faces of different pieces that still meet only at a corner: give each piece its own copy.
+    for v in list(bm.verts):
+        labels = {f[flab] for f in v.link_faces}
+        if len(labels) < 2: continue
+        keep = max(labels, key=lambda l: sum(1 for f in v.link_faces if f[flab] == l))
+        for l in labels - {keep}:
+            nv_ = bm.verts.new(v.co, v); nv_[orig] = v[orig]
+            for f in [f for f in v.link_faces if f[flab] == l]:
+                verts = [nv_ if x == v else x for x in f.verts]
+                loops_uv = [[(lp[layer].uv.copy()) for layer in bm.loops.layers.uv.values()] for lp in f.loops]
+                nf = bm.faces.new(verts, f); nf[flab] = f[flab]
+                for lp, uvs in zip(nf.loops, loops_uv):
+                    for layer, uv in zip(bm.loops.layers.uv.values(), uvs): lp[layer].uv = uv
+                bm.faces.remove(f)
+    bm.verts.ensure_lookup_table()
+    o = np.array([v[orig] for v in bm.verts])
+    vlab = np.full(len(bm.verts), -1)
+    for v in bm.verts:
+        ls = [f[flab] - 1 for f in v.link_faces]
+        if ls: vlab[v.index] = max(set(ls), key=ls.count)
+    bm.to_mesh(me); bm.free(); me.update()
+    out = {k: w[o].copy() for k, w in weights.items()}
+    grouped = {n for names in groups for n in names}
+    for gi, names in enumerate(groups):
+        mine = vlab == gi
+        total = sum(out[n] for n in names if n in out)
+        for k in out:
+            if k in names: out[k][mine] = np.where(total[mine] > 1e-6, out[k][mine] / np.maximum(total[mine], 1e-6), 1.0 / len(names))
+            else: out[k][mine] = 0
+    rest = vlab < 0
+    for k in grouped:
+        if k in out: out[k][rest] = 0
+    print(name_of(obj), 'rip_rigid: cut', len(cut), 'edges,', len(o) - nv, 'vertices added')
+    return out
+
+
+def name_of(o): return o.name
+
+
+def build(obj, name, bones, weights, out, rig, markers, uid, rigid=None):
     """bones: name -> (head, tail, parent). markers: weightless bones, same format.
-    weights are per welded vertex (uid maps mesh vertices to them)."""
+    weights are per welded vertex (uid maps mesh vertices to them).
+    rigid: optional list of bone-name sets that move as hard pieces (see rip_rigid)."""
     weights = {k: np.asarray(w, float)[uid] for k, w in weights.items()}
+    import os
+    if rigid and os.environ.get('KARAX_RIGID','claws')!='0':
+        mode = os.environ.get('KARAX_RIGID','claws')
+        if mode == 'claws': rigid = [g for g in rigid if g[0].startswith('Claw')]
+        if mode == 'shells': rigid = [g for g in rigid if g[0].startswith('Shell')]
+        weights = rip_rigid(obj, weights, rigid)
     scene = bpy.context.scene
     obj.name = obj.data.name = name
     arm_data = bpy.data.armatures.new(name + '_Armature')
@@ -402,7 +470,10 @@ legs_near = np.min(D[:, :10], 1) < .07
 dome = (R < DOME_R + .015) & (Z > .17) & (facing > .15) & ~legs_near
 for j, s in enumerate((-1, 1)):
     w = dome * smooth((s * X - .1) / .12) * smooth((.315 - Z) / .07) * (1 - limbs)
-    weights[f'Shell_{side[j]}'] = w
+    # The plate lifts with its own rim (side wall and lip): otherwise the skin peels away from
+    # a rim that stays put and the wall between them stretches into a striped band.
+    rim = (R > DOME_R - .07) & (R < DOME_R + .03) & (Z > .11) & (Z < .3) & (s * X > .17) & ~legs_near & (limbs < .5)
+    weights[f'Shell_{side[j]}'] = np.maximum(w, rim.astype(float) * (1 - limbs))
     bones[f'Shell_{side[j]}'] = (np.array([s * .12, 0, .3]), np.array([s * .12, -.2, .3]), 'Body')
 bones = {'Body': (np.array([0, 0, .13]), np.array([0, 0, .3]), None), **bones}
 dome_top = float(np.percentile(Z[(R < .1)], 99))
@@ -420,9 +491,10 @@ rig = {'version': 1, 'body': 'Body', 'front': 'Front', 'core': 'Core',
        'shells': ['Shell_L', 'Shell_R'], 'flanks': ['Flank_L', 'Flank_R'],
        'height': round(height, 5), 'domeRadius': DOME_R, 'domeTop': round(dome_top, 5),
        'span': round(float(max(np.ptp(X), np.ptp(Y))), 5), 'feet': [p3(f) for f in foot_pts]}
-arm = build(obj, 'Karax', bones, weights, RES / 'Karax', rig, markers, uid)
+arm = build(obj, 'Karax', bones, weights, RES / 'Karax', rig, markers, uid,
+            rigid=[('Claw_L_Arm', 'Claw_L_Hand'), ('Claw_R_Arm', 'Claw_R_Hand'), ('Shell_L',), ('Shell_R',)])
 report['Karax']['knees'] = knees
-preview(arm, 'Karax', {'Shell_L': ((0, 1, 0), -28), 'Shell_R': ((0, 1, 0), 28), 'Claw_L_Arm': ((1, 0, 0), 20), 'Claw_L_Hand': ((1, 0, 0), 30), 'Claw_R_Hand': ((0, 0, 1), 30),
+preview(arm, 'Karax', {'Shell_L': ((0, 1, 0), -28), 'Shell_R': ((0, 1, 0), 28), 'Claw_L_Arm': ((1, 0, 1), 24), 'Claw_L_Hand': ((1, 0, 0), 32), 'Claw_R_Arm': ((1, 0, -1), 24), 'Claw_R_Hand': ((0, 0, 1), 30),
                        'Leg_2_Upper': ((1, 0, 0), 25), 'Leg_7_Upper': ((1, 0, 0), -25), 'Eye_R': ((1, 0, 0), 25)}, .6)
 
 

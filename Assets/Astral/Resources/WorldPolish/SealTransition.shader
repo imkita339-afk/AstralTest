@@ -22,14 +22,16 @@ Shader "Astral/World Polish/Seal Transition"
             #pragma target 3.0
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
+            #include "Assets/Astral/Runtime/Presentation/Shaders/AstralSeeThrough.cginc"
             float4 _Rim,_FogTint; float _Reveal,_HalfWidth,_Motion;
-            struct v2f {float4 pos:SV_POSITION;float3 world:TEXCOORD0;float2 uv:TEXCOORD1;UNITY_FOG_COORDS(2)};
+            struct v2f {float4 pos:SV_POSITION;float3 world:TEXCOORD0;float2 uv:TEXCOORD1;UNITY_FOG_COORDS(2) float4 screen:TEXCOORD3;float eye:TEXCOORD4;};
             v2f vert(appdata_base v)
             {
                 v2f o;o.world=mul(unity_ObjectToWorld,v.vertex).xyz;
                 float t=_Time.y*.22*_Motion;
                 o.world.xz+=float2(sin(o.world.z*.23+o.world.y*.32+t),cos(o.world.x*.21-o.world.y*.27-t))*.045*_Motion*_Reveal;
-                o.pos=UnityWorldToClipPos(o.world);o.uv=v.texcoord.xy;UNITY_TRANSFER_FOG(o,o.pos);return o;
+                o.pos=UnityWorldToClipPos(o.world);o.uv=v.texcoord.xy;UNITY_TRANSFER_FOG(o,o.pos);
+                o.screen=ComputeScreenPos(o.pos);o.eye=-UnityWorldToViewPos(o.world).z;return o;
             }
             float hash(float3 p) {p=frac(p*.1031);p+=dot(p,p.yzx+33.33);return frac((p.x+p.y)*p.z);}
             float noise(float3 p)
@@ -55,7 +57,8 @@ Shader "Astral/World Polish/Seal Transition"
                 float progress=lerp(-.12,1.12,_Reveal);
                 float coverage=1-smoothstep(progress-.12,progress+.12,field);
                 float edge=1-saturate(abs(field-progress)/.12);
-                float alpha=saturate(_Reveal*coverage);
+                // Translucent seal: a soft window instead of the dither.
+                float alpha=saturate(_Reveal*coverage)*(1-AstralSeeThroughWindow(i.screen,i.eye)*.85);
                 float3 rgb=light+float3(.009,.008,.025)*transmission+_Rim.rgb*edge*.30;
                 rgb=lerp(rgb,_FogTint.rgb,1-exp(-max(0,i.uv.y-5)*.14));
                 fixed4 result=fixed4(rgb*alpha,alpha);UNITY_APPLY_FOG_COLOR(i.fogCoord,result,fixed4(_FogTint.rgb*alpha,alpha));return result;

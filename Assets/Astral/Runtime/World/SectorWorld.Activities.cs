@@ -75,6 +75,7 @@ namespace Astral
         {
             if(InPool(point,1.2f)) return true;
             if(Layout==null || room<0 || room>=Layout.Rooms.Count) return false;
+            if(InBossArena(room,point)) return true;
             var kind=Layout.Rooms[room].Kind;
             Vector3 d;
             if(kind==RoomKind.Traps) d=point-TrapArenaCenter(room);

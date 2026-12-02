@@ -90,7 +90,7 @@ Shader "Astral/Environment/Waste tank effluent"
                     float d=length((p+ray*along-bubble)/r);
                     float aa = clamp(fwidth(d)*.5,.035,.45);
                     float rim=smoothstep(.54-aa,.71+aa,d)*(1-smoothstep(.89-aa,1.03+aa,d));
-                    volume+=_Scatter.rgb*rim*.50*saturate(along*45)*saturate((lengthInFluid-along)*45)*sin(cycle*3.14159);
+                    volume+=_Scatter.rgb*rim*.72*saturate(along*45)*saturate((lengthInFluid-along)*45)*sin(cycle*3.14159);
                 }
 
                 half3 n=normalize(i.normal);
@@ -106,6 +106,10 @@ Shader "Astral/Environment/Waste tank effluent"
                 half wetBand=1-smoothstep(.018,.060+edgeWidth,i.uv.y);
                 volume*=1-.23*(wetBand-meniscus);
                 volume+=top*_Scatter.rgb*(.025+.095*nearFlow.y);
+                // Bioluminescent core: a slow breathing glow from the bottom of the vessel,
+                // strongest where the fill is thick, so tanks read as alive across a room.
+                half breath=.5+.5*sin(_Time.y*1.3+seed.x*6.28);
+                volume+=_Scatter.rgb*(1-transmittance)*bottom*(.10+.08*breath)+_Shallow.rgb*cloud*.06*breath;
                 half alpha=saturate(.21+.70*(1-transmittance)+cloud*.11+top*.06);
                 half3 rgb=volume*alpha;
                 rgb+=top*(TankEnvironment(reflected)*.17+_LightColor0.rgb*specular*.43+half3(.27,.38,.21)*fresnel);

@@ -55,7 +55,7 @@ namespace Astral
                 InventoryDepth=Mathf.Clamp01(InventoryDepth+flightSpeed*dt);
                 if(InventoryDepth==0 || InventoryDepth==1) flightSpeed=0;
             }
-            logicalHalf=Player ? Player.Build.FieldHalfSize : 1;
+            logicalHalf=Player ? Player.Build.FieldHalfSize : FreeField.BaseHalfSize;
             float target=Mathf.Min(250,215*logicalHalf);
             visibleHalf=Gentle ? target : Mathf.Lerp(visibleHalf,target,1-Mathf.Exp(-8*dt));
             fieldZoom=Gentle ? targetZoom : Mathf.Lerp(fieldZoom,targetZoom,1-Mathf.Exp(-16*dt));

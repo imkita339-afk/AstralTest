@@ -87,7 +87,7 @@ namespace Astral.Core
         public readonly List<int> ActivePlanets=new List<int>();
         public readonly Dictionary<int,int> PlanetCharges=new Dictionary<int,int>();
         public float Fill;
-        public float FieldHalfSize=1,SpaceBonus;
+        public float FieldHalfSize=1.18321596f,SpaceBonus;
         public float this[AttributeKind kind] => Attributes[(int)kind];
     }
 

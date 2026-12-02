@@ -7,14 +7,9 @@ namespace Astral
     {
         void DrawSwordAdmin()
         {
-            Text(28,131,800,42,"Выбери ступень, чтобы сразу экипировать оружие.",body);
-            for(int tier=1;tier<=3;tier++)
-            {
-                var rect=new Rect(28+(tier-1)*272,207,260,48);
-                if(Click(rect,AstralPlayer.SwordTierLabel(tier),Player.HasSword && Player.Evolution.Value==tier))
-                    Player.TryAdminEquipSword(tier,out adminMessage);
-            }
-            Text(28,282,800,44,adminMessage,body);
+            Text(28,126,800,26,"Меч и катаны · нажми на ступень, чтобы сразу её экипировать.",small);
+            AdminWeaponTree(WeaponForm.Sword,new Rect(28,156,804,436));
+            Text(28,604,800,44,adminMessage,body);
         }
         static string StageName(string label) { int i=label.IndexOf('·');return i>=0 ? label.Substring(i+1).Trim() : label; }
         void DrawSwordDevelopment(float y)

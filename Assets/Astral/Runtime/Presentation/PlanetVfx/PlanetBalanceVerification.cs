@@ -349,9 +349,9 @@ namespace Astral
                     graph.PlanetRecipes[10].Length==asset.Spec.Rarity,"Exact direct recipe enables "+asset.Spec.Id);
             }
             var spatial=Recipe("spatium","shell","shell","anchor","pulse","lumen");
-            Check(Mathf.Abs(FreeField.HalfSize(spatial)-Mathf.Sqrt(1.25f))<.001f,"Spatium expands only with five powered contacts");
+            Check(Mathf.Abs(FreeField.HalfSize(spatial)-Mathf.Sqrt(FreeField.BaseArea+.25f))<.001f,"Spatium expands only with five powered contacts");
             spatial[1].Detached=true;
-            Check(FreeField.HalfSize(spatial)==1,"Breaking one Spatium contact shrinks the area");
+            Check(Mathf.Abs(FreeField.HalfSize(spatial)-FreeField.BaseHalfSize)<.0001f,"Breaking one Spatium contact shrinks the area");
         }
 
         void CheckLinks()

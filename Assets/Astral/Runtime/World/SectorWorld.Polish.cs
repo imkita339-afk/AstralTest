@@ -72,7 +72,7 @@ namespace Astral
                 {
                     Vector3 foot = p + Quaternion.Euler(0,i*45,0)*offset;
                     if (!OnLandscape(foot,1.5f) || NearRoute(foot,5.2f) || InActivityClearing(index,foot)) continue;
-                    PlaceEnvironment("TowerPillar",SurfacePoint(foot,-1.5f),.62f,index*29);
+                    PlaceEnvironment("RuinColumn",SurfacePoint(foot,-.12f),.85f+(index%3)*.08f,index*29);
                     break;
                 }
             }

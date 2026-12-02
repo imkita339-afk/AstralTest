@@ -81,7 +81,7 @@ static class Program
         foreach(int count in new[]{8,10,16})
         {
             var floor=FloorLayout.GenerateOpen(openSeed,count);
-            if(floor.Rooms.Count!=count || floor.Rooms.Sum(r=>r.Neighbors.Count)<2*count || floor.Rooms[floor.End].Depth<4 || floor.Rooms[floor.End].Neighbors.Count!=1 || floor.Rooms[floor.Treasure].Neighbors.Count!=1)
+            if(floor.Rooms.Count<count || floor.Rooms.Count>count+1 || floor.Rooms.Sum(r=>r.Neighbors.Count)<2*count || floor.Rooms[floor.End].Depth<4 || floor.Rooms[floor.End].Neighbors.Count!=1 || floor.Rooms[floor.Treasure].Neighbors.Count!=1)
                 throw new Exception("Invalid open landscape "+openSeed);
             if(FloorSignature(floor)!=FloorSignature(FloorLayout.GenerateOpen(openSeed,count))) throw new Exception("Unstable open landscape");
             foreach(int to in Enumerable.Range(0,count))

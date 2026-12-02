@@ -34,6 +34,7 @@ namespace Astral
         const CameraEvent RenderStage=CameraEvent.BeforeForwardAlpha;
         static readonly int TimelineId=Shader.PropertyToID("_PlanetTimeline");
         static readonly int TintId=Shader.PropertyToID("_PlanetTint");
+        static readonly int SoftDepthId=Shader.PropertyToID("_AstralSoftDepth");
         static PlanetBattleVfx instance;
 
         struct Cue
@@ -189,6 +190,8 @@ namespace Astral
                 if(viewCamera) viewCamera.AddCommandBuffer(RenderStage,commands);
             }
             float now=Time.time;
+            // Soft contact with the terrain needs the camera depth texture (BiomeAtmosphere enables it).
+            Shader.SetGlobalFloat(SoftDepthId,viewCamera && (viewCamera.depthTextureMode&DepthTextureMode.Depth)!=0 ? 1 : 0);
             int floor=RunDirector.Instance ? RunDirector.Instance.Floor.Value.Revision : -1;
             bool reduced=PlanetVfxStyle.Reduced;
             for(int i=count-1;i>=0;i--)
@@ -327,15 +330,18 @@ namespace Astral
             }
         }
 
+        // Ground sheets lie on the actual slope (not a flat plane cutting into hillsides); the
+        // shader also fades them softly where they meet the terrain.
         void GroundDisc(Vector3 point,float radius,Color tint,float mode,float time,float seed)
-            => sheets.Push(point,Ground,new Vector3(radius*2,radius*2,1),tint,new Vector4(mode,time,seed,1));
+            => sheets.Push(point,Quaternion.FromToRotation(Vector3.up,GroundNormal(point,radius))*Ground,new Vector3(radius*2,radius*2,1),tint,new Vector4(mode,time,seed,1));
 
         void GroundRibbon(Vector3 from,Vector3 to,float width,Color tint,float mode,float time,float seed)
         {
             Vector3 axis=Vector3.ProjectOnPlane(to-from,Vector3.up);
             if(axis.sqrMagnitude<.01f) return;
             Vector3 middle=GroundPoint((from+to)*.5f,.09f);
-            Quaternion turn=Quaternion.LookRotation(Vector3.up,axis);
+            Vector3 normal=GroundNormal(middle,width);
+            Quaternion turn=Quaternion.LookRotation(normal,Vector3.ProjectOnPlane(axis,normal));
             sheets.Push(middle,turn,new Vector3(width*2,axis.magnitude,1),tint,new Vector4(mode,time,seed,1));
         }
 
@@ -426,6 +432,16 @@ namespace Astral
         void Crystal(Vector3 point,Quaternion turn,float width,float height,Color tint,float time,float seed)
             => shards.Push(point,turn,new Vector3(width,width,height),tint,new Vector4(13,time,seed,1));
 
+        // Averaged over the sheet's footprint so a bump under the centre does not tip it.
+        static Vector3 GroundNormal(Vector3 p,float radius)
+        {
+            var world=SectorWorld.Instance;if(!world) return Vector3.up;
+            float d=Mathf.Clamp(radius*.5f,.3f,2.5f);
+            float hx=world.HeightAt(p+Vector3.right*d)-world.HeightAt(p-Vector3.right*d);
+            float hz=world.HeightAt(p+Vector3.forward*d)-world.HeightAt(p-Vector3.forward*d);
+            var n=new Vector3(-hx,2*d,-hz).normalized;
+            return n.y<.6f ? Vector3.Slerp(Vector3.up,n,.6f) : n;
+        }
         static Vector3 GroundPoint(Vector3 p,float offset) =>
             SectorWorld.Instance ? SectorWorld.Instance.SurfacePoint(p,offset) : p+Vector3.up*offset;
         static float Ease(float value) { float t=1-Mathf.Clamp01(value);return 1-t*t*t; }

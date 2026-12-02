@@ -58,7 +58,7 @@ namespace Astral
             if(KaraxBoss) return true;   // he is already here
             entry.y=0;if(entry.sqrMagnitude<.01f) entry=Vector3.back;entry.Normalize();
             Vector3 center=world.SurfacePoint(world.Position(room));
-            float radius=Mathf.Max(12,world.SiteRadius(room)-5);
+            float radius=world.KaraxArenaRadius(room);
             Vector3 at=world.SurfacePoint(center-entry*(radius-2.5f),.05f);
             var go=Instantiate(AstralSession.Instance.EnemyPrefab,at,Quaternion.LookRotation(entry));
             var enemy=go.GetComponent<AstralEnemy>();
@@ -188,7 +188,7 @@ namespace Astral
         {
             var world=SectorWorld.Instance;
             Vector3 center=karaxSpawnRadius>0 ? karaxSpawnCenter : world.SurfacePoint(world.Position(Mathf.Max(0,HomeZone.Value)));
-            float radius=karaxSpawnRadius>0 ? karaxSpawnRadius : Mathf.Max(12,world.SiteRadius(Mathf.Max(0,HomeZone.Value))-5);
+            float radius=karaxSpawnRadius>0 ? karaxSpawnRadius : world.KaraxArenaRadius(Mathf.Max(0,HomeZone.Value));
             int seed=unchecked(RunDirector.Instance.Seed.Value*31+(int)NetworkObjectId*7919);
             karaxRandom=new System.Random(seed);
             s=new KaraxState{Phase=1,Mode=KaraxMode.Gather,ModeAt=now,Seed=seed,Center=center,Radius=radius,WalkRadius=radius-2.5f,

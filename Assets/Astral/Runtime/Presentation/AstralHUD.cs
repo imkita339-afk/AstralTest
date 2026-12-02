@@ -325,8 +325,12 @@ namespace Astral
             DrawOpeningBloom(items);
             float markings=FieldMarkingOpacity;
             GUI.color=boardColor*new Color(1,1,1,markings);
-            GUI.BeginClip(BoardRect);
-            Vector2 offset=BoardRect.position;
+            // Clip to the nebula around the board, not the board square itself: planet
+            // halos reach several radii out and were sliced off at the field edge.
+            float haloMargin=visibleHalf*.55f;
+            var glowRect=new Rect(BoardRect.x-haloMargin,BoardRect.y-haloMargin,BoardRect.width+haloMargin*2,BoardRect.height+haloMargin*2);
+            GUI.BeginClip(glowRect);
+            Vector2 offset=glowRect.position;
             if(markings>0) foreach(var link in build.Links)
             {
                 if(!drawnById.TryGetValue(link.A,out var a) || !drawnById.TryGetValue(link.B,out var b)) continue;
@@ -339,7 +343,7 @@ namespace Astral
             if(dragging>=0) Outline(new Rect(PhysicalFieldRect.position-offset,PhysicalFieldRect.size),new Color(.72f,.59f,1,.2f),1);
             foreach(var item in items.Where(i=>i.OnField))
             {
-                float opacity=FieldItemOpacity(item);
+                float opacity=FieldItemOpacity(item)*BoardEdgeFade(ItemPoint(item),NodeRadius(item));
                 if(opacity<=0) continue;
                 GUI.color=boardColor*new Color(1,1,1,opacity);
                 DrawIgnition(ItemPoint(item)-offset,item,offset);
@@ -354,7 +358,7 @@ namespace Astral
             DrawAttributeOverview(build,items);
             LabelShadow(new Rect(MotionFieldCenter.x-215,153,430,40),"Твоё поле",centeredHeading);
             var fieldInfo=new Rect(MotionFieldCenter.x-235,196,470,27);
-            LabelShadow(fieldInfo,(build.Fill*100).ToString("0")+"% поля · "+build.ActivePlanets.Count+" активных планет"+(build.SpaceBonus>0 ? " · площадь +"+(build.SpaceBonus*100).ToString("0")+"%" : ""),centered);
+            LabelShadow(fieldInfo,(build.Fill*100).ToString("0")+"% поля · "+build.ActivePlanets.Count+" активных планет"+(build.SpaceBonus>0 ? " · площадь +"+(build.SpaceBonus/FreeField.BaseArea*100).ToString("0")+"%" : ""),centered);
             OfferTooltip(fieldInfo,"field-info","Поле созвездия","Предметы на поле дают характеристики. В Хранилище они неактивны.\nКрай можно продавить: вытесненный предмет вернётся в Хранилище."+(fusionItemCount>0 ? "\nПодготовлено пар к слиянию: "+fusionItemCount+"." : ""));
             DrawInventoryTools();
             if(Click(new Rect(28,141,260,40),developmentOpen ? "Вернуться к полю" : "Награды и развитие")) { developmentOpen=!developmentOpen;detailScroll=Vector2.zero; }
@@ -390,6 +394,14 @@ namespace Astral
                 }
             }
             GUI.color=boardColor;GUI.enabled=boardEnabled;
+        }
+        // Items only leave the board square while the field is zoomed; fade them out over
+        // one radius instead of cutting them, so the widened halo clip never shows strays.
+        float BoardEdgeFade(Vector2 point,float radius)
+        {
+            float dx=Mathf.Max(0,Mathf.Max(BoardRect.x-point.x,point.x-BoardRect.xMax));
+            float dy=Mathf.Max(0,Mathf.Max(BoardRect.y-point.y,point.y-BoardRect.yMax));
+            return 1-Mathf.Clamp01(Mathf.Max(dx,dy)/Mathf.Max(8,radius));
         }
         Vector2 StarPoint(InventoryItem star) => ItemPoint(star);
         float NodeRadius(InventoryItem item) => item.Radius*FieldRadius;
@@ -627,6 +639,32 @@ namespace Astral
             .Where(i=>Session.Catalog.Stars[i] && Session.Catalog.Stars[i].Spec!=null &&
                 (string.IsNullOrWhiteSpace(adminSearch) || (Session.Catalog.Stars[i].Spec.Name+" "+Session.Catalog.Stars[i].Spec.Id+" "+Session.Catalog.Stars[i].Spec.Attribute)
                     .IndexOf(adminSearch.Trim(),StringComparison.OrdinalIgnoreCase)>=0)).ToArray();
+        static string AdminItemMeta(ItemSpec spec)
+        {
+            string kind=spec.Kind==ItemKind.Planet ? "Планета" : spec.FieldExpansion>0 ? "Расширение поля" : "Звезда";
+            string ports=spec.Kind==ItemKind.Planet ? "" : " · связей "+spec.Ports;
+            return kind+" · редкость "+spec.Rarity+" / 5"+ports;
+        }
+        // Full admin description: requirements, the effect with its numbers, and the
+        // damage it would deal right now with the host's current attributes.
+        string AdminItemCopy(StarAsset asset)
+        {
+            var spec=asset.Spec;
+            if(spec.FieldExpansion>0) return "Площадь поля +"+(spec.FieldExpansion*100).ToString("0")+"% базовой. Подключения не нужны."+(string.IsNullOrWhiteSpace(asset.Description) ? "" : "\n"+asset.Description);
+            if(spec.Kind!=ItemKind.Planet) return "Даёт {"+spec.Attribute+"} +"+spec.Power+". "+AttributeBonus(spec.Attribute,spec.Power);
+            string copy=PlanetNeeds(spec)+".\n"+asset.Description;
+            var planet=spec.Planet;
+            if(planet!=null && (planet.GravisDamage>0 || planet.LuxDamage>0))
+            {
+                var terms=new List<string>();
+                if(planet.GravisDamage>0) terms.Add(planet.GravisDamage.ToString("0.##")+" × {Gravis}");
+                if(planet.LuxDamage>0) terms.Add(planet.LuxDamage.ToString("0.##")+" × {Lux}");
+                copy+="\n· Урон: "+string.Join(" + ",terms);
+            }
+            if(Player && CombatDamage.TryPlanet(spec,out var formula))
+                copy+="\n· Сейчас: "+formula.Evaluate(Player.Stats).ToString(CombatDamage.DisplayFormat)+" HP за попадание";
+            return copy;
+        }
         void GiveAdminStar(int index,int count,bool replace=false)
         {
             Player.TryAdminGiveStar(index,count,replace ? selected : -1,out adminMessage);
@@ -655,15 +693,29 @@ namespace Astral
             string hint="Предметы появятся в Хранилище. Размещай их на поле через Tab.";
             Text(28,220,800,33,hint,small);
             var indices=AdminCatalogIndices();
-            adminScroll=GUI.BeginScrollView(new Rect(28,258,804,320),adminScroll,new Rect(0,0,780,Mathf.Max(310,indices.Length*90)));
+            const float copyX=96,copyWidth=366;
+            var copies=new string[indices.Length];var tops=new float[indices.Length+1];
             for(int row=0;row<indices.Length;row++)
             {
-                int index=indices[row];var asset=Session.Catalog.Stars[index];float y=row*90;
-                Text(0,y+2,453,30,asset.Spec.Name,body);
-                Text(0,y+35,453,44,asset.Spec.Id+" · "+ItemSummary(asset.Spec)+" · порты: "+asset.Spec.Ports,small);
+                copies[row]=AdminItemCopy(Session.Catalog.Stars[indices[row]]);
+                tops[row+1]=tops[row]+Mathf.Max(104,58+InlineHeight(copies[row],copyWidth,small)+16);
+            }
+            adminScroll=GUI.BeginScrollView(new Rect(28,258,804,320),adminScroll,new Rect(0,0,780,Mathf.Max(310,tops[indices.Length])));
+            for(int row=0;row<indices.Length;row++)
+            {
+                float y=tops[row],rowHeight=tops[row+1]-tops[row];
+                if(y>adminScroll.y+330 || y+rowHeight<adminScroll.y-10) continue;
+                int index=indices[row];var asset=Session.Catalog.Stars[index];var spec=asset.Spec;
+                // Icon well: the same living planet / star art the field uses.
+                var well=new Rect(4,y+8,76,76);
+                Fill(well,new Color(.03f,.024f,.06f,.95f));Outline(well,new Color(asset.Tint.r,asset.Tint.g,asset.Tint.b,.35f),1);
+                DrawNode(well.center,new InventoryItem(-200-row,spec,new Cell(-1,-1)),spec.Kind==ItemKind.Planet ? 24 : 12+spec.Power*3);
+                Text(copyX,y+2,copyWidth,30,spec.Name,body);
+                Text(copyX,y+31,copyWidth,24,AdminItemMeta(spec),small);
+                InlineText(new Rect(copyX,y+58,copyWidth,rowHeight-60),copies[row],small);
                 if(Click(new Rect(478,y+8,140,48),"Выдать 1")) GiveAdminStar(index,1);
                 if(Click(new Rect(632,y+8,140,48),"Выдать 5")) GiveAdminStar(index,5);
-                Fill(new Rect(0,y+83,772,1),new Color(.16f,.23f,.3f));
+                Fill(new Rect(0,y+rowHeight-4,772,1),new Color(.16f,.23f,.3f));
             }
             if(indices.Length==0) Text(0,20,760,60,"Ничего не найдено. Попробуй другое название, ID или атрибут.",body);
             GUI.EndScrollView();
