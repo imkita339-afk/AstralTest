@@ -69,7 +69,8 @@ namespace Astral
             PublishFloor(first);
             foreach(var p in Players) { p.PendingReward.Value=0;p.ResetRunEconomy();p.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(new Vector3((p.OwnerClientId%4)*2,0,0),3)); }
         }
-        // Quick start (-astralBoss [karax]): the last floor of a mycelium stage (Cibarius) or of a star cemetery stage (Karax).
+        // Quick start (-astralBoss [karax|anomalies]): the last floor of a mycelium stage (Cibarius), of a star cemetery stage (Karax)
+        // or of a waste chute stage (the three anomalies).
         internal void JumpToBossFloor() => JumpToBossFloor(BiomeId.Mycelium);
         internal void JumpToBossFloor(BiomeId biome)
         {
@@ -205,6 +206,7 @@ namespace Astral
             }
             world.SyncCombatSeals();Physics.SyncTransforms();
             if(boss && (AstralEnemy.SpawnCibarius(world,ActiveRoom.Value,entry,Floor.Value) || AstralEnemy.SpawnKarax(world,ActiveRoom.Value,entry,Floor.Value))) { Remaining.Value=1;Phase.Value=RunPhase.Combat;return; }
+            if(boss && AstralEnemy.SpawnAnomalies(world,ActiveRoom.Value,Floor.Value)) { Remaining.Value=AnomalyRules.Count;Phase.Value=RunPhase.Combat;return; }
             int count=boss ? 4+Mathf.Max(0,players.Length-1) : Mathf.Clamp(catalog.BaseEnemies+Sector.Value-1+players.Length-1,4,10);
             for(int i=0;i<count;i++)
             {

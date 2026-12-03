@@ -107,6 +107,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 7a3c5e0b9d2f4a1c8e6b0d4f2a9c0022, type: 2}
   - {fileID: 11400000, guid: 7a3c5e0b9d2f4a1c8e6b0d4f2a9c0023, type: 2}
   - {fileID: 11400000, guid: 7a3c5e0b9d2f4a1c8e6b0d4f2a9c0024, type: 2}
+  - {fileID: 11400000, guid: 7a3c5e0b9d2f4a1c8e6b0d4f2a9c0030, type: 2}
+  - {fileID: 11400000, guid: 7a3c5e0b9d2f4a1c8e6b0d4f2a9c0031, type: 2}
+  - {fileID: 11400000, guid: 7a3c5e0b9d2f4a1c8e6b0d4f2a9c0032, type: 2}
   Biomes:
   - {fileID: 11400000, guid: dc3a0ca666fb70d4d972536e4657feaf, type: 2}
   - {fileID: 11400000, guid: ae39a13e2542c024194ec354827e8b47, type: 2}

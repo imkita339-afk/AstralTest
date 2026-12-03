@@ -33,6 +33,9 @@ namespace Astral
             EnemyArchetype.KaraxHound => new Color(.42f,.86f,1,1),
             EnemyArchetype.KaraxShield => new Color(1,.78f,.32f,1),
             EnemyArchetype.KaraxCrystalbearer => new Color(.74f,.4f,1,1),
+            EnemyArchetype.AnomalyBent => new Color(1,.96f,.9f,1),
+            EnemyArchetype.AnomalyWatcher => new Color(.62f,.66f,1,1),
+            EnemyArchetype.AnomalyMaw => new Color(.45f,.85f,1,1),
             _ => new Color(1,.5f,.3f,1)
         };
         internal static Color Hot(byte style) => Color.Lerp(Tint(style),Color.white,.55f);

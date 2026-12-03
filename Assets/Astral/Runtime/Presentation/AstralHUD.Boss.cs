@@ -34,6 +34,7 @@ namespace Astral
         void DrawBossHud()
         {
             if(Event.current.type!=EventType.Repaint || !Player) return;
+            if(DrawAnomalyHud()) return;
             var boss=CurrentCibarius();
             if(boss)
             {
@@ -153,7 +154,7 @@ namespace Astral
             GUI.color=karaxBoss ? new Color(.45f,.3f,.9f,.35f*a) : new Color(.35f,.6f,.2f,.35f*a);
             for(int i=0;i<4;i++) { float o=2+i*1.5f;GUI.Label(new Rect(nameRect.x+Mathf.Cos(i*1.6f)*o,nameRect.y+Mathf.Sin(i*1.6f)*o,nameRect.width,nameRect.height),spaced,introName); }
             GUI.color=new Color(0,0,0,.7f*a);GUI.Label(new Rect(nameRect.x+3,nameRect.y+4,nameRect.width,nameRect.height),spaced,introName);
-            GUI.color=new Color(.9f,.97f,.78f,a);GUI.Label(nameRect,spaced,introName);
+            GUI.color=AstralEnemy.AnomalyLead ? new Color(.93f,.9f,1f,a) : new Color(.9f,.97f,.78f,a);GUI.Label(nameRect,spaced,introName);
             float lineHalf=Mathf.Lerp(30,300,Mathf.SmoothStep(0,1,Mathf.Clamp01((age-.4f)/1.4f)));
             Fill(new Rect(width*.5f-lineHalf,cy+30,lineHalf*2,2),karaxBoss ? new Color(.7f,.55f,1f,.7f*a) : new Color(.66f,.9f,.38f,.7f*a));
             float titleA=Mathf.SmoothStep(0,1,Mathf.Clamp01((age-.9f)/.8f))*fadeOut;

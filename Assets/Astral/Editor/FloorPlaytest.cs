@@ -187,6 +187,13 @@ namespace Astral.Editor
                     var k=enemy.Karax.Value;double now=Unity.Netcode.NetworkManager.Singleton.ServerTime.Time;
                     k.Phase=4;k.Mode=KaraxMode.Exposed;k.ModeAt=now;k.ExposedUntil=now+30;enemy.Karax.Value=k;
                 }
+                // The anomalies fall together, with the charge that breaks their bond.
+                if(enemy.IsAnomaly)
+                {
+                    if(!enemy.LeadsAnomalies) continue;
+                    var s=enemy.Anomaly.Value;s.Phase=4;s.Mode=AnomalyMode.Finale;s.ModeAt=s.Until=Unity.Netcode.NetworkManager.Singleton.ServerTime.Time;enemy.Anomaly.Value=s;
+                    continue;
+                }
                 enemy.TakeDamage(100000);
             }
             yield return Until(()=>Director.Phase.Value==RunPhase.Sanctuary);

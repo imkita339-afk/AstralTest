@@ -5,7 +5,7 @@ namespace Astral
 {
     public sealed partial class AstralEnemy
     {
-        int WeaponBodyCount => IsKarax ? KaraxBodyCount : HasDistributedBody ? SlimeClotCount :
+        int WeaponBodyCount => IsKarax ? KaraxBodyCount : IsAnomaly ? AnomalyBodyCount : HasDistributedBody ? SlimeClotCount :
             Charging && biomeVisual ? Mathf.Max(1,biomeVisual.WormRegionCount) : 1;
 
         // The visible body part facing a point (a slime clot, a worm segment or the whole body), for blood.
@@ -27,6 +27,7 @@ namespace Astral
         {
             if(IsCibarius) return CibariusWeaponBody(out center,out radius);
             if(IsKarax || Spec.Archetype==EnemyArchetype.KaraxCrystal) return KaraxWeaponBody(index,out center,out radius);
+            if(IsAnomaly) return AnomalyWeaponBody(index,out center,out radius);
             if(HasDistributedBody)
             {
                 center=DamageCenter(index);

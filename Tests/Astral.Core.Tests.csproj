@@ -14,5 +14,6 @@
     <Compile Include="BiomeZoneCases.cs" />
     <Compile Include="ActivityRoomCases.cs" />
     <Compile Include="KaraxCases.cs" />
+    <Compile Include="AnomalyCases.cs" />
   </ItemGroup>
 </Project>

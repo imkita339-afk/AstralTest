@@ -39,7 +39,7 @@ namespace Astral
             }
             // -astralBoss: straight into a solo run on Cibarius's floor, at the door of his arena.
             int bossArg=System.Array.IndexOf(args,"-astralBoss");
-            if(bossArg>=0) gameObject.AddComponent<BossQuickStart>().Karax=bossArg+1<args.Length && args[bossArg+1].ToLowerInvariant()=="karax";
+            if(bossArg>=0) gameObject.AddComponent<BossQuickStart>().Boss=bossArg+1<args.Length ? args[bossArg+1].ToLowerInvariant() : "";
             ReducedEffects=PlayerPrefs.GetInt("Astral.ReducedEffects",Catalog.ReducedEffects ? 1 : 0)!=0;
             Application.runInBackground=true;
             QualitySettings.vSyncCount=1;

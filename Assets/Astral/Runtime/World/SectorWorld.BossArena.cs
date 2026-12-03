@@ -15,7 +15,7 @@ namespace Astral
 
         bool BossSite(int site) =>
             Layout!=null && site==Layout.End &&
-            (Layout.Rooms[site].Kind==RoomKind.Boss || CibariusArena.Hosts(this,floorState) || KaraxArena.Hosts(this,floorState));
+            (Layout.Rooms[site].Kind==RoomKind.Boss || CibariusArena.Hosts(this,floorState) || KaraxArena.Hosts(this,floorState) || AnomalyArena.Hosts(this,floorState));
 
         public bool IsBossArena(int site) => siteRadii!=null && site>=0 && site<siteRadii.Length && BossSite(site);
 
@@ -26,7 +26,7 @@ namespace Astral
         // The open fighting floor: nothing solid is placed inside it.
         public float BossArenaRadius(int site)
         {
-            if(KaraxArena.Hosts(this,floorState)) return KaraxArenaRadius(site)+1.5f;
+            if(KaraxArena.Hosts(this,floorState) || AnomalyArena.Hosts(this,floorState)) return KaraxArenaRadius(site)+1.5f;
             if(CibariusArena.Hosts(this,floorState)) return CibariusArena.ReflectorRadius+CibariusArena.ReflectorReach+3;
             return SiteRadius(site)*.62f;
         }
@@ -53,6 +53,39 @@ namespace Astral
             return d.magnitude<BossArenaRadius(room);
         }
 
+        // Which way the lanes of the sorting platform run: in from the entrance.
+        public Vector3 SortingAxis(int site)
+        {
+            Vector3 axis=Position(site)-ApproachPoint(site);axis.y=0;
+            return axis.sqrMagnitude>1 ? axis.normalized : Vector3.forward;
+        }
+        // The platform of the three anomalies: plates and walkways laid over the terrain.
+        void BuildSortingDeck(int site)
+        {
+            var shader=Resources.Load<Shader>("Anomalies/AnomalyDeck");
+            if(!shader) return;
+            Vector3 center=Position(site),axis=SortingAxis(site),side=Vector3.Cross(Vector3.up,axis);
+            float arena=KaraxArenaRadius(site),radius=arena+2.5f;const float cell=.8f;
+            int n=Mathf.CeilToInt(radius/cell);int row=n*2+1;
+            var vertices=new Vector3[row*row];var uv=new Vector2[vertices.Length];var normals=new Vector3[vertices.Length];
+            var triangles=new List<int>();
+            for(int y=0;y<row;y++) for(int x=0;x<row;x++)
+            {
+                float u=(x-n)*cell,v=(y-n)*cell;int i=y*row+x;
+                Vector3 p=center+axis*u+side*v;
+                vertices[i]=SurfacePoint(p,.05f);normals[i]=SurfaceNormal(p);uv[i]=new Vector2(u,v);
+                if(x+1<row && y+1<row && u*u+v*v<radius*radius) { triangles.Add(i);triangles.Add(i+1);triangles.Add(i+row);triangles.Add(i+1);triangles.Add(i+row+1);triangles.Add(i+row); }
+            }
+            var mesh=new Mesh{name="Sorting deck",indexFormat=UnityEngine.Rendering.IndexFormat.UInt32};
+            mesh.vertices=vertices;mesh.normals=normals;mesh.uv=uv;mesh.SetTriangles(triangles,0);mesh.RecalculateBounds();
+            var deck=new GameObject("Decor sorting deck"){layer=2};deck.transform.SetParent(generated,false);
+            deck.AddComponent<MeshFilter>().sharedMesh=mesh;
+            var material=new Material(shader);float gap=AnomalyArena.LaneGap(arena);
+            material.SetFloat("_Gap",gap);material.SetFloat("_Walk",gap*.5f-AnomalyArena.SeamHalf-.1f);material.SetFloat("_Radius",radius);
+            TrackWorldMaterial(material);
+            deck.AddComponent<MeshRenderer>().sharedMaterial=material;
+        }
+
         void DressBossArena(int site,System.Random rng)
         {
             Vector3 center=Position(site);
@@ -63,7 +96,9 @@ namespace Astral
             bool karax=KaraxArena.Hosts(this,floorState),cibarius=CibariusArena.Hosts(this,floorState);
             int count=karax ? 12 : 10;
             float phase=(float)rng.NextDouble()*Mathf.PI*2;
-            Color glow=karax ? new Color(.72f,.5f,1) : cibarius ? new Color(.62f,1,.55f) : biome.Accent;
+            bool anomalies=AnomalyArena.Hosts(this,floorState);
+            if(anomalies) BuildSortingDeck(site);
+            Color glow=anomalies ? new Color(.5f,1,.6f) : karax ? new Color(.72f,.5f,1) : cibarius ? new Color(.62f,1,.55f) : biome.Accent;
             int placed=0;
             for(int k=0;k<count;k++)
             {
@@ -95,6 +130,17 @@ namespace Astral
                         default: prop=PlaceEnvironment("MyceliumRock",p,.85f,yaw);break;
                     }
                     if(prop && k%3==0) EnvironmentFlux.FromProp(generated,prop,EnvironmentFlux.Source.Spores);
+                }
+                else if(anomalies)
+                {
+                    // The chute's pipes and green flasks stand around the sorting platform.
+                    switch(k%3)
+                    {
+                        case 0: prop=PlaceEnvironment("WasteTank",p,1.15f,yaw);break;
+                        case 1: prop=TiltedProp("BrokenDuct",p,1.35f,yaw,-5,4,.4f);break;
+                        default: prop=TiltedProp("ScrapHeap",p,.95f,yaw,2,-2,.14f);break;
+                    }
+                    if(prop && k%3==0) EnvironmentFlux.FromProp(generated,prop,EnvironmentFlux.Source.Vent);
                 }
                 else prop=PlaceEnvironment(WorldDecorationPolicy.Decoration(biome.Id,k),p,.95f,yaw);
                 occupied.Add(p);placed++;

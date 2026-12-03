@@ -1,0 +1,228 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using Astral.Core;
+using UnityEngine;
+
+namespace Astral
+{
+    // Development review of the three anomalies: a host walks into the end site of the second waste chute floor through
+    // RunDirector's own entry and plays all four phases: the entrance, single attacks, a seam, the double, the charge,
+    // the common window, a miss that keeps the seam, two seams with two charges, two seams with one, the balance of the
+    // bars and the end of all three. Run a Development player with -astral-anomaly-review <dir>.
+    internal sealed class AnomalyVerification : MonoBehaviour
+    {
+        string output;int checks,errors;string firstError;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Initialize()
+        {
+            var args=Environment.GetCommandLineArgs();int option=Array.IndexOf(args,"-astral-anomaly-review");
+            if(option<0 || option+1>=args.Length) return;
+            new GameObject("Anomaly verification").AddComponent<AnomalyVerification>().output=args[option+1];
+        }
+        string FileAt(string name) => Path.Combine(output,name);
+        void Log(string line) => File.AppendAllText(FileAt("Anomalies.txt"),line+"\n");
+        void Check(bool value,string message)
+        {
+            Log((value ? "PASS " : "FAIL ")+message);
+            if(!value) { Application.Quit(1);throw new Exception(message); }checks++;
+        }
+        IEnumerator Until(Func<bool> predicate,string label,float seconds=45)
+        {
+            float deadline=Time.realtimeSinceStartup+seconds;
+            while(!predicate())
+            {
+                Refill();
+                if(Time.realtimeSinceStartup>deadline) { Check(false,label+" timeout / "+(lead ? S.Mode+" phase "+S.Phase+" torn "+S.Torn+" floors "+S.Floors : "none"));yield break; }
+                yield return null;
+            }
+        }
+        IEnumerator Hold(float seconds) { float until=Time.realtimeSinceStartup+seconds;while(Time.realtimeSinceStartup<until) { Refill();yield return null; } }
+        IEnumerator Capture(string name) { yield return new WaitForEndOfFrame();ScreenCapture.CaptureScreenshot(FileAt(name));yield return null;yield return null; }
+        void OnLog(string text,string trace,LogType type)
+        {
+            if(type!=LogType.Error && type!=LogType.Exception && type!=LogType.Assert) return;
+            errors++;firstError??=text+"\n"+trace;
+        }
+
+        AstralPlayer player;AstralEnemy bent,lead,maw;
+        AnomalyState S => lead.Anomaly.Value;
+        double Now => lead.NetworkManager.ServerTime.Time;
+        void Refill() { if(player && player.Health.Value>0 && player.Health.Value<player.MaxHealth) player.Health.Value=player.MaxHealth; }
+        void Stand(Vector3 point) { player.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(point,.15f)); }
+        static Vector3 Flat(Vector3 v) { v.y=0;return v; }
+        void Look(Vector3 from,float height,Vector3 at,float lift=1.6f)
+        {
+            var cam=Camera.main.transform;cam.position=SectorWorld.Instance.SurfacePoint(from)+Vector3.up*height;cam.LookAt(at+Vector3.up*lift);
+        }
+        void Overview() => Look(S.Center-S.Axis*(S.Radius*.95f),17,S.Center+S.Axis*2,0);
+        void Portrait(AstralEnemy e,float distance,float height,float lift,float turn=25)
+        {
+            Vector3 d=Quaternion.AngleAxis(turn,Vector3.up)*e.transform.forward;Look(e.transform.position+d*distance,height,e.transform.position,lift);
+        }
+        // Where a hero should stand so that the Maw crosses every whole seam of the lane it is heading for.
+        Vector3 Behind()
+        {
+            int i=-1;for(int k=0;k<S.Seams;k++) if(S.Whole(k)) { i=k;break; }
+            if(i<0) return player.transform.position;
+            Vector3 mid=(S.A(i)+S.B(i))*.5f,last=mid;
+            float side=Vector3.Dot(maw.transform.position-mid,S.Axis)>0 ? -1 : 1;
+            for(int k=0;k<S.Seams;k++)
+            {
+                Vector3 m=(S.A(k)+S.B(k))*.5f;
+                if(S.Whole(k) && Mathf.Abs(Vector3.Dot(m-mid,S.Side))<1 && Vector3.Dot(m-last,S.Axis)*side>0) last=m;
+            }
+            return last+S.Axis*side*3.4f;
+        }
+        IEnumerator Bait(bool right=true)
+        {
+            yield return Until(()=>S.Mode==AnomalyMode.Mark,"the mark",40);
+            yield return Until(()=>Now>S.LockAt-1.4,"the ring closes",12);
+            Stand(right ? Behind() : S.Center+S.Side*(S.Radius-3)+S.Axis*0);
+            yield return Until(()=>S.Mode==AnomalyMode.Charge,"the eyes go out",8);
+            Vector3 off=Vector3.Cross(Vector3.up,Flat(S.To-S.From).normalized)*(AnomalyArena.ChargeHalf+2.2f);
+            if(Vector3.Dot(S.Mark+off-S.Center,S.Center-S.Mark)<0 && (S.Mark+off-S.Center).magnitude>S.Radius-1) off=-off;
+            yield return Hold(.25f);Stand(S.Mark+off);
+        }
+        void Cut(AstralEnemy e,float percent) { e.Health.Value=e.HealthCap.Value*percent; }
+        void CutAll(float percent) { Cut(bent,percent);Cut(lead,percent);Cut(maw,percent); }
+
+        IEnumerator Start()
+        {
+            Directory.CreateDirectory(output);
+            File.WriteAllText(FileAt("Anomalies.txt"),"");
+            Application.logMessageReceived+=OnLog;
+            while(!UnityEngine.Rendering.SplashScreen.isFinished) yield return null;
+            Screen.SetResolution(1440,900,FullScreenMode.Windowed);
+            var session=AstralSession.Instance;
+            session.Port=7859;session.Address="127.0.0.1:7859";session.RequestedSeed=6161;session.ForcedBiome=(int)BiomeId.WasteChute;
+            session.StartSession(true);
+            yield return Until(()=>AstralPlayer.Local && RunDirector.Instance && RunDirector.Instance.IsSpawned,"network startup");
+            player=AstralPlayer.Local;player.enabled=false;
+            var run=RunDirector.Instance;Camera.main.GetComponent<OrbitCamera>().enabled=false;
+            var world=SectorWorld.Instance;
+            yield return new WaitForSeconds(1);
+            run.JumpToBossFloor(BiomeId.WasteChute);
+            yield return new WaitForSeconds(1);
+            yield return Until(()=>world.Layout!=null && run.Floor.Value.LocalFloor==TowerRoute.FloorsPerStage,"boss floor");
+            Check(AnomalyArena.Hosts(world,run.Floor.Value),"the second waste chute floor hosts the anomalies at its end site");
+            Check(!AnomalyArena.Hosts(world,new RunFloorState{LocalFloor=1}) && !KaraxArena.Hosts(world,run.Floor.Value) && !CibariusArena.Hosts(world,run.Floor.Value),"other floors keep their own ends");
+            int end=world.Layout.End;Vector3 center=world.SurfacePoint(world.Position(end));
+            Stand(world.InnerPoint(end,world.ApproachPoint(end)));
+            yield return Until(()=>(lead=AstralEnemy.AnomalyLead)!=null,"the anomalies spawn");
+            bent=AstralEnemy.AnomalyOf(AnomalyKind.Bent);maw=AstralEnemy.AnomalyOf(AnomalyKind.Maw);
+            Check(bent && maw && bent.Boss.Value && lead.Boss.Value && maw.Boss.Value,"all three come at once");
+            yield return Until(()=>S.Phase==1,"the fight starts");
+            Log("radius "+S.Radius.ToString("0.0")+" gap "+S.Gap.ToString("0.0")+" health "+lead.HealthCap.Value);
+            Check(new[]{bent,lead,maw}.All(e=>e.GetComponentInChildren<SkinnedMeshRenderer>()),"authored bodies are presented");
+            Check(lead.TakeWeaponDamage(50,player)==0,"nobody is hurt during the entrance");
+            yield return Hold(1.4f);Overview();yield return Capture("01-entrance.png");
+            yield return Hold(1.6f);Look(S.Center-S.Axis*13,3.2f,S.Center,2.4f);yield return Capture("02-trio.png");
+            yield return Until(()=>S.Mode==AnomalyMode.Skirmish,"single attacks",10);
+            Portrait(bent,8.5f,3.2f,3);yield return Capture("03-bent.png");
+            Portrait(lead,8,3,3);yield return Capture("04-watcher.png");
+            Portrait(maw,8,3,1.8f,50);yield return Capture("05-maw.png");
+            float cap=lead.HealthCap.Value;
+            float covered=bent.TakeWeaponDamage(10,player);
+            Check(covered>0 && covered<5,"a covered anomaly takes a small share ("+covered.ToString("0.0")+" of 10)");
+            yield return Until(()=>S.Strike==AnomalyStrike.Line,"the Watcher's line",20);
+            yield return Hold(.6f);Look(S.StrikeTo-Flat(S.StrikeTo-S.StrikeFrom)*.15f+S.Side*3,5,S.StrikeFrom,1.5f);yield return Capture("06-line.png");
+            yield return Until(()=>S.Strike==AnomalyStrike.Lunge,"the Maw's lunge",20);
+            yield return Hold(.7f);Look(S.StrikeTo+Flat(S.StrikeTo-S.StrikeFrom).normalized*5+S.Side*2,5,S.StrikeFrom,1.2f);yield return Capture("07-lunge.png");
+
+            // I: the seam, the double, the charge, the window.
+            yield return Until(()=>S.Mode==AnomalyMode.Carve && S.SlamAt>0,"the Bent cuts",25);
+            yield return Hold(.8f);Look(bent.transform.position+S.Axis*-11+S.Side*3,5,bent.transform.position,2.5f);yield return Capture("08-cut.png");
+            yield return Until(()=>S.Shown!=0,"the seam opens",5);
+            yield return Hold(.25f);Look((S.A0+S.B0)*.5f-S.Axis*10,4.5f,(S.A0+S.B0)*.5f,1.2f);yield return Capture("09-seam.png");
+            yield return Until(()=>S.Mode==AnomalyMode.Mark,"the mark");
+            yield return Hold(1.6f);Overview();yield return Capture("10-mark.png");
+            yield return Until(()=>S.Mode==AnomalyMode.Charge,"the double stands",6);
+            Check(S.Hand!=0 && (AnomalyArena.Bare(S)&3)==3,"the shadow leaves the Bent, the Watcher holds the double");
+            yield return Hold(.55f);Look(S.Mark+Flat(S.Mark-S.From).normalized*7+S.Side*3.5f,3.4f,S.Mark,1.4f);yield return Capture("11-double.png");
+            float full=bent.TakeWeaponDamage(10,player);
+            Check(full>8,"the Bent's bare flank takes the whole hit ("+full.ToString("0.0")+" of 10)");
+            yield return Hold(.15f);Overview();yield return Capture("12-strip.png");
+            yield return Until(()=>S.Torn!=0,"the Maw tears the seam",6);
+            Look(S.To+Flat(S.To-S.From).normalized*5+S.Side*4,4,S.From,1.5f);yield return Capture("13-rush.png");
+            yield return Until(()=>S.Mode==AnomalyMode.Open,"all three open",6);
+            Check(AnomalyArena.Bare(S)==7,"the common window bares everyone");
+            yield return Hold(1);Overview();yield return Capture("14-open.png");
+            Portrait(bent,7,2.4f,1.8f);yield return Capture("14b-bent-open.png");Portrait(maw,6.5f,2.2f,1,35);yield return Capture("14c-maw-open.png");Portrait(lead,7,2.4f,2.4f);yield return Capture("14d-watcher-open.png");
+            // The bars: the mark of the phase, the link, its release.
+            lead.TakeDamage(1e5f,player);
+            Check(Mathf.Abs(lead.Health.Value-cap*.75f)<.5f,"a bar stops at 75%");
+            yield return Hold(.2f);
+            Check(S.Linked!=0 && (S.GuardMask&2)!=0 && (S.OpenMask&2)==0,"a spread over 15 points guards the most wounded");
+            Overview();yield return Hold(.5f);yield return Capture("15-link.png");
+            Cut(bent,.8f);Cut(maw,.82f);yield return Hold(.2f);
+            Check(S.Linked==0,"the guard returns at a spread of 10 points");
+            bent.TakeDamage(1e5f,player);maw.TakeDamage(1e5f,player);
+            yield return Hold(.1f);Check(S.Floors==7,"all three stand on the mark");
+            yield return Until(()=>S.Phase==2 && S.Mode==AnomalyMode.Skirmish,"phase 2 begins after the window",20);
+
+            // II: a miss keeps the seam, the next charge tears it.
+            yield return Bait(false);
+            Vector3 seam=S.A0;
+            yield return Until(()=>S.Mode==AnomalyMode.Rest || S.Mode==AnomalyMode.Open,"the charge ends",8);
+            Check(S.Mode==AnomalyMode.Rest && S.Torn==0,"a double off the lane leaves the seam whole");
+            yield return Hold(.8f);Look(maw.transform.position+S.Side*8,4,maw.transform.position,1);yield return Capture("16-rest.png");
+            float throat=maw.TakeWeaponDamage(10,player,maw.transform.position+maw.transform.forward*2);
+            Check(throat>8,"the resting Maw shows its throat");
+            yield return Bait();
+            Check(S.A0==seam,"the same seam is tried again");
+            yield return Until(()=>S.Mode==AnomalyMode.Open || S.Mode==AnomalyMode.Rest,"the second charge ends",8);
+            Check(S.Mode==AnomalyMode.Open,"a double behind the seam opens all three");
+            CutAll(.5f);
+            yield return Until(()=>S.Phase==3 && S.Mode==AnomalyMode.Skirmish,"phase 3 begins",20);
+
+            // III: two seams, two charges.
+            yield return Until(()=>S.Mode==AnomalyMode.Mark,"two seams are cut",45);
+            Check(S.Seams==2 && S.Shown==3,"phase 3 cuts two seams");
+            Overview();yield return Capture("17-two-seams.png");
+            yield return Bait();
+            yield return Until(()=>S.Mode!=AnomalyMode.Charge,"the first charge ends",8);
+            Check(S.Torn!=0,"the first charge tears a seam");
+            if(S.Mode==AnomalyMode.Rest)
+            {
+                yield return Bait();
+                yield return Until(()=>S.Mode!=AnomalyMode.Charge,"the second charge ends",8);
+            }
+            Check(S.Mode==AnomalyMode.Open,"two charges tear both seams");
+            CutAll(.25f);
+            yield return Until(()=>S.Phase==4 && S.Mode==AnomalyMode.Skirmish,"phase 4 begins",20);
+
+            // IV: both seams in one charge; on 5% it ends all three.
+            yield return Hold(2.5f);Overview();yield return Capture("18-dim.png");
+            yield return Bait();
+            Check(S.Seams==2,"phase 4 cuts two seams in one lane");
+            yield return Hold(.4f);Overview();yield return Capture("19-both.png");
+            yield return Until(()=>S.Mode!=AnomalyMode.Charge,"the charge through both ends",8);
+            Check(S.Mode==AnomalyMode.Open,"one charge tears both");
+            foreach(var e in new[]{bent,lead,maw}) e.TakeDamage(1e6f,player);
+            Check(new[]{bent,lead,maw}.All(e=>Mathf.Abs(e.Health.Value-cap*.05f)<.5f),"the last mark is 5%");
+            yield return Bait();
+            yield return Until(()=>S.Mode!=AnomalyMode.Charge,"the last charge ends",8);
+            Check(S.Mode==AnomalyMode.Finale,"the last charge breaks the bond");
+            Vector3 c=S.Center,axis=S.Axis;float radius=S.Radius;
+            Overview();yield return Capture("20-finale.png");
+            yield return Until(()=>!lead || !lead.IsSpawned,"they fall",6);
+            Check(!bent.IsSpawned && !maw.IsSpawned,"all three fall in one moment");
+            Check(run.BossDropReady.Value,"boss reward appears");
+            Look(c-axis*(radius*.95f),17,c+axis*2,0);
+            yield return new WaitForSeconds(1.7f);yield return Capture("21-death.png");
+            yield return new WaitForSeconds(2f);yield return Capture("22-dissolve.png");
+            yield return Until(()=>!GameObject.Find("Anomaly remains 0") && !GameObject.Find("Anomaly arena"),"remains and arena clean up",12);
+            yield return Until(()=>run.Remaining.Value==0,"the site is cleared",5);
+            Check(errors==0,"no errors or exceptions in the log / "+firstError);
+            Log("DONE "+checks+" checks");
+            Application.logMessageReceived-=OnLog;
+            session.Manager.Shutdown();
+            Application.Quit(0);
+        }
+    }
+}
+#endif

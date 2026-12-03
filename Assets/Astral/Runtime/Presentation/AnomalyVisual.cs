@@ -1,0 +1,383 @@
+using Astral.Core;
+using UnityEngine;
+
+namespace Astral
+{
+    // Short lines about the anomalies' fight for the HUD (what just happened).
+    internal static class AnomalyFeed
+    {
+        public static string Line;public static float At=-100;public static Color Color=Color.white;
+        public static void Post(string line,Color color) { Line=line;At=Time.unscaledTime;Color=color; }
+    }
+
+    // One of the three anomalies on every client: its pose, light, shadow and voice, read from the Watcher's replicated
+    // state, and its death. The Watcher's visual also draws the floor (AnomalyArenaVisual). Nothing here decides the fight.
+    public sealed class AnomalyVisual : MonoBehaviour
+    {
+        static readonly Color Bone=new Color(1f,.95f,.86f),Dusk=new Color(.66f,.68f,1f),Ice=new Color(.5f,.86f,1f),Warm=new Color(1f,.78f,.5f);
+
+        AstralEnemy enemy;
+        int kind;
+        AnomalyRig rig;
+        AnomalyArenaVisual arena;
+        readonly AnomalyVisual[] bodies=new AnomalyVisual[3];
+        AudioSource voice;
+        Light glow;
+        CrabGait gait;
+        Vector3 lastPosition,velocity,tip;bool hasLast,hasTip;
+        float lastHealth=-1,flash,yaw,turnRate;
+        // Smoothed pose values.
+        float bare,guard,shade,eyes=1,jaw,drop,lean,armUp,armOut,coil,sag,twist,rise=1,rim=.5f;
+        // Death.
+        bool dying;float deathTime;Vector3 deathBlow;bool fell;
+
+        internal Vector3 Weak => rig==null ? transform.position+Vector3.up*2 : rig.Point(kind==0 ? "Flank" : kind==1 ? "Core" : "Throat");
+        internal Vector3 Chest => rig==null ? transform.position+Vector3.up*2 : rig.Point(kind==2 ? "Body" : "Chest");
+
+        public void Bind(AstralEnemy owner)
+        {
+            enemy=owner;
+            if(rig!=null && kind!=owner.AnomalyIndex) { rig.Destroy();rig=null; }
+            kind=owner.AnomalyIndex;
+            rig??=AnomalyRig.Create(owner.transform,kind);
+            if(!voice)
+            {
+                voice=new GameObject("Anomaly voice").AddComponent<AudioSource>();voice.transform.SetParent(transform,false);
+                voice.playOnAwake=false;voice.spatialBlend=.7f;voice.rolloffMode=AudioRolloffMode.Linear;voice.minDistance=12;voice.maxDistance=90;voice.dopplerLevel=0;
+            }
+            if(!glow)
+            {
+                glow=new GameObject("Anomaly glow").AddComponent<Light>();glow.transform.SetParent(transform,false);
+                glow.type=LightType.Point;glow.shadows=LightShadows.None;glow.range=7;glow.intensity=0;
+            }
+            if(kind==0 && gait==null)
+                gait=new CrabGait(2){Lift=.75f,Duration=.36f,Threshold=.95f,Lead=.28f,MaxStepping=1,Landed=(i,p)=>{ if(hasLast && velocity.magnitude>.6f) Play(AnomalyAudio.Step,.9f+.2f*i,.35f); }};
+            lastHealth=owner.Health.Value;
+        }
+
+        void OnDestroy()
+        {
+            if(dying) return;
+            rig?.Destroy();rig=null;
+            arena?.Destroy();arena=null;
+        }
+
+        void LateUpdate()
+        {
+            float dt=Time.deltaTime;
+            if(dying) { TickDeath(dt);return; }
+            if(!enemy || rig==null || dt<=0) return;
+            var lead=AstralEnemy.AnomalyLead;
+            var s=lead ? lead.Anomaly.Value : default;
+            double now=enemy.ServerNow;
+            Track(dt);
+            rig.Reset();
+            Surface(s,now,dt);
+            if(s.Phase>0)
+                switch(kind)
+                {
+                    case 0: PoseBent(s,now,dt);break;
+                    case 1: PoseWatcher(s,now,dt);break;
+                    default: PoseMaw(s,now,dt);break;
+                }
+            Shade(s,now,dt);
+            if(kind!=1 || s.Phase==0) return;
+            if(arena==null && SectorWorld.Instance) arena=new AnomalyArenaVisual();
+            for(int i=0;i<3;i++)
+                if(!bodies[i]) { var e=i==1 ? enemy : AstralEnemy.AnomalyOf((AnomalyKind)i);bodies[i]=e ? e.GetComponent<AnomalyVisual>() : null; }
+            arena?.Draw(s,now,dt,bodies);
+        }
+
+        void Track(float dt)
+        {
+            Vector3 p=transform.position;
+            if(!hasLast) { lastPosition=p;yaw=transform.eulerAngles.y;hasLast=true; }
+            Vector3 v=(p-lastPosition)/dt;v.y=0;if(v.magnitude>45) v=Vector3.zero;
+            velocity=Vector3.Lerp(velocity,v,1-Mathf.Exp(-9*dt));lastPosition=p;
+            float turned=Mathf.DeltaAngle(yaw,transform.eulerAngles.y)/dt;yaw=transform.eulerAngles.y;
+            turnRate=Mathf.Lerp(turnRate,Mathf.Clamp(turned,-240,240),1-Mathf.Exp(-6*dt));
+            if(lastHealth>=0 && enemy.Health.Value<lastHealth-.01f) flash=1;
+            lastHealth=enemy.Health.Value;flash=Mathf.MoveTowards(flash,0,dt*4.5f);
+        }
+        static void To(ref float v,float target,float rate,float dt) { v=Mathf.Lerp(v,target,1-Mathf.Exp(-rate*dt)); }
+        static float Ease(float x) { x=Mathf.Clamp01(x);return x*x*(3-2*x); }
+        static Vector3 OnFloor(Vector3 p,float lift=0) => SectorWorld.Instance ? SectorWorld.Instance.SurfacePoint(p,lift) : p;
+        static Vector3 Flat(Vector3 v) { v.y=0;return v; }
+        Vector3 LookAt()
+        {
+            AstralPlayer best=null;float d=float.MaxValue;
+            foreach(var p in RunDirector.Players) if(p && p.Health.Value>0) { float k=(p.transform.position-transform.position).sqrMagnitude;if(k<d) { d=k;best=p; } }
+            return best ? best.transform.position+Vector3.up*1.3f : transform.position+transform.forward*8+Vector3.up*2;
+        }
+
+        // ------------------------------------------------------------------ light and shadow on the body
+        void Surface(in AnomalyState s,double now,float dt)
+        {
+            int open=s.Phase>0 ? AnomalyArena.Bare(s) : 0;
+            To(ref bare,(open&(1<<kind))!=0 ? 1 : 0,7,dt);
+            To(ref guard,s.Linked!=0 && (s.GuardMask&(1<<kind))!=0 ? 1 : 0,5,dt);
+            bool covered=kind==0 && s.Phase>0 && s.Mode!=AnomalyMode.Charge && s.Mode!=AnomalyMode.Open && s.Mode!=AnomalyMode.Turn && s.Mode!=AnomalyMode.Finale && bare<.5f;
+            To(ref shade,covered ? .95f : 0,s.Mode==AnomalyMode.Charge ? 9 : 2.5f,dt);
+        }
+        void Shade(in AnomalyState s,double now,float dt)
+        {
+            Vector3 weak=Weak;
+            float size=kind==0 ? .95f : kind==1 ? .8f : 1.3f;
+            rig.Set("_Weak",new Vector4(weak.x,weak.y,weak.z,size));
+            rig.Set("_WeakAmount",bare*(kind==0 ? .5f : kind==1 ? 1.1f : .8f));rig.Set("_WeakColor",kind==2 ? new Color(1,.6f,.45f) : Warm);
+            rig.Set("_Shade",new Vector4(weak.x,weak.y,weak.z,1.75f));rig.Set("_ShadeAmount",shade);
+            rig.Set("_Flash",flash);rig.Set("_Guard",guard);
+            rig.Set("_RimColor",kind==0 ? Bone : kind==1 ? Dusk : Ice);
+            // The Watcher holds together, with a bright contour, only while it keeps the double.
+            To(ref rim,kind==1 ? .3f+.75f*bare : kind==0 ? .18f+.12f*bare : .3f+.25f*bare,6,dt);
+            rig.Set("_Rim",rim);rig.Set("_RimPower",kind==1 ? 3.6f : 3.2f);
+            bool dark=kind==1 && s.Mode==AnomalyMode.Charge;
+            float flare=kind==1 && s.Mode==AnomalyMode.Skirmish && s.Strike==AnomalyStrike.Line ? 4.5f*Mathf.Clamp01((float)(s.StrikeAt-now)/AnomalyArena.LineWindup+.15f) : 0;
+            float target=dark ? 0 : kind==1 ? 1.5f+flare+(s.Mode==AnomalyMode.Mark ? 2+Mathf.Sin(Time.time*14) : 0) :
+                kind==2 ? 1.3f+(s.Mode==AnomalyMode.Charge ? 2.2f : 0)+.25f*Mathf.Sin(Time.time*2.2f) : 1;
+            To(ref eyes,target,dark ? 30 : 12,dt);rig.Set("_Glow",eyes);
+            glow.color=kind==0 ? Warm : kind==1 ? Dusk : Ice;
+            glow.transform.position=weak+transform.forward*.8f;
+            glow.intensity=(kind==2 ? .5f : kind==1 ? .35f : 0)+bare*.8f+flare*.4f;
+        }
+
+        // ------------------------------------------------------------------ the Bent: walks crooked, cuts with one arm
+        void PoseBent(in AnomalyState s,double now,float dt)
+        {
+            Transform m=rig.Model;Vector3 fwd=transform.forward,right=transform.right,up=Vector3.up;float t=Time.time;
+            float speed=velocity.magnitude;
+            bool open=s.Mode==AnomalyMode.Open,turn=s.Mode==AnomalyMode.Turn,intro=s.Mode==AnomalyMode.Intro;
+            // Entrance: unbends from behind the rail.
+            float unbend=intro ? Ease((float)(now-s.ModeAt-.3)/2) : 1;
+            bool windup=s.Mode==AnomalyMode.Carve && s.SlamAt>0 && now<s.SlamAt;
+            float wind=windup ? Ease(1-(float)(s.SlamAt-now)/AnomalyArena.CarveWindup) : 0;
+            float slam=s.Mode==AnomalyMode.Carve && s.SlamAt>0 && now>=s.SlamAt ? Mathf.Clamp01(1-(float)(now-s.SlamAt)/.6f) : 0;
+            To(ref drop,open ? 1.35f : intro ? 1.6f*(1-unbend) : .25f*wind+.55f*slam+(s.Hand!=0 ? .3f : 0),open ? 4 : 8,dt);
+            To(ref lean,open ? 22 : intro ? 42*(1-unbend) : windup ? -22*wind : s.Hand!=0 ? 20 : turn ? -14+Mathf.Sin(t*21)*3 : speed*2.4f,open ? 4 : 9,dt);
+            To(ref twist,s.Hand!=0 ? 26 : windup ? -24*wind : 0,7,dt);
+            rig.Move("Pelvis",-up*drop+right*Mathf.Sin(t*2.1f)*.05f+up*Mathf.Abs(Mathf.Sin(t*(1.2f+speed)))*.06f*Mathf.Min(1,speed));
+            rig.Turn("Pelvis",right,lean*.25f);
+            rig.Turn("Spine",right,lean*.35f+Mathf.Sin(t*1.3f)*1.5f);rig.Turn("Spine",up,twist*.4f);
+            rig.Turn("Back",right,lean*.3f);rig.Turn("Back",up,twist*.35f);rig.Turn("Back",fwd,Mathf.Sin(t*.9f)*2.5f);
+            rig.Turn("Chest",right,lean*.1f);
+            if(!open) rig.Aim("Head","Face",LookAt(),.55f,38);
+            else rig.Turn("Head",right,-14+Mathf.Sin(t*9)*2);
+            rig.Turn("Head",fwd,Mathf.Sin(t*.7f)*7+(Mathf.PerlinNoise(t*1.7f,3)>.72f ? Mathf.Sin(t*38)*4 : 0));
+            rig.Turn("Crest",right,Mathf.Sin(t*1.6f)*5-speed*2);rig.Turn("Veil",fwd,Mathf.Sin(t*1.9f+1)*6);
+            float curl=Mathf.Sin(t*1.1f)*7;
+            rig.Turn("Curl_Upper",fwd,curl+(turn || windup ? -25 : 0));rig.Turn("Curl_Lower",fwd,-curl*1.4f);rig.Turn("Curl_Hand",right,Mathf.Sin(t*2.3f)*14);
+            // Feet stay where they stand.
+            gait.Tick(i=>m.TransformPoint(i==0 ? new Vector3(.62f,0,.12f) : new Vector3(-.62f,0,.12f)),velocity,dt,5);
+            float ankle=.43f;
+            rig.Leg("R",gait.Feet[0]+up*ankle-fwd*.2f,fwd+right*.35f);rig.Leg("L",gait.Feet[1]+up*ankle-fwd*.2f,fwd-right*.35f);
+            // The long arm drags behind, rises over him and sweeps the strip; the hand stays in the seam.
+            Vector3 idle=OnFloor(transform.position+right*1.35f+fwd*(.9f+Mathf.Sin(t*1.2f)*.25f),.15f+.1f*Mathf.Max(0,Mathf.Sin(t*1.7f)));
+            Vector3 goal=idle;float rate=5,press=.75f;
+            int i=Mathf.Clamp(s.Carving,0,1);
+            Vector3 near=s.A(i),far=s.B(i);
+            if((near-transform.position).sqrMagnitude>(far-transform.position).sqrMagnitude) (near,far)=(far,near);
+            if(windup)
+            {
+                goal=Vector3.Lerp(transform.position+up*8.2f-fwd*2+right*1.5f,OnFloor(near,.3f),Ease((float)(now-s.SlamAt+.16)/.16f));
+                rate=now>s.SlamAt-.16 ? 30 : 7;press=.1f;
+            }
+            else if(s.Hand!=0) { goal=OnFloor(s.HandPoint,.1f);rate=slam>0 ? 17 : 24;press=.8f; }
+            else if(open) { goal=OnFloor(transform.position+fwd*2.6f+right*1.1f,.1f);rate=4; }
+            else if(turn) { goal=transform.position+up*(6.5f+Mathf.Sin(t*17)*.4f)+right*2.5f;rate=5;press=0; }
+            if(!hasTip || (tip-transform.position).sqrMagnitude>500) { tip=idle;hasTip=true; }
+            tip=Vector3.Lerp(tip,goal,1-Mathf.Exp(-rate*dt));
+            rig.StretchArm(tip,right*.8f+up*.7f-fwd*.2f,press);
+        }
+
+        // ------------------------------------------------------------------ the Watcher: stands, points, sinks
+        void PoseWatcher(in AnomalyState s,double now,float dt)
+        {
+            Vector3 fwd=transform.forward,right=transform.right,up=Vector3.up;float t=Time.time;
+            float sunk=AnomalyArena.Sunk(s,now);
+            rig.Model.localPosition=-up*sunk*(rig.Height+.4f);
+            bool open=s.Mode==AnomalyMode.Open,hold=s.Mode==AnomalyMode.Charge,mark=s.Mode==AnomalyMode.Mark;
+            bool stroke=s.Mode==AnomalyMode.Skirmish && s.Strike==AnomalyStrike.Line;
+            float wind=stroke ? Ease(1-(float)(s.StrikeAt-now)/AnomalyArena.LineWindup) : 0;
+            float thrust=stroke ? Ease((float)(now-s.StrikeAt+.1)/.12f) : 0;
+            To(ref lean,open ? 30 : hold ? 9 : stroke ? Mathf.Lerp(-13*wind,16,thrust) : s.Mode==AnomalyMode.Turn ? -16 : Mathf.Sin(t*.8f)*1.6f,open ? 3 : 10,dt);
+            To(ref armOut,mark ? 1 : 0,6,dt);To(ref armUp,hold ? 1 : stroke ? wind : s.Mode==AnomalyMode.Turn ? .8f : 0,9,dt);
+            rig.Turn("Pelvis",fwd,Mathf.Sin(t*.6f)*1.5f);
+            rig.Turn("Spine",right,lean*.5f);rig.Turn("Chest",right,lean*.5f);rig.Turn("Chest",up,Mathf.Sin(t*.5f)*3-turnRate*.06f);
+            if(open) rig.Turn("Head",right,26+Mathf.Sin(t*23)*1.5f);
+            else { rig.Aim("Head","Face",mark || hold ? s.Mark+up*1.2f : LookAt(),.7f,34);rig.Turn("Head",fwd,Mathf.Sin(t*.45f)*9); }
+            // Arms: one follows the ring; both hold the double; they hang long otherwise.
+            Vector3 aim=s.Mark+up*1.2f;
+            rig.Aim("Arm_R_Upper","Tip_R",aim,armOut*.95f+armUp*(hold ? .85f : 0));
+            rig.Aim("Arm_L_Upper","Tip_L",aim,hold ? armUp*.85f : 0);
+            if(stroke || s.Mode==AnomalyMode.Turn)
+            {
+                Vector3 to=transform.position+(s.Mode==AnomalyMode.Turn ? up*9+right*0 : up*Mathf.Lerp(8,2.2f,thrust)+fwd*Mathf.Lerp(1,7,thrust));
+                rig.Aim("Arm_R_Upper","Tip_R",to+right*1.6f,armUp*.9f);rig.Aim("Arm_L_Upper","Tip_L",to-right*1.6f,armUp*.9f);
+            }
+            float hang=1-Mathf.Max(armOut,armUp);
+            rig.Turn("Arm_R_Upper",right,Mathf.Sin(t*.9f)*5*hang+(open ? -18 : 0));rig.Turn("Arm_L_Upper",right,Mathf.Sin(t*.9f+2)*5*hang+(open ? -18 : 0));
+            rig.Turn("Hand_R",right,Mathf.Sin(t*3.1f)*8);rig.Turn("Hand_L",right,Mathf.Sin(t*2.7f+1)*8);
+            rig.Turn("Hem_R",fwd,Mathf.Sin(t*1.7f)*6+turnRate*.05f);rig.Turn("Hem_L",fwd,Mathf.Sin(t*1.5f+2)*6+turnRate*.05f);
+            rig.Set("_Dissolve",Mathf.Clamp01(sunk*1.2f)*.55f);
+        }
+
+        // ------------------------------------------------------------------ the Maw: swims over the grating, gapes, rushes
+        void PoseMaw(in AnomalyState s,double now,float dt)
+        {
+            Vector3 fwd=transform.forward,right=transform.right,up=Vector3.up;float t=Time.time;
+            float speed=velocity.magnitude;
+            bool rest=s.Mode==AnomalyMode.Rest,open=s.Mode==AnomalyMode.Open;
+            bool warn=s.Mode==AnomalyMode.Charge && now<s.RushAt,rush=s.Mode==AnomalyMode.Charge && now>=s.RushAt;
+            bool lunge=s.Mode==AnomalyMode.Skirmish && s.Strike==AnomalyStrike.Lunge;
+            bool coiling=warn || lunge && now<s.StrikeAt,leaping=rush || lunge && now>=s.StrikeAt;
+            float k=warn ? Ease(1-(float)(s.RushAt-now)/AnomalyArena.ChargeWarn) : coiling ? Ease(1-(float)(s.StrikeAt-now)/AnomalyArena.LungeWindup) : 0;
+            To(ref rise,rest || open ? -.1f : leaping ? AnomalyArena.MawHover*.55f : AnomalyArena.MawHover+.3f*k,rest || open ? 5 : 7,dt);
+            To(ref coil,coiling ? k : 0,leaping ? 22 : 8,dt);
+            To(ref jaw,leaping ? 44 : coiling ? 14+24*k : open ? 33+Mathf.Sin(t*3)*4 : rest ? 27+Mathf.Sin(t*4)*5 : s.Mode==AnomalyMode.Turn ? 46 : 5+Mathf.Max(0,Mathf.Sin(t*1.1f))*7,leaping ? 25 : 8,dt);
+            To(ref sag,rest || open ? 1 : 0,5,dt);
+            To(ref lean,leaping ? 7 : coiling ? -16*k : s.Mode==AnomalyMode.Turn ? -30 : -speed*.5f,9,dt);
+            float bob=Mathf.Sin(t*1.6f)*.16f*(1-sag);
+            rig.Model.localPosition=up*(rise+bob)-fwdLocal*coil*1.1f;
+            float tremble=coiling ? Mathf.Sin(t*47)*k*1.6f : 0;
+            rig.Turn("Body",right,lean+tremble);rig.Turn("Body",fwd,Mathf.Clamp(-turnRate*.11f,-22,22)+sag*13);
+            rig.Turn("Head",up,Mathf.Clamp(turnRate*.07f,-14,14)+(warn ? Mathf.Sin(t*5)*5*(1-k) : Mathf.Sin(t*.9f)*4));
+            rig.Turn("Head",right,-jaw*.22f+sag*5);
+            rig.Turn("Jaw",right,jaw);
+            // The tail swims: a wave runs down it, drags in turns, coils before a rush and streams out in it.
+            float wave=(4+speed*.55f)*(1-sag*.75f)*(leaping ? .35f : 1),rate=2.2f+speed*.45f;
+            phase+=rate*dt;
+            rig.Turn("Rear",up,Mathf.Sin(phase)*wave*.5f-turnRate*.05f);rig.Turn("Rear",right,coil*-9+sag*7);
+            for(int i=0;i<5;i++)
+            {
+                rig.Turn("Tail_"+i,up,Mathf.Sin(phase-(i+1)*.75f)*wave-turnRate*.045f);
+                rig.Turn("Tail_"+i,right,coil*-19+sag*(i<2 ? 9 : 3)+(leaping ? 7 : 0)+Mathf.Sin(phase*.6f-i*.6f)*2.5f);
+            }
+            for(int i=0;i<3;i++) { rig.Turn("Whip_"+i,up,Mathf.Sin(t*2.6f-i*.8f)*8);rig.Turn("Whip_"+i,right,Mathf.Sin(t*1.9f-i)*6+(leaping ? 8 : 0)-coil*10); }
+        }
+        float phase;
+        static readonly Vector3 fwdLocal=Vector3.forward;
+
+        // ------------------------------------------------------------------ events
+        internal void OnEvent(AnomalyEvent what,byte value,Vector3 point)
+        {
+            if(!enemy) return;
+            var s=enemy.Anomaly.Value;
+            switch(what)
+            {
+                case AnomalyEvent.Seam:
+                    PlayAt(AnomalyAudio.Rip,point,1,.9f);PlayAt(AnomalyAudio.Slam,point,.9f,1);
+                    arena?.AlongSeam(s,value,8,4.5f);arena?.Smoke(point,16,new Color(.6f,.6f,.6f,.45f));Shake(.12f,.35f,point,22);
+                    break;
+                case AnomalyEvent.Eyes:
+                    PlayAt(AnomalyAudio.Eyes,point,1,1);
+                    if(s.Phase==1 && s.Charge==0) AnomalyFeed.Post("Двойник остался за швом · Пасть бросится на него",Dusk);
+                    break;
+                case AnomalyEvent.Rush: PlayAt(AnomalyAudio.Howl,point,1,1.15f);Shake(.08f,.5f,point,26);break;
+                case AnomalyEvent.Lunge: PlayAt(AnomalyAudio.Howl,point,.55f,1.7f);break;
+                case AnomalyEvent.Line: PlayAt(AnomalyAudio.Stroke,point,.9f,1);arena?.Burst(transform.position+Vector3.up*2.4f+transform.forward,Dusk,14,5);break;
+                case AnomalyEvent.Tear:
+                    PlayAt(AnomalyAudio.Rip,point,1,.65f);PlayAt(AnomalyAudio.Slam,point,.8f,.8f);
+                    arena?.AlongSeam(s,value,12,8);Shake(.2f,.5f,point,28);
+                    break;
+                case AnomalyEvent.Miss:
+                    AnomalyFeed.Post(value==3 ? "Шов уцелел · связка начнётся заново" : value==4 ? "Нужны оба шва одним рывком" : "Пасть прошла мимо шва · он остался на месте",new Color(1,.62f,.5f));
+                    break;
+                case AnomalyEvent.Open:
+                    PlayAt(AnomalyAudio.Break,point,1,1);
+                    AnomalyFeed.Post("Защита разорвана · все трое открыты",Warm);
+                    break;
+                case AnomalyEvent.Link:
+                    PlayAt(AnomalyAudio.Thread,point,.9f,1);
+                    AnomalyFeed.Post(Names(value)+" отдаёт защиту раненому · бей "+(Single(value) ? "его" : "их"),new Color(1,.74f,.45f));
+                    break;
+                case AnomalyEvent.Release: PlayAt(AnomalyAudio.Thread,point,.5f,1.5f);AnomalyFeed.Post("Здоровье выровнялось · защита вернулась",new Color(.78f,.82f,1f));break;
+                case AnomalyEvent.Phase:
+                    PlayAt(AnomalyAudio.Howl,point,1,.6f);Shake(.14f,1,point,40);
+                    AnomalyFeed.Post(value==2 ? "Теперь кольцо идёт за героем · встань за шов" : value==3 ? "Два шва в соседних проходах · два рывка" : "Два шва в одном проходе · один рывок",Dusk);
+                    break;
+                case AnomalyEvent.Floor: PlayAt(AnomalyAudio.Thread,point,.5f,.7f);break;
+                case AnomalyEvent.Restore: AnomalyFeed.Post("Перекошенный режет оба шва снова",Bone);break;
+                case AnomalyEvent.Finale:
+                    PlayAt(AnomalyAudio.Break,point,1,.6f);PlayAt(AnomalyAudio.Howl,point,1,.5f);Shake(.3f,1.4f,point,60);
+                    AnomalyFeed.Post("Связь оборвана",Warm);
+                    break;
+                case AnomalyEvent.Sting: PlayAt(AnomalyAudio.Rip,point,.4f,1.8f);arena?.Burst(point+Vector3.up*.4f,Bone,8,3);break;
+            }
+        }
+        static bool Single(int mask) => (mask&(mask-1))==0;
+        static string Names(int mask)
+        {
+            for(int i=0;i<3;i++) if(mask==1<<i) return AnomalyArena.Names[i];
+            return "Здоровые";
+        }
+        void Play(AudioClip clip,float pitch,float gain) { if(voice && clip) { voice.pitch=pitch;voice.PlayOneShot(clip,gain); } }
+        static void PlayAt(AudioClip clip,Vector3 at,float gain,float pitch)
+        {
+            if(!clip) return;
+            var go=new GameObject("Anomaly sound");go.transform.position=at;
+            var a=go.AddComponent<AudioSource>();a.spatialBlend=.65f;a.minDistance=8;a.maxDistance=75;a.rolloffMode=AudioRolloffMode.Linear;a.dopplerLevel=0;
+            a.pitch=pitch;a.PlayOneShot(clip,gain);Destroy(go,clip.length/Mathf.Max(.2f,pitch)+.2f);
+        }
+        static void Shake(float strength,float time,Vector3 from,float range)
+        {
+            var local=AstralPlayer.Local;var view=Camera.main ? Camera.main.GetComponent<OrbitCamera>() : null;
+            if(local && view && view.Target==local.transform && Vector3.Distance(local.transform.position,from)<range) view.Shake(strength,time,local.transform.position-from);
+        }
+
+        // ------------------------------------------------------------------ death, all three at one moment
+        const float DeathLength=6.2f;
+        public void Die(Vector3 blow)
+        {
+            if(rig==null) { Destroy(this);return; }
+            var go=new GameObject("Anomaly remains "+kind);
+            if(SectorWorld.Instance && SectorWorld.Instance.EffectsRoot) go.transform.SetParent(SectorWorld.Instance.EffectsRoot,true);
+            go.transform.SetPositionAndRotation(transform.position,transform.rotation);
+            var left=go.AddComponent<AnomalyVisual>();
+            left.kind=kind;left.rig=rig;left.arena=arena;left.gait=gait;left.tip=tip;left.hasTip=hasTip;left.drop=drop;left.lean=lean;left.jaw=jaw;left.rise=rise;left.rim=rim;left.eyes=eyes;left.phase=phase;
+            left.dying=true;left.deathBlow=blow.sqrMagnitude>1e-4f ? blow.normalized : -transform.forward;
+            rig.Detach(go.transform);
+            rig=null;arena=null;
+            Destroy(this);
+        }
+
+        void TickDeath(float dt)
+        {
+            deathTime+=dt;
+            if(rig==null || deathTime>DeathLength) { rig?.Destroy();arena?.Destroy();rig=null;arena=null;Destroy(gameObject);return; }
+            Vector3 fwd=transform.forward,right=transform.right,up=Vector3.up;float t=deathTime,now=Time.time;
+            float fall=Ease((t-.5f)/1.3f),gone=Mathf.Clamp01((t-2.6f)/3f);
+            rig.Reset();
+            switch(kind)
+            {
+                case 0:
+                    // He falls on his arm.
+                    rig.Move("Pelvis",-up*Mathf.Lerp(drop,1.9f,fall)+fwd*fall*.8f);
+                    float shake=(1-fall)*Mathf.Sin(now*41)*5;
+                    rig.Turn("Pelvis",right,fall*24);rig.Turn("Spine",right,fall*26+shake);rig.Turn("Back",right,fall*22);rig.Turn("Spine",fwd,fall*-18);rig.Turn("Head",right,fall*30+shake);
+                    rig.Turn("Curl_Upper",fwd,fall*40);
+                    rig.Leg("R",gait.Feet[0]+up*.43f-fwd*(.2f+fall*.6f),fwd+right*.5f);rig.Leg("L",gait.Feet[1]+up*.43f-fwd*(.2f+fall*.6f),fwd-right*.5f);
+                    tip=Vector3.Lerp(tip,OnFloor(transform.position+fwd*3+right*.9f,.1f),1-Mathf.Exp(-5*dt));
+                    rig.StretchArm(tip,right+up*.5f,.8f);
+                    break;
+                case 1:
+                    // Its eyes go out and it thins into the floor.
+                    rig.Turn("Spine",right,fall*20);rig.Turn("Head",right,fall*34+(1-fall)*Mathf.Sin(now*53)*6);
+                    rig.Turn("Arm_R_Upper",right,-fall*15);rig.Turn("Arm_L_Upper",right,-fall*15);
+                    rig.Model.localPosition=-up*Ease((t-2.4f)/3)*3;
+                    break;
+                default:
+                    // It loses its shape over the grating.
+                    rig.Model.localPosition=up*Mathf.Lerp(rise,-.25f,fall);
+                    rig.Turn("Body",fwd,fall*38);rig.Turn("Jaw",right,Mathf.Lerp(jaw,48,fall)+(1-fall)*Mathf.Sin(now*31)*8);rig.Turn("Head",right,-8*fall);
+                    for(int i=0;i<5;i++) { rig.Turn("Tail_"+i,right,fall*9);rig.Turn("Tail_"+i,up,Mathf.Sin(now*9-i)*16*(1-fall)); }
+                    float spread=1+gone*.5f;rig.Model.localScale=new Vector3(spread,1-gone*.6f,spread);
+                    break;
+            }
+            To(ref eyes,t<.45f ? 6 : 0,t<.45f ? 20 : 7,dt);
+            rig.Set("_Glow",eyes);rig.Set("_Flash",Mathf.Clamp01(1-t/.5f)*2);rig.Set("_WeakAmount",Mathf.Clamp01(1-t/1.5f)*1.6f);rig.Set("_ShadeAmount",0f);rig.Set("_Guard",0f);
+            rig.Set("_Rim",Mathf.Lerp(1.6f,.1f,fall));rig.Set("_Dissolve",gone);
+            if(!fell && fall>.9f) { fell=true;if(kind!=1) PlayAt(AnomalyAudio.Slam,transform.position,1,kind==0 ? .7f : .55f);if(kind==0) Shake(.15f,.5f,transform.position,30); }
+            arena?.Close(1-t/2.5f);
+        }
+    }
+}
