@@ -86,12 +86,12 @@ namespace Astral
                 float angle=phase+i*2.399963f,radius=(9+(float)rng.NextDouble()*4)*RoomWidthScale;
                 Vector3 p=SurfacePoint(center+new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*radius);
                 if(!OnLandscape(p,1.3f) || NearRoute(p,5.1f*RoomWidthScale) || InActivityClearing(site,p) ||
-                    occupied.Any(c => (new Vector2(p.x - c.x, p.z - c.z)).sqrMagnitude < 25)) continue;
+                    occupied.Any(c => (new Vector2(p.x - c.x, p.z - c.z)).sqrMagnitude < 45)) continue;
                 string id=WorldDecorationPolicy.Decoration(biome.Id,placed);float scale=.7f+(float)rng.NextDouble()*.45f;
                 if(id=="GiantMushroom") scale=.56f+(float)rng.NextDouble()*.38f;
                 float yaw = (float)rng.NextDouble()*360;
                 Transform prop;
-                if (id == "Sarcophagus") prop=TiltedProp(id,p,scale*1.22f,yaw,16+placed*3,-6,.26f);
+                if (id == "Sarcophagus") prop=TiltedProp(id,p,scale*1.22f,yaw,6+placed,-5,.34f);
                 else if (id == "StellarRemnant") prop=TiltedProp(id,p,scale*1.28f,yaw,-4,5,.45f);
                 else prop=PlaceEnvironment(id,p,scale,yaw);
                 occupied.Add(p);placed++;

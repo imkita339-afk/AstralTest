@@ -40,7 +40,7 @@ namespace Astral
         void DrawConnection(Vector2 a,Vector2 b,Color source,Color destination,bool focused)
         {
             if(Event.current.type!=EventType.Repaint) return;
-            art.DrawConnection(a,b,BoardRect.size,source,destination,focused ? 14 : 10,GUI.color);
+            art.DrawConnection(a,b,BoardClip.size,source,destination,focused ? 14 : 10,GUI.color);
         }
     }
 }

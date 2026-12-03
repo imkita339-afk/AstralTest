@@ -39,12 +39,12 @@ namespace Astral
                         if (biome.Id == BiomeId.StarCemetery)
                         {
                             float lidYaw = Quaternion.LookRotation(-side - along*.80f).eulerAngles.y;
-                            var tomb=TiltedProp("Sarcophagus", near, 1.85f, lidYaw+8, 44+rng.Next(14), -9, .30f);
+                            var tomb=TiltedProp("Sarcophagus", near, 1.85f, lidYaw+8, 8+rng.Next(14)*.4f, -6, .52f);
                             Vector3 fragment = SurfacePoint(near - along*4.1f + side*.75f);
-                            if (!NearRoute(fragment,5.2f) && OnLandscape(fragment,1.6f))
+                            if (!NearRoute(fragment,5.2f) && OnLandscape(fragment,1.6f) && !InPool(fragment,1.6f))
                                 TiltedProp("Sarcophagus", fragment, .97f, lidYaw-34, 12, 4, .45f);
                             Vector3 drift = SurfacePoint(near + side * 2.3f - along * 2.9f);
-                            PlaceEnvironment("RockCluster", drift - Vector3.up * .4f, .80f, yaw, false);
+                            if (!InPool(drift, 2)) PlaceEnvironment("RockCluster", drift - Vector3.up * .3f, .6f, yaw, false);
                             if (groups == 0) EnvironmentFlux.FromProp(generated,tomb,EnvironmentFlux.Source.Soul);
                         }
                         else if (biome.Id == BiomeId.Mycelium)
@@ -62,8 +62,10 @@ namespace Astral
                         else
                         {
                             TiltedProp("BrokenDuct", near, 1.72f + (float)rng.NextDouble() * .24f, yaw, -8, 6, .54f);
-                            Vector3 wreck = SurfacePoint(near + side * 2.5f + along * 2.4f);
-                            TiltedProp("ScrapHeap", wreck, 1.28f, yaw - 32, 8, -16, .32f);
+                            // Beside the duct, not inside it; a wide heap may only lean a little before one end leaves the ground.
+                            Vector3 wreck = SurfacePoint(near + side * 1.6f + along * 5.4f);
+                            if (OnLandscape(wreck, 2) && !NearRoute(wreck, 6) && !InPool(wreck, 2.6f))
+                            { TiltedProp("ScrapHeap", wreck, 1.15f, yaw - 32, 2, -3, .16f); occupied.Add(wreck); }
                             MachineManifold(near, along, side, pipes, flanges);
                         }
                         occupied.Add(near);
@@ -81,7 +83,7 @@ namespace Astral
                                 TiltedProp("MyceliumRock", far, 1.04f, yaw + 160, 3, -5, .20f);
                                 PlaceEnvironment("GiantMushroom", SurfacePoint(far - side * 1.55f + along * 1.7f), .67f, yaw + 67);
                             }
-                            else TiltedProp("ScrapHeap", far, 1.42f, yaw + 95, -8, 12, .16f);
+                            else TiltedProp("ScrapHeap", far, 1.2f, yaw + 95, -2, 3, .16f);
                             occupied.Add(far);
                         }
                         groups++;
@@ -99,7 +101,7 @@ namespace Astral
 
         bool BankFits(Vector3 point, float radius, List<Vector3> occupied)
         {
-            return OnLandscape(point, radius * .66f) && !NearRoute(point, radius + 3.7f) &&
+            return OnLandscape(point, radius * .66f) && !NearRoute(point, radius + 3.7f) && !InPool(point, radius * .8f) &&
                 occupied.All(p => new Vector2(p.x - point.x, p.z - point.z).sqrMagnitude > (radius + 4) * (radius + 4));
         }
 
@@ -254,19 +256,12 @@ namespace Astral
         void AddSceneryMesh(SceneryTubes tubes, string label, string family, string finish)
         {
             if (tubes.Empty) return;
-            var model = AstralSession.Instance.Catalog.Environment.Find(family)?.Model;
-            if (!model) return;
-            var finishes = model.GetComponentsInChildren<Renderer>().SelectMany(r => r.sharedMaterials);
-            Material source = finishes.FirstOrDefault(m => m && m.name == finish);
-            Material material;
-            if (source)
-            { if (!modelMaterials.TryGetValue((biome.Id,source), out material)) material = source; }
-            else
-            {
-                // Textured kit models carry one atlas; procedural tubes cannot use its UVs.
-                Color plain = finish == "env_v2_Steel" ? new Color(.36f,.33f,.36f) : new Color(.78f,.7f,.6f);
-                if (!materials.TryGetValue(plain, out material)) { material = CosmicVisuals.Material(plain); materials.Add(plain, material); }
-            }
+            var entry = AstralSession.Instance.Catalog.Environment.Find(family);
+            if (entry == null || !entry.Model) return;
+            var finishes = (entry.Finishes ?? new Material[0]).Concat(entry.Model.GetComponentsInChildren<Renderer>().SelectMany(r => r.sharedMaterials));
+            Material source = finishes.FirstOrDefault(m => m && m.name == finish) ?? finishes.FirstOrDefault(m => m);
+            if (!source) return;
+            if (!modelMaterials.TryGetValue((biome.Id,source), out var material)) material = source;
             var mesh = tubes.Build(label);
             combinedMeshes.Add(mesh);
             var go = new GameObject(label);

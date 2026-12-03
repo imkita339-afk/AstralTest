@@ -17,7 +17,7 @@ namespace Astral
                 Vector3 span = Vector3.Cross(Vector3.up,along);
                 Vector3 a = SurfacePoint(path[k]-span*9.2f);
                 Vector3 b = SurfacePoint(path[k]+span*9.2f);
-                if (!GantryFootFits(a) || !GantryFootFits(b)) continue;
+                if (!GantryFootFits(a,occupied) || !GantryFootFits(b,occupied)) continue;
                 float deckHeight = Mathf.Max(a.y,b.y);
                 for (int j=1; j<8; j++) deckHeight=Mathf.Max(deckHeight,HeightAt(Vector3.Lerp(a,b,j/8f)));
                 deckHeight += 6.0f;
@@ -30,7 +30,7 @@ namespace Astral
                 ServiceBridge(frames,lamps,left,right,1.55f);
                 // The offset upper service deck ends on a steam riser behind the main machine.
                 Vector3 third = SurfacePoint(b-along*6.2f+span*.9f);
-                if (GantryFootFits(third))
+                if (GantryFootFits(third,occupied))
                 {
                     Vector3 upper = right+Vector3.up*3.25f;
                     Vector3 end = new Vector3(third.x,upper.y,third.z);
@@ -45,7 +45,9 @@ namespace Astral
             }
         }
 
-        bool GantryFootFits(Vector3 foot) => OnLandscape(foot,1.05f) && !NearRoute(foot,4.4f);
+        // The heaps and machines on the banks are solid: a riser may not come up through them.
+        bool GantryFootFits(Vector3 foot,List<Vector3> occupied) => OnLandscape(foot,1.05f) && !NearRoute(foot,4.4f) &&
+            occupied.TrueForAll(p => new Vector2(p.x-foot.x,p.z-foot.z).sqrMagnitude > 25);
 
         void Riser(SceneryTubes steel, SceneryTubes bands, Vector3 foot, float top, float radius)
         {

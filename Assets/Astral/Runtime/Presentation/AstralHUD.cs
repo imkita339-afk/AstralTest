@@ -41,6 +41,12 @@ namespace Astral
         internal const float BoardCell=60;
         Rect FragmentRect => new Rect(width*.5f-420,height*.5f-342,810,684);
         Rect BoardRect => AnimatedFieldRect;
+        // Field items are drawn in this clip: the board plus room for planet halos, which reach several radii out.
+        // Everything measured inside the clip (hits, links) starts from its corner, not the board's.
+        Rect BoardClip
+        {
+            get { float m=visibleHalf*.55f;return new Rect(BoardRect.x-m,BoardRect.y-m,BoardRect.width+m*2,BoardRect.height+m*2); }
+        }
         Rect BagRect => StorageItemsRect;
         bool CanEdit => Player && Player.CanEditField;
         readonly Color ink=new Color(.9f,.96f,.96f), muted=new Color(.62f,.76f,.8f), panel=new Color(.035f,.065f,.1f,.98f);
@@ -123,7 +129,8 @@ namespace Astral
             field=new GUIStyle(GUI.skin.textField){font=font,fontSize=20,padding=new RectOffset(12,12,8,8)};
             centered=new GUIStyle(small){alignment=TextAnchor.MiddleCenter};
             numeric=new GUIStyle(body){alignment=TextAnchor.MiddleRight,wordWrap=false};
-            inlineBody=new GUIStyle(body){wordWrap=false};inlineSmall=new GUIStyle(small){wordWrap=false};
+            // A run's label is exactly one line high: clipping it would cut the tails of letters.
+            inlineBody=new GUIStyle(body){wordWrap=false,clipping=TextClipping.Overflow};inlineSmall=new GUIStyle(small){wordWrap=false,clipping=TextClipping.Overflow};
             if(menuArt) { primaryButton=HudButton(menuArt.Primary);button=HudButton(menuArt.Secondary); }
             stylesReady=true;
         }
@@ -325,12 +332,9 @@ namespace Astral
             DrawOpeningBloom(items);
             float markings=FieldMarkingOpacity;
             GUI.color=boardColor*new Color(1,1,1,markings);
-            // Clip to the nebula around the board, not the board square itself: planet
-            // halos reach several radii out and were sliced off at the field edge.
-            float haloMargin=visibleHalf*.55f;
-            var glowRect=new Rect(BoardRect.x-haloMargin,BoardRect.y-haloMargin,BoardRect.width+haloMargin*2,BoardRect.height+haloMargin*2);
-            GUI.BeginClip(glowRect);
-            Vector2 offset=glowRect.position;
+            var clip=BoardClip;
+            GUI.BeginClip(clip);
+            Vector2 offset=clip.position;
             if(markings>0) foreach(var link in build.Links)
             {
                 if(!drawnById.TryGetValue(link.A,out var a) || !drawnById.TryGetValue(link.B,out var b)) continue;
@@ -431,7 +435,7 @@ namespace Astral
             bool inViewport=inBag ? BagRect.Contains(inventoryPointer) : BoardRect.Contains(inventoryPointer);
             // The board item and cursor share the same root HUD projection.
             // Storage rows also have a scroll offset, so use its GUI scope.
-            Vector2 localPointer=inBag ? PointerInGuiScope : inventoryPointer-BoardRect.position;
+            Vector2 localPointer=inBag ? PointerInGuiScope : inventoryPointer-BoardClip.position;
             bool hovered=boardOpen && InventoryDepth>=1 && inViewport && (inBag ? new Rect(p.x-20,p.y-20,108,40).Contains(localPointer) : Vector2.Distance(localPointer,p)<hitRadius);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             RecordInterfaceReviewItem(item,p,localPointer,hovered,inViewport,hitRadius,inBag);
@@ -709,7 +713,13 @@ namespace Astral
                 // Icon well: the same living planet / star art the field uses.
                 var well=new Rect(4,y+8,76,76);
                 Fill(well,new Color(.03f,.024f,.06f,.95f));Outline(well,new Color(asset.Tint.r,asset.Tint.g,asset.Tint.b,.35f),1);
-                DrawNode(well.center,new InventoryItem(-200-row,spec,new Cell(-1,-1)),spec.Kind==ItemKind.Planet ? 24 : 12+spec.Power*3);
+                if(spec.Kind==ItemKind.Planet || spec.FieldExpansion>0) DrawNode(well.center,new InventoryItem(-200-row,spec,new Cell(-1,-1)),24);
+                else
+                {
+                    float icon=Mathf.Min(62,40+spec.Power*7);
+                    Glow(well.center,44,new Color(asset.Tint.r,asset.Tint.g,asset.Tint.b,.3f));
+                    AttributeIcon(new Rect(well.center.x-icon*.5f,well.center.y-icon*.5f,icon,icon),spec.Attribute);
+                }
                 Text(copyX,y+2,copyWidth,30,spec.Name,body);
                 Text(copyX,y+31,copyWidth,24,AdminItemMeta(spec),small);
                 InlineText(new Rect(copyX,y+58,copyWidth,rowHeight-60),copies[row],small);

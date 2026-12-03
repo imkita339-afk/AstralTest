@@ -78,7 +78,8 @@ Shader "Astral/Planets/Battle Matter"
             {
                 float2 p=i.uv*2-1;
                 float r=length(p);
-                float mode=i.timeline.x,t=i.timeline.y,seed=i.timeline.z;
+                // Interpolation leaves 8 as 7.9999 on some pixels, which would pick another form there.
+                float mode=round(i.timeline.x),t=i.timeline.y,seed=i.timeline.z;
                 float3 tone=i.tint.rgb,white=lerp(tone,float3(1,.98,.92),.78);
                 float bright=0,body=0,shade=0;
                 float bounds=1-smoothstep(.94,1,r);

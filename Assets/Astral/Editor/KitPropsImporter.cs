@@ -17,18 +17,33 @@ namespace Astral.Editor
         const string OldPrefabs="Assets/Astral/Art/Environment/Props-v2/Prefabs";
         const string Library="Assets/Astral/Content/Environment.asset";
 
-        // id, kit, replaces an existing prefab?, target size when new (metres, largest footprint side or height)
-        static readonly (string Id,string Kit,bool Replace,float Size,bool ByHeight)[] Props=
+        // One model of a kit inside a prop: where its footprint sits (metres), how it is turned, and how many
+        // metres one unit of the kit sheet becomes. Sizes are explicit, so re-running never drifts.
+        readonly struct Part
         {
-            ("Sarcophagus","stone",true,0,false),
-            ("StellarRemnant","stone",true,0,false),
-            ("CrystalCluster","stone",true,0,false),
-            ("RockCluster","stone",true,0,false),
-            ("BrokenDuct","rust",true,0,false),
-            ("ScrapHeap","rust",true,0,false),
-            ("RuinColumn","stone",false,2.9f,true),
-            ("FoldedStone","stone",false,3.2f,false),
-            ("SalvageCrate","rust",false,1.7f,false),
+            public readonly string Model;public readonly Vector3 At,Turn;public readonly float Scale;
+            public Part(string model,float scale,float x=0,float y=0,float z=0,float pitch=0,float yaw=0,float roll=0)
+            { Model=model;Scale=scale;At=new Vector3(x,y,z);Turn=new Vector3(pitch,yaw,roll); }
+        }
+
+        // id, kit, keeps the v2 prefab asset (and its GUID)?, parts
+        static readonly (string Id,string Kit,bool Replace,Part[] Parts)[] Props=
+        {
+            ("Sarcophagus","stone",true,new[]{new Part("Sarcophagus",15.7f)}),
+            ("StellarRemnant","stone",true,new[]{new Part("StellarRemnant",22.4f)}),
+            ("CrystalCluster","stone",true,new[]{new Part("CrystalCluster",20f)}),
+            ("RockCluster","stone",true,new[]{new Part("RockCluster",24f,-.5f),new Part("SmallRock",19f,2.2f,-.06f,-1.1f,yaw:70)}),
+            ("BrokenDuct","rust",true,new[]{new Part("BrokenDuct",13.1f)}),
+            ("ScrapHeap","rust",true,new[]
+            {
+                new Part("ScrapHeap",12.5f,-.75f,0,.35f,yaw:12),
+                new Part("SalvageCrate",8.6f,1.5f,0,.95f,yaw:-28),
+                new Part("ScrapPanelA",10.5f,1.2f,-.08f,-1.15f,pitch:-24,yaw:158),
+                new Part("ScrapPanelB",10.5f,-1.2f,-.1f,-1.75f,pitch:-32,yaw:-160,roll:8)
+            }),
+            ("RuinColumn","stone",false,new[]{new Part("RuinColumn",18.8f)}),
+            ("FoldedStone","stone",false,new[]{new Part("FoldedStone",18.2f)}),
+            ("SalvageCrate","rust",false,new[]{new Part("SalvageCrate",9.6f)}),
         };
 
         [MenuItem("Astral/Import prop kits (v3)")]
@@ -42,45 +57,39 @@ namespace Astral.Editor
             var library=AssetDatabase.LoadAssetAtPath<EnvironmentLibrary>(Library);
             if(!library) throw new Exception("Environment library missing: "+Library);
             var entries=(library.Props ?? Array.Empty<EnvironmentProp>()).ToList();
+            foreach(var model in Props.SelectMany(p=>p.Parts).Select(p=>p.Model).Distinct()) ConfigureModel(Root+"/Models/"+model+".fbx");
             foreach(var p in Props)
             {
-                string modelPath=Root+"/Models/"+p.Id+".fbx";
-                ConfigureModel(modelPath);
-                var meshes=AssetDatabase.LoadAllAssetsAtPath(modelPath).OfType<Mesh>().ToArray();
-                if(meshes.Length==0) throw new Exception("No mesh in "+modelPath);
-                var bounds=meshes[0].bounds;foreach(var m in meshes.Skip(1)) bounds.Encapsulate(m.bounds);
-                string prefabPath=p.Replace ? OldPrefabs+"/"+p.Id+".prefab" : Root+"/Prefabs/"+p.Id+".prefab";
-                float scale;
-                if(p.Replace)
+                var root=new GameObject(p.Id);var total=new Bounds();bool any=false;int triangles=0;
+                foreach(var part in p.Parts)
                 {
-                    var old=AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
-                    if(!old) throw new Exception("Missing prefab "+prefabPath);
-                    var oldBounds=RendererBounds(old);
-                    float target=Mathf.Max(oldBounds.size.x,oldBounds.size.z);
-                    scale=target/Mathf.Max(1e-4f,Mathf.Max(bounds.size.x,bounds.size.z));
-                    // Taller new silhouettes may not tower over the prop they replace.
-                    float heightCap=oldBounds.size.y*1.45f/Mathf.Max(1e-4f,bounds.size.y);
-                    scale=Mathf.Min(scale,Mathf.Max(heightCap,scale*.55f));
-                    Debug.Log($"KitProps: {p.Id} old prop {oldBounds.size.x:0.##}x{oldBounds.size.y:0.##}x{oldBounds.size.z:0.##} m");
+                    var mesh=AssetDatabase.LoadAllAssetsAtPath(Root+"/Models/"+part.Model+".fbx").OfType<Mesh>().Single();
+                    var turn=Quaternion.Euler(part.Turn);
+                    var bounds=new Bounds();bool first=true;
+                    foreach(var v in mesh.vertices)
+                    {
+                        Vector3 q=turn*(v*part.Scale);
+                        if(first) { bounds=new Bounds(q,Vector3.zero);first=false; } else bounds.Encapsulate(q);
+                    }
+                    var go=new GameObject(p.Id+" / "+part.Model);go.transform.SetParent(root.transform,false);
+                    go.transform.localScale=Vector3.one*part.Scale;go.transform.localRotation=turn;
+                    go.transform.localPosition=part.At-new Vector3(bounds.center.x,bounds.min.y,bounds.center.z);
+                    go.AddComponent<MeshFilter>().sharedMesh=mesh;
+                    go.AddComponent<MeshRenderer>().sharedMaterial=materials[p.Kit];
+                    bounds.center+=go.transform.localPosition;
+                    if(any) total.Encapsulate(bounds); else { total=bounds;any=true; }
+                    triangles+=MeshBudget.Triangles(mesh);
                 }
-                else scale=p.Size/Mathf.Max(1e-4f,p.ByHeight ? bounds.size.y : Mathf.Max(bounds.size.x,bounds.size.z));
-                var root=new GameObject(p.Id);
-                foreach(var mesh in meshes)
-                {
-                    var part=new GameObject(p.Id+" / "+p.Kit+"Kit");part.transform.SetParent(root.transform,false);
-                    part.transform.localScale=Vector3.one*scale;
-                    part.transform.localPosition=new Vector3(-bounds.center.x,-bounds.min.y,-bounds.center.z)*scale;
-                    part.AddComponent<MeshFilter>().sharedMesh=mesh;
-                    var renderer=part.AddComponent<MeshRenderer>();renderer.sharedMaterial=materials[p.Kit];
-                }
-                var saved=PrefabUtility.SaveAsPrefabAsset(root,prefabPath);
+                var saved=PrefabUtility.SaveAsPrefabAsset(root,(p.Replace ? OldPrefabs : Root+"/Prefabs")+"/"+p.Id+".prefab");
                 UnityEngine.Object.DestroyImmediate(root);
-                Vector3 size=bounds.size*scale;
                 var entry=entries.FirstOrDefault(e=>e.Id==p.Id);
                 if(entry==null) { entry=new EnvironmentProp{Id=p.Id};entries.Add(entry); }
                 entry.Model=saved;
-                if(!p.Replace) entry.ColliderSize=new Vector3(size.x*.85f,size.y,size.z*.85f);
-                Debug.Log($"KitProps: {p.Id} <- {p.Kit} kit, scale {scale:0.###}, size {size.x:0.##}x{size.y:0.##}x{size.z:0.##} m, {meshes.Sum(m=>m.triangles.Length/3)} tris");
+                if(!p.Replace) entry.ColliderSize=new Vector3(total.size.x*.85f,total.size.y,total.size.z*.85f);
+                // Pipes, couplings and service decks are built at runtime and borrow these finishes by name.
+                if(p.Id=="BrokenDuct") entry.Finishes=new[]{"Steel","Paint","Rust"}
+                    .Select(n=>AssetDatabase.LoadAssetAtPath<Material>("Assets/Astral/Art/Environment/Props-v2/Materials/env_v2_"+n+".mat")).ToArray();
+                Debug.Log($"KitProps: {p.Id} {total.size.x:0.##}x{total.size.y:0.##}x{total.size.z:0.##} m, {triangles} tris");
             }
             library.Props=entries.ToArray();
             EditorUtility.SetDirty(library);
@@ -88,16 +97,35 @@ namespace Astral.Editor
             Debug.Log("KitProps: done");
         }
 
-        static Bounds RendererBounds(GameObject prefab)
+        // Close-up renders of the finished prefabs (needs a GPU: no -nographics).
+        //   Unity -batchmode -quit -executeMethod Astral.Editor.KitPropsImporter.Preview -kitPreview <dir>
+        public static void Preview()
         {
-            var instance=(GameObject)PrefabUtility.InstantiatePrefab(prefab);
-            try
+            var args=Environment.GetCommandLineArgs();string dir=args[Array.IndexOf(args,"-kitPreview")+1];
+            System.IO.Directory.CreateDirectory(dir);
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
+            RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;RenderSettings.ambientLight=new Color(.43f,.4f,.48f);
+            var sun=new GameObject("sun").AddComponent<Light>();sun.type=LightType.Directional;sun.color=new Color(.96f,.85f,.77f);
+            sun.intensity=1.15f;sun.shadows=LightShadows.Soft;sun.transform.rotation=Quaternion.Euler(42,-35,0);
+            var floor=GameObject.CreatePrimitive(PrimitiveType.Plane);floor.transform.localScale=Vector3.one*4;
+            var camera=new GameObject("camera").AddComponent<Camera>();camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=new Color(.1f,.08f,.14f);camera.fieldOfView=40;
+            var target=new RenderTexture(900,900,24){antiAliasing=4};camera.targetTexture=target;
+            foreach(var p in Props)
             {
-                var renderers=instance.GetComponentsInChildren<Renderer>();
-                var b=renderers[0].bounds;foreach(var r in renderers.Skip(1)) b.Encapsulate(r.bounds);
-                return b;
+                var entry=AssetDatabase.LoadAssetAtPath<EnvironmentLibrary>(Library).Find(p.Id);
+                var go=(GameObject)PrefabUtility.InstantiatePrefab(entry.Model);
+                var bounds=new Bounds(Vector3.up,Vector3.zero);foreach(var r in go.GetComponentsInChildren<Renderer>()) bounds.Encapsulate(r.bounds);
+                for(int view=0;view<2;view++)
+                {
+                    Vector3 d=Quaternion.Euler(24,view*180+35,0)*Vector3.back;
+                    camera.transform.position=bounds.center+d*bounds.extents.magnitude*3.1f;camera.transform.LookAt(bounds.center);
+                    camera.Render();RenderTexture.active=target;
+                    var image=new Texture2D(900,900,TextureFormat.RGB24,false);image.ReadPixels(new Rect(0,0,900,900),0,0);image.Apply();
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir,p.Id+"-"+view+".png"),image.EncodeToPNG());
+                }
+                UnityEngine.Object.DestroyImmediate(go);
             }
-            finally { UnityEngine.Object.DestroyImmediate(instance); }
+            Debug.Log("KitProps: previews written");
         }
 
         static void ConfigureTextures()
@@ -125,7 +153,7 @@ namespace Astral.Editor
             importer.materialImportMode=ModelImporterMaterialImportMode.None;
             importer.importAnimation=false;importer.animationType=ModelImporterAnimationType.None;
             importer.importNormals=ModelImporterNormals.Import;importer.importTangents=ModelImporterTangents.CalculateMikk;
-            importer.meshCompression=ModelImporterMeshCompression.Medium;importer.isReadable=true; // decoration is combined at runtime
+            importer.meshCompression=ModelImporterMeshCompression.Off;importer.isReadable=true; // decoration is combined at runtime
             importer.SaveAndReimport();
         }
         static Material KitMaterial(string kit,bool emissive)
@@ -143,7 +171,7 @@ namespace Astral.Editor
             if(emissive)
             {
                 material.SetTexture("_EmissionMap",AssetDatabase.LoadAssetAtPath<Texture2D>(Root+"/Textures/"+kit+"_Emission.png"));
-                material.SetColor("_EmissionColor",new Color(1.6f,1.45f,1.6f));material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor",new Color(1.05f,.98f,1.05f));material.EnableKeyword("_EMISSION");
                 material.globalIlluminationFlags=MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
             else { material.DisableKeyword("_EMISSION");material.SetColor("_EmissionColor",Color.black); }

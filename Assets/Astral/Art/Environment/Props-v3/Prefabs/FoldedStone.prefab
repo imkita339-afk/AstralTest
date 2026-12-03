@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &3372471439101344540
+--- !u!1 &5808244056092333381
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,46 +8,46 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 5090427595011080746}
-  - component: {fileID: 3320474496364867315}
-  - component: {fileID: 6481197256621598102}
+  - component: {fileID: 6593435324479399840}
+  - component: {fileID: 8444633746592087096}
+  - component: {fileID: 8937953510738735898}
   m_Layer: 0
-  m_Name: FoldedStone / stoneKit
+  m_Name: FoldedStone / FoldedStone
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &5090427595011080746
+--- !u!4 &6593435324479399840
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3372471439101344540}
+  m_GameObject: {fileID: 5808244056092333381}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0, y: 0.000048832986, z: 0.000000067917924}
-  m_LocalScale: {x: 18.231579, y: 18.231579, z: 18.231579}
+  m_LocalPosition: {x: 0, y: 0, z: -0.00000011920929}
+  m_LocalScale: {x: 18.2, y: 18.2, z: 18.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 8844024211397776511}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &3320474496364867315
+--- !u!33 &8444633746592087096
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3372471439101344540}
+  m_GameObject: {fileID: 5808244056092333381}
   m_Mesh: {fileID: -2738657484409206908, guid: acce26a96f673834b872548f66e51a0a, type: 3}
---- !u!23 &6481197256621598102
+--- !u!23 &8937953510738735898
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3372471439101344540}
+  m_GameObject: {fileID: 5808244056092333381}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1
@@ -119,6 +119,6 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 5090427595011080746}
+  - {fileID: 6593435324479399840}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}

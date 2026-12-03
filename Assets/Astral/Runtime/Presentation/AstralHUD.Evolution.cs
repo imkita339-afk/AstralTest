@@ -170,9 +170,22 @@ namespace Astral
             evolutionDetail=new GUIStyle(small){fontSize=15,alignment=TextAnchor.UpperCenter,wordWrap=true};
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        bool evolutionReview;
+        internal void DrawEvolutionForReview()
+        {
+            float scale=Mathf.Min(Screen.width/1440f,Screen.height/900f);
+            var matrix=GUI.matrix;GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+            width=Screen.width/scale;height=Screen.height/scale;evolutionReview=true;
+            DrawEvolutionModal();
+            evolutionReview=false;GUI.matrix=matrix;
+        }
+#else
+        const bool evolutionReview=false;
+#endif
         void DrawEvolutionModal()
         {
-            if(!EvolutionModalVisible) { evolutionShownAt=-1;return; }
+            if(!EvolutionModalVisible && !evolutionReview) { evolutionShownAt=-1;return; }
             if(evolutionShownAt<0) evolutionShownAt=Time.unscaledTime;
             EnsureEvolutionStyles();
             float age=Time.unscaledTime-evolutionShownAt,appear=Gentle ? 1 : Mathf.SmoothStep(0,1,age/.45f);

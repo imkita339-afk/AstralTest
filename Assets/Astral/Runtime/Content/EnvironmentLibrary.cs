@@ -9,6 +9,8 @@ namespace Astral
         public string Id;
         public GameObject Model;
         public Vector3 ColliderSize;
+        // Extra materials that runtime-built scenery (pipes, decks) may borrow from this family.
+        public Material[] Finishes;
     }
     [CreateAssetMenu(menuName="Astral/Environment library")]
     public sealed class EnvironmentLibrary : ScriptableObject

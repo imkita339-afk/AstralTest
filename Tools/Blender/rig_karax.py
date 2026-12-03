@@ -192,20 +192,18 @@ def rip_rigid(obj, weights, groups):
         f[flab] = max(set(ls), key=ls.count) + 1
     cut = [e for e in bm.edges if len(e.link_faces) >= 2 and len({f[flab] for f in e.link_faces}) > 1]
     bmesh.ops.split_edges(bm, edges=cut)
-    # Faces of different pieces that still meet only at a corner: give each piece its own copy.
-    for v in list(bm.verts):
-        labels = {f[flab] for f in v.link_faces}
-        if len(labels) < 2: continue
-        keep = max(labels, key=lambda l: sum(1 for f in v.link_faces if f[flab] == l))
-        for l in labels - {keep}:
-            nv_ = bm.verts.new(v.co, v); nv_[orig] = v[orig]
-            for f in [f for f in v.link_faces if f[flab] == l]:
-                verts = [nv_ if x == v else x for x in f.verts]
-                loops_uv = [[(lp[layer].uv.copy()) for layer in bm.loops.layers.uv.values()] for lp in f.loops]
-                nf = bm.faces.new(verts, f); nf[flab] = f[flab]
-                for lp, uvs in zip(nf.loops, loops_uv):
-                    for layer, uv in zip(bm.loops.layers.uv.values(), uvs): lp[layer].uv = uv
-                bm.faces.remove(f)
+    # Close both sides of each cut, so no hollow shows when the limb turns. Caps borrow their neighbours' texture.
+    before = set(bm.faces)
+    rim = [e for e in bm.edges if e.is_boundary]
+    for group_label in sorted({f[flab] for f in bm.faces}):
+        bmesh.ops.holes_fill(bm, edges=[e for e in rim if e.is_valid and e.is_boundary and e.link_faces[0][flab] == group_label], sides=0)
+        for f in [f for f in bm.faces if f not in before]:
+            if f[flab] == 0 and group_label: f[flab] = group_label
+            for lp in f.loops:
+                donor = next((l for l in lp.vert.link_loops if l.face in before), None)
+                if donor:
+                    for layer in bm.loops.layers.uv.values(): lp[layer].uv = donor[layer].uv.copy()
+            before.add(f)
     bm.verts.ensure_lookup_table()
     o = np.array([v[orig] for v in bm.verts])
     vlab = np.full(len(bm.verts), -1)
@@ -231,17 +229,13 @@ def rip_rigid(obj, weights, groups):
 def name_of(o): return o.name
 
 
-def build(obj, name, bones, weights, out, rig, markers, uid, rigid=None):
+def build(obj, name, bones, weights, out, rig, markers, uid, rigid=None, finish=None):
     """bones: name -> (head, tail, parent). markers: weightless bones, same format.
     weights are per welded vertex (uid maps mesh vertices to them).
     rigid: optional list of bone-name sets that move as hard pieces (see rip_rigid)."""
     weights = {k: np.asarray(w, float)[uid] for k, w in weights.items()}
-    import os
-    if rigid and os.environ.get('KARAX_RIGID','claws')!='0':
-        mode = os.environ.get('KARAX_RIGID','claws')
-        if mode == 'claws': rigid = [g for g in rigid if g[0].startswith('Claw')]
-        if mode == 'shells': rigid = [g for g in rigid if g[0].startswith('Shell')]
-        weights = rip_rigid(obj, weights, rigid)
+    if rigid: weights = rip_rigid(obj, weights, rigid)
+    if finish: finish(obj, weights)
     scene = bpy.context.scene
     obj.name = obj.data.name = name
     arm_data = bpy.data.armatures.new(name + '_Armature')
@@ -339,63 +333,72 @@ outside = (R > DOME_R) & (Z > DOME_LOW)
 hands = [c for c in components(outside, E, nu) if len(c) > 200][:2]
 assert len(hands) == 2, f'expected two claws, found {len(hands)}'
 hands.sort(key=lambda c: X[c].mean())
-# Grow each claw down its forearm: outside the dome rim and off the floor it is its own piece.
-arm_zone = (R > .31) & (Z > .1)
-# A front leg touches the forearm. Split the outside of the body by distance along the surface: what is
-# nearer (walking over the mesh) to a claw's hand than to any foot belongs to that claw.
 import heapq
-outside_mask = R > .29
-adj = [[] for _ in range(nu)]
-for a_, b_ in E:
-    if outside_mask[a_] and outside_mask[b_]:
-        L = float(np.linalg.norm(U[a_] - U[b_])); adj[a_].append((b_, L)); adj[b_].append((a_, L))
-dist = np.full(nu, np.inf); label = np.full(nu, -1)
-heap = []
+# Each claw is one piece from its pincer down to the narrowest neck that joins it to the rest of the crab.
+# (The right claw's forearm is fused to the front leg, not to the body: guessing an arm by direction used to
+# hand the middle of that leg to the claw.) The neck is a minimum cut over the mesh edges.
+nbrs = [[] for _ in range(nu)]
+for a_, b_ in E: nbrs[a_].append(int(b_)); nbrs[b_].append(int(a_))
+def claw_piece(source, sink):
+    flow = {}
+    def reach(starts, ends, forward):
+        prev = {int(v): -1 for v in starts}; queue = list(prev); k = 0
+        while k < len(queue):
+            v = queue[k]; k += 1
+            for w_ in nbrs[v]:
+                if w_ in prev: continue
+                f = flow.get((v, w_), 0) if forward else flow.get((w_, v), 0)
+                if f >= 1: continue
+                prev[w_] = v; queue.append(w_)
+                if ends is not None and ends[w_]: return prev, w_
+        return prev, None
+    while True:
+        prev, v = reach(np.where(source)[0], sink, True)
+        if v is None: break
+        while prev[v] != -1:
+            u = prev[v]; flow[(u, v)] = flow.get((u, v), 0) + 1; flow[(v, u)] = flow.get((v, u), 0) - 1; v = u
+    rest, _ = reach(np.where(sink)[0], None, False)     # the cut closest to the body
+    piece = np.ones(nu, bool); piece[list(rest)] = False
+    return piece
+claw_lines, pieces = [], []
 for j, c in enumerate(hands):
-    for v in c: dist[v] = 0; label[v] = j; heap.append((0.0, int(v)))
-for i, c in enumerate(feet):
-    for v in c: dist[v] = 0; label[v] = 2 + i; heap.append((0.0, int(v)))
-heapq.heapify(heap)
-while heap:
-    d0, v = heapq.heappop(heap)
-    if d0 > dist[v]: continue
-    for w_, L in adj[v]:
-        if d0 + L < dist[w_]: dist[w_] = d0 + L; label[w_] = label[v]; heapq.heappush(heap, (d0 + L, w_))
-pieces = components(arm_zone, E, nu)
-grown = []
-for j, c in enumerate(hands):
-    k = [p for p in pieces if np.isin(c[:20], p).any()]
-    piece = np.zeros(nu, bool)
-    if k and len(k[0]) < len(c) * 3: piece[k[0]] = True
-    grown.append(np.union1d(c, np.where(piece & (label == j))[0]))
-hands = grown
-claw_lines = []
-for c in hands:
-    hc = U[c].mean(0)
-    ang = math.atan2(hc[1], hc[0])
-    d = np.array([math.cos(ang), math.sin(ang), 0])
-    shoulder = d * (BODY_R - .02) + np.array([0, 0, .17])
-    arm_band = (np.abs(((TH - ang + math.pi) % (2 * math.pi)) - math.pi) < .35) & (R > DOME_R - .06) & (R < DOME_R + .03) & (Z > .12) & (Z < .3)
-    elbow = U[arm_band].mean(0) if arm_band.sum() > 5 else (shoulder + hc) / 2
-    far = U[c][np.argmax(np.linalg.norm(U[c][:, :2] - shoulder[:2], axis=1))]
-    # The wrist: where the hand meets the arm (the hand's vertices nearest the body).
-    wrist = U[c][R[c] < np.percentile(R[c], 8)].mean(0)
-    claw_lines.append(np.array([shoulder, elbow, wrist, hc, far]))
+    source = np.zeros(nu, bool); source[c] = True; source &= ~(R < DOME_R + .03)
+    sink = (R < .24) | (Z > .3) & (R < DOME_R - .06)
+    for f in feet: sink[f] = True
+    sink[hands[1 - j]] = True; sink &= ~source
+    piece = claw_piece(source, sink); pieces.append(piece)
+    ring = np.array(sorted({int(a_ if piece[a_] else b_) for a_, b_ in E if piece[a_] != piece[b_]}))
+    loops = components(np.isin(np.arange(nu), ring), E, nu)
+    neck = U[loops[0]].mean(0)
+    # Distance over the piece from its neck: sections along the limb, and the wrist as its slimmest section.
+    gd = np.full(nu, np.inf); gd[loops[0]] = 0; hp = [(0.0, int(v)) for v in loops[0]]; heapq.heapify(hp)
+    while hp:
+        d0, v = heapq.heappop(hp)
+        if d0 > gd[v]: continue
+        for w_ in nbrs[v]:
+            if not piece[w_]: continue
+            L = d0 + float(np.linalg.norm(U[v] - U[w_]))
+            if L < gd[w_]: gd[w_] = L; heapq.heappush(hp, (L, w_))
+    span = gd[piece & np.isfinite(gd)].max()
+    best = None
+    for t in np.arange(.2, .5, .02):
+        m = piece & (np.abs(gd - t * span) < .015)
+        if m.sum() < 8: continue
+        girth = float(np.linalg.norm(U[m] - U[m].mean(0), axis=1).mean())
+        if best is None or girth < best[0]: best = (girth, t * span, U[m].mean(0))
+    far_v = int(np.where(piece)[0][np.argmax(gd[piece & True])]) if np.isfinite(gd[piece]).all() else int(np.where(piece & (gd == span))[0][0])
+    claw_lines.append({'neck': neck, 'wrist': best[2], 'wrist_d': best[1], 'far': U[far_v], 'gd': gd})
+    print('CLAW', j, 'vertices', int(piece.sum()), 'neck loops', [len(k) for k in loops], 'neck', np.round(neck, 3), 'wrist', np.round(best[2], 3), 'far', np.round(U[far_v], 3))
+in_claw = pieces[0] | pieces[1]
 
 # Legs: trace an axis inward from each foot.
 foot_pts = [U[c].mean(0) for c in feet]
 order = np.argsort([((math.atan2(f[1], f[0]) + math.pi / 2) % (2 * math.pi)) for f in foot_pts])   # from the front, counter-clockwise
 feet = [feet[k] for k in order]; foot_pts = [foot_pts[k] for k in order]
 leg_lines, knees = [], []
-claw_hand = np.zeros(nu, bool)
-for c in hands: claw_hand[c] = True
-# The claws' forearms run low beside the front legs: keep them out of the legs' traces.
-for pts in claw_lines:
-    d_arm, _ = polyline_distance(U, pts[:3])
-    claw_hand |= (d_arm < .05) & (R > BODY_R + .03) & (Z > .08)
 for f in foot_pts:
     ang = math.atan2(f[1], f[0]); rf = math.hypot(f[0], f[1])
-    near = (np.abs(((TH - ang + math.pi) % (2 * math.pi)) - math.pi) < math.radians(12)) & (Z < DOME_LOW) & ~claw_hand
+    near = (np.abs(((TH - ang + math.pi) % (2 * math.pi)) - math.pi) < math.radians(12)) & (Z < DOME_LOW) & ~in_claw
     pts = []
     for r in np.arange(BODY_R, rf, .025):
         m = near & (R >= r) & (R < r + .025)
@@ -414,7 +417,6 @@ P = U
 outer = R > BODY_R - .02
 D = np.full((len(P), 12), np.inf); A = np.zeros((len(P), 12))
 for i, pts in enumerate(leg_lines): D[outer, i], A[outer, i] = polyline_distance(P[outer], pts)
-for j, pts in enumerate(claw_lines): D[outer, 10 + j], A[outer, 10 + j] = polyline_distance(P[outer], pts)
 nearest = np.argmin(D, 1); dmin = D[np.arange(len(P)), nearest]
 eye_w = []
 for j, c in enumerate(eyes):
@@ -425,7 +427,7 @@ eyes_total = np.clip(eye_w[0] + eye_w[1], 0, 1)
 weights, bones, markers = {}, {}, {}
 leg_fade = smooth((R - BODY_R) / .05)
 for i, pts in enumerate(leg_lines):
-    mine = (nearest == i) & (dmin < .075) & (Z < DOME_LOW + .01) & outer & ~claw_hand
+    mine = (nearest == i) & (dmin < .075) & (Z < DOME_LOW + .01) & outer & ~in_claw
     w = np.where(mine, leg_fade, 0.0) * (1 - eyes_total)
     k = knees[i]
     seg = [np.linalg.norm(pts[s + 1] - pts[s]) for s in range(len(pts) - 1)]
@@ -438,23 +440,14 @@ for i, pts in enumerate(leg_lines):
     bones[f'Leg_{i}_Lower'] = (knee, tip, f'Leg_{i}_Upper')
     markers[f'Leg_{i}_Tip'] = (tip, tip + np.array([0, 0, .02]), f'Leg_{i}_Lower')
 side = ['L', 'R']
-for j, pts in enumerate(claw_lines):
-    # The dome's own rim stays with the body: only the arm under it and the claw outside it follow.
-    rim = (R < DOME_R + .015) & (Z > .2)
-    seg = [np.linalg.norm(pts[k + 1] - pts[k]) for k in range(len(pts) - 1)]
-    a_wrist = sum(seg[:2]) / max(sum(seg), 1e-9)
-    # The arm is thin (only vertices close to its axis follow it); the hand is big.
-    reach = np.where(A[:, 10 + j] < a_wrist - .04, .055, .16)
-    mine = ((nearest == 10 + j) & (dmin < reach) & outer & ~rim) | np.isin(np.arange(nu), hands[j])
-    # Two joints: the arm turns at the shoulder under the dome (its weight grows from the rim outward, so the
-    # dome's underside barely moves), the hand turns at the wrist.
-    w = np.where(mine, smooth((R - (DOME_R - .07)) / .08), 0.0) * (1 - eyes_total)
-    hand = smooth((A[:, 10 + j] - (a_wrist - .06)) / .12)
-    weights[f'Claw_{side[j]}_Arm'] = w * (1 - hand)
-    weights[f'Claw_{side[j]}_Hand'] = w * hand
-    bones[f'Claw_{side[j]}_Arm'] = (pts[0], pts[2], 'Body')
-    bones[f'Claw_{side[j]}_Hand'] = (pts[2], pts[4], f'Claw_{side[j]}_Arm')
-    markers[f'Claw_{side[j]}_Tip'] = (pts[4], pts[4] + np.array([0, 0, .02]), f'Claw_{side[j]}_Hand')
+for j, c in enumerate(claw_lines):
+    # A hard piece with two joints: the arm turns at the neck, the hand bends at the wrist.
+    hand = np.where(np.isfinite(c['gd']), smooth((c['gd'] - (c['wrist_d'] - .03)) / .06), 1.0)
+    weights[f'Claw_{side[j]}_Arm'] = np.where(pieces[j], 1 - hand, 0.0)
+    weights[f'Claw_{side[j]}_Hand'] = np.where(pieces[j], hand, 0.0)
+    bones[f'Claw_{side[j]}_Arm'] = (c['neck'], c['wrist'], 'Body')
+    bones[f'Claw_{side[j]}_Hand'] = (c['wrist'], c['far'], f'Claw_{side[j]}_Arm')
+    markers[f'Claw_{side[j]}_Tip'] = (c['far'], c['far'] + np.array([0, 0, .02]), f'Claw_{side[j]}_Hand')
 for j in range(2):
     weights[f'Eye_{side[j]}'] = eye_w[j]
     base = np.array([eye_xy[j][0], eye_xy[j][1], .3])
@@ -473,7 +466,7 @@ for j, s in enumerate((-1, 1)):
     # The plate lifts with its own rim (side wall and lip): otherwise the skin peels away from
     # a rim that stays put and the wall between them stretches into a striped band.
     rim = (R > DOME_R - .07) & (R < DOME_R + .03) & (Z > .11) & (Z < .3) & (s * X > .17) & ~legs_near & (limbs < .5)
-    weights[f'Shell_{side[j]}'] = np.maximum(w, rim.astype(float) * (1 - limbs))
+    weights[f'Shell_{side[j]}'] = np.maximum(w, rim * smooth((s * X - .17) / .07) * (1 - limbs))
     bones[f'Shell_{side[j]}'] = (np.array([s * .12, 0, .3]), np.array([s * .12, -.2, .3]), 'Body')
 bones = {'Body': (np.array([0, 0, .13]), np.array([0, 0, .3]), None), **bones}
 dome_top = float(np.percentile(Z[(R < .1)], 99))
@@ -491,8 +484,33 @@ rig = {'version': 1, 'body': 'Body', 'front': 'Front', 'core': 'Core',
        'shells': ['Shell_L', 'Shell_R'], 'flanks': ['Flank_L', 'Flank_R'],
        'height': round(height, 5), 'domeRadius': DOME_R, 'domeTop': round(dome_top, 5),
        'span': round(float(max(np.ptp(X), np.ptp(Y))), 5), 'feet': [p3(f) for f in foot_pts]}
+def core_skirt(obj, weights):
+    """Under an opened plate the skin between its lip and the belly has to stretch. That strip is where the core
+    shows, so it takes the cosmic core's texture instead of smeared stone."""
+    import bmesh
+    img = bpy.data.images.load(str(RES / 'Karax/Textures/Karax_Emission.png'))
+    size = img.size[0]; px = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(px)
+    lum = px.reshape(size, size, 4)[:, :, :3].mean(2); n = 96
+    acc = np.pad(lum.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    block = acc[n:, n:] - acc[:-n, n:] - acc[n:, :-n] + acc[:-n, :-n]
+    by, bx = np.unravel_index(np.argmax(block), block.shape)
+    u0, v0, w = (bx + 6) / size, (by + 6) / size, (n - 12) / size
+    bm = bmesh.new(); bm.from_mesh(obj.data); uv = bm.loops.layers.uv.active; count = 0
+    sw = weights['Shell_L'] + weights['Shell_R']
+    for f in bm.faces:
+        ws = [sw[v.index] for v in f.verts]
+        # Only the hidden side: the shell's outer skin faces up and out and keeps its stone.
+        if max(ws) - min(ws) < .12 or f.calc_center_median().z > .235 or f.normal.z > -.05: continue
+        count += 1
+        for lp in f.loops:
+            c = lp.vert.co; a = (math.atan2(c.y, c.x) / math.pi * 5) % 2; a = a if a < 1 else 2 - a
+            lp[uv].uv = (u0 + w * a, v0 + w * float(sw[lp.vert.index]))
+    bm.to_mesh(obj.data); bm.free()
+    print('core skirt faces', count, 'texture block mean', float(block.max() / n / n))
+
+
 arm = build(obj, 'Karax', bones, weights, RES / 'Karax', rig, markers, uid,
-            rigid=[('Claw_L_Arm', 'Claw_L_Hand'), ('Claw_R_Arm', 'Claw_R_Hand'), ('Shell_L',), ('Shell_R',)])
+            rigid=[('Claw_L_Arm', 'Claw_L_Hand'), ('Claw_R_Arm', 'Claw_R_Hand')], finish=core_skirt)
 report['Karax']['knees'] = knees
 preview(arm, 'Karax', {'Shell_L': ((0, 1, 0), -28), 'Shell_R': ((0, 1, 0), 28), 'Claw_L_Arm': ((1, 0, 1), 24), 'Claw_L_Hand': ((1, 0, 0), 32), 'Claw_R_Arm': ((1, 0, -1), 24), 'Claw_R_Hand': ((0, 0, 1), 30),
                        'Leg_2_Upper': ((1, 0, 0), 25), 'Leg_7_Upper': ((1, 0, 0), -25), 'Eye_R': ((1, 0, 0), 25)}, .6)

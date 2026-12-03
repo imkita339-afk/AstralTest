@@ -93,6 +93,7 @@ namespace Astral
 
         static Shader liquidShader;
         static readonly int LiquidProbeId=Shader.PropertyToID("_AstralLiquidProbe");
+        static readonly int LiquidDepthId=Shader.PropertyToID("_AstralLiquidDepth");
         readonly List<Material> liquidMaterials=new List<Material>();
         Vector3 liquidProbeLast;float liquidProbeQuiet=10;
         // Rings on the liquid where the local hero wades; reduced effects calm the surface.
@@ -109,6 +110,10 @@ namespace Astral
                 if(wading && (at-liquidProbeLast).sqrMagnitude>.0004f) liquidProbeQuiet=0;
                 liquidProbeLast=at;
             }
+            // The shoreline is read from the camera's depth texture.
+            var eye=Camera.main;
+            if(eye && pools.Count>0) eye.depthTextureMode|=DepthTextureMode.Depth;
+            Shader.SetGlobalFloat(LiquidDepthId,eye && (eye.depthTextureMode&DepthTextureMode.Depth)!=0 ? 1 : 0);
             Shader.SetGlobalVector(LiquidProbeId,new Vector4(liquidProbeLast.x,liquidProbeLast.y,liquidProbeLast.z,Mathf.Min(liquidProbeQuiet,10)));
         }
         void BuildLiquids()

@@ -176,7 +176,7 @@ namespace Astral
         void EnsureTreeStyles()
         {
             if(treeName!=null) return;
-            treeName=new GUIStyle(heading){fontSize=19,alignment=TextAnchor.UpperCenter,wordWrap=true,clipping=TextClipping.Clip};
+            treeName=new GUIStyle(heading){fontSize=19,alignment=TextAnchor.UpperCenter,wordWrap=false,clipping=TextClipping.Overflow};
             treeCaption=new GUIStyle(small){fontSize=13,alignment=TextAnchor.UpperCenter,wordWrap=true,clipping=TextClipping.Clip};
             treeBadge=new GUIStyle(heading){fontSize=18,alignment=TextAnchor.MiddleCenter};
             treeState=new GUIStyle(small){fontSize=12,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter};
@@ -184,7 +184,7 @@ namespace Astral
             treeBadgeLarge=new GUIStyle(treeBadge){fontSize=40};
             treeStateLeft=new GUIStyle(treeState){alignment=TextAnchor.MiddleLeft};
             treeNameLeft=new GUIStyle(treeName){alignment=TextAnchor.UpperLeft,fontSize=17};
-            treeCaptionLeft=new GUIStyle(treeCaption){alignment=TextAnchor.UpperLeft};
+            treeCaptionLeft=new GUIStyle(treeCaption){alignment=TextAnchor.UpperLeft,fontSize=12};
             treeDetailBody=new GUIStyle(small){wordWrap=true};
         }
 
@@ -215,8 +215,8 @@ namespace Astral
             int depthCount=1;foreach(var n in weaponTree) depthCount=Mathf.Max(depthCount,n.Depth+1);
             float rowH=area.height/depthCount;
             bool compact=rowH<150;
-            float nodeH=Mathf.Min(rowH-(compact ? 16 : 30),compact ? 96 : 200);
-            float nodeW=Mathf.Min(slot-18,compact ? 250 : 290);
+            float nodeH=Mathf.Min(rowH-(compact ? 14 : 30),compact ? 100 : 200);
+            float nodeW=Mathf.Min(slot-12,compact ? 262 : 290);
             var rects=new Rect[weaponTree.Count];
             for(int i=0;i<weaponTree.Count;i++)
             {
@@ -240,10 +240,12 @@ namespace Astral
                 else if(n.Available) { line=WithAlpha(Color.Lerp(n.Hue,Color.white,.25f*pulse),(.55f+.4f*pulse)*appear);thickness=3; }
                 else if(n.Closed) { line=new Color(.4f,.38f,.5f,.25f*appear);thickness=1.5f; }
                 else { line=WithAlpha(n.Hue,.45f*appear);thickness=2; }
-                if(mode==TreeMode.Admin && weaponTree[n.Parent].Current==false && !n.Taken && !n.Closed) line.a*=.8f;
-                Segment(a,new Vector2(a.x,midY),line,thickness);
-                Segment(new Vector2(a.x,midY),new Vector2(b.x,midY),line,thickness);
-                Segment(new Vector2(b.x,midY),b,line,thickness);
+                if(mode==TreeMode.Admin && !n.Taken) { line=WithAlpha(n.Hue,.55f*appear);thickness=2; }
+                // Plain rectangles: rotated segments land elsewhere inside a GUI group (the F1 panel).
+                float half=thickness*.5f;
+                Fill(new Rect(a.x-half,a.y,thickness,midY-a.y),line);
+                Fill(new Rect(Mathf.Min(a.x,b.x)-half,midY-half,Mathf.Abs(b.x-a.x)+thickness,thickness),line);
+                Fill(new Rect(b.x-half,midY,thickness,b.y-midY),line);
                 if(n.Available && !Gentle)
                 {
                     // A spark travels down an available branch: "this is where you go next".
@@ -264,7 +266,7 @@ namespace Astral
                 if(r.Contains(Event.current.mousePosition)) hover=i;
                 float lift=over ? 1 : 0;
                 var shown=new Rect(r.x,r.y-lift*4,r.width,r.height);
-                float alpha=(n.Closed ? .42f : 1)*appear;
+                float alpha=(n.Closed && mode!=TreeMode.Admin ? .42f : 1)*appear;
                 if(n.Available || n.Current) HaloAt(shown.center,Mathf.Max(shown.width,shown.height)*(1.25f+.12f*pulse),WithAlpha(n.Hue,(n.Current ? .22f : .16f+.14f*pulse)*appear));
                 Fill(new Rect(shown.x+4,shown.y+6,shown.width,shown.height),new Color(0,0,0,.35f*alpha));
                 Fill(shown,new Color(.035f,.026f,.068f,.97f*alpha));
@@ -273,13 +275,15 @@ namespace Astral
                 if(compact)
                 {
                     float art=shown.height-14;
-                    var pic=new Rect(shown.x+8,shown.y+7,art*1.3f,art);
+                    var pic=new Rect(shown.x+6,shown.y+7,art*1.12f,art);
                     if(n.Picture) GUI.DrawTexture(pic,n.Picture,ScaleMode.ScaleToFit,true);
                     else GUI.Label(pic,Roman(n.Depth+1),treeBadge);
                     float tx=pic.xMax+6,tw=shown.xMax-tx-8;
-                    GUI.Label(new Rect(tx,shown.y+8,tw,24),Roman(n.Depth+1)+" · "+n.Name,treeNameLeft);
-                    GUI.Label(new Rect(tx,shown.y+33,tw,shown.height-52),n.Caption,treeCaptionLeft);
-                    GUI.Label(new Rect(tx,shown.yMax-22,tw,18),TreeStateLabel(n,mode,over),treeStateLeft);
+                    GUI.Label(new Rect(shown.x+7,shown.y+3,34,24),Roman(n.Depth+1),treeBadge);
+                    FitName(treeNameLeft,n.Name,tw,17);
+                    GUI.Label(new Rect(tx,shown.y+3,tw,30),n.Name,treeNameLeft);
+                    GUI.Label(new Rect(tx,shown.y+29,tw,shown.height-48),n.Caption,treeCaptionLeft);
+                    GUI.Label(new Rect(tx,shown.yMax-23,tw,22),TreeStateLabel(n,mode,over),treeStateLeft);
                 }
                 else
                 {
@@ -288,11 +292,12 @@ namespace Astral
                     if(n.Picture) GUI.DrawTexture(pic,n.Picture,ScaleMode.ScaleToFit,true);
                     else GUI.Label(pic,Roman(n.Depth+1),treeBadgeLarge);
                     GUI.Label(new Rect(shown.x+8,shown.y+6,40,26),Roman(n.Depth+1),treeBadge);
-                    GUI.Label(new Rect(shown.x+10,pic.yMax+4,shown.width-20,26),n.Name,treeName);
+                    FitName(treeName,n.Name,shown.width-20,19);
+                    GUI.Label(new Rect(shown.x+10,pic.yMax+1,shown.width-20,32),n.Name,treeName);
                     var cap=GUI.color;GUI.color=cap*WithAlpha(Color.Lerp(n.Hue,Color.white,.45f),1);
                     GUI.Label(new Rect(shown.x+10,pic.yMax+31,shown.width-20,shown.height-picH-62),n.Caption,treeCaption);
                     GUI.color=cap;
-                    GUI.Label(new Rect(shown.x+8,shown.yMax-24,shown.width-16,18),TreeStateLabel(n,mode,over),treeState);
+                    GUI.Label(new Rect(shown.x+8,shown.yMax-25,shown.width-16,22),TreeStateLabel(n,mode,over),treeState);
                 }
                 GUI.color=before;
                 float outline=n.Current ? 2.5f : over ? 2 : n.Available ? 1.5f : 1;
@@ -310,17 +315,23 @@ namespace Astral
         void AdminWeaponTree(WeaponForm form,Rect area,bool withDetail=true)
         {
             BuildWeaponTree(form);
-            float detail=withDetail ? Mathf.Min(78,area.height*.3f) : -8;
+            float detail=withDetail ? Mathf.Min(98,area.height*.3f) : -8;
             int clicked=DrawWeaponTree(new Rect(area.x,area.y,area.width,area.height-detail-8),TreeMode.Admin,1,true);
             if(withDetail) DrawWeaponTreeDetail(new Rect(area.x,area.yMax-detail,area.width,detail),1);
             if(clicked>=0) weaponTree[clicked].Equip?.Invoke();
         }
 
+        // Long names shrink to one line instead of losing their end.
+        static void FitName(GUIStyle style,string name,float width,int size)
+        {
+            style.fontSize=size;var content=new GUIContent(name);
+            while(style.fontSize>11 && style.CalcSize(content).x>width) style.fontSize--;
+        }
         static string TreeStateLabel(WeaponTreeNode n,TreeMode mode,bool over)
         {
             if(n.Current) return "● Сейчас";
-            if(n.Taken) return "Пройдено";
-            if(mode==TreeMode.Admin) return over ? "Экипировать" : n.Closed ? "Другая ветка" : "Впереди";
+            if(n.Taken && mode!=TreeMode.Admin) return "Пройдено";
+            if(mode==TreeMode.Admin) return "Экипировать";
             if(n.Available) return over ? "Нажми, чтобы выбрать" : "Можно выбрать";
             return n.Closed ? "Закрыто" : "Откроется позже";
         }
@@ -337,7 +348,7 @@ namespace Astral
             Fill(rect,new Color(.03f,.022f,.06f,.9f*appear));
             Fill(new Rect(rect.x,rect.y,3,rect.height),WithAlpha(n.Hue,.9f*appear));
             var before=GUI.color;GUI.color=before*new Color(1,1,1,appear);
-            GUI.Label(new Rect(rect.x+16,rect.y+8,rect.width-32,30),Roman(n.Depth+1)+" · "+n.Name,treeDetailTitle);
+            GUI.Label(new Rect(rect.x+16,rect.y+4,rect.width-32,36),Roman(n.Depth+1)+" · "+n.Name,treeDetailTitle);
             // Where a branch leads: name its stage III.
             string leads="";
             var next=new List<string>();
