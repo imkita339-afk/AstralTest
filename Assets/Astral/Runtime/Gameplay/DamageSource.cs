@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Astral
 {
     public enum DamageOrigin : byte { None, Weapon, Item }
-    public enum DamageMove : byte { Hit, Alternate, Slash, Thrust, Echo, Blink, Special, Fall, Throw, Airburst, Spin, Decay, Seal }
+    public enum DamageMove : byte { Hit, Alternate, Slash, Thrust, Echo, Blink, Special, Fall, Throw, Airburst, Spin, Decay, Seal, Rain, Mark }
 
     // What dealt a hit, captured on the server at the moment of contact. A weapon source
     // keeps the evolution it had then, so a run's statistics follow the weapon's upgrades.
@@ -56,6 +56,7 @@ namespace Astral
                 if(Form==WeaponForm.Sword) return AstralPlayer.SwordTierLabel(Mathf.Max(1,(int)Tier));
                 if(Form==WeaponForm.Imprint) return AstralPlayer.ImprintStageLabel(Mathf.Max(1,(int)Tier),(ImprintBranch)Branch);
                 if(Form==WeaponForm.Firearm) return FirearmRules.Label(Mathf.Max(1,(int)Tier),(FirearmTuning)Branch);
+                if(Form==WeaponForm.Bow) return BowRules.Label((BowStage)Branch);
                 if(Form==WeaponForm.Heavy)
                 {
                     var branch=(HammerBranch)Branch;var mastery=(HammerMastery)Mastery;
@@ -85,6 +86,8 @@ namespace Astral
             DamageMove.Spin => "вращение",
             DamageMove.Decay => "распад",
             DamageMove.Seal => "печать",
+            DamageMove.Rain => "град стрел",
+            DamageMove.Mark => "взрыв метки",
             _ => "удары"
         };
     }
@@ -95,7 +98,7 @@ namespace Astral
         {
             bool hammer=Form.Value==WeaponForm.Heavy;
             return new DamageSource{Origin=DamageOrigin.Weapon,Form=Form.Value,Tier=(byte)Mathf.Clamp(Evolution.Value,0,255),Move=move,Item=-1,
-                Branch=hammer ? (byte)HammerSpecialization.Value : Form.Value==WeaponForm.Imprint ? (byte)ImprintPath.Value : HasFirearm ? (byte)GunTuning.Value : (byte)ActiveTechnique,
+                Branch=hammer ? (byte)HammerSpecialization.Value : Form.Value==WeaponForm.Imprint ? (byte)ImprintPath.Value : HasFirearm ? (byte)GunTuning.Value : HasBow ? (byte)BowNode.Value : (byte)ActiveTechnique,
                 Mastery=hammer ? (byte)HammerTechnique.Value : HasFirearm ? (byte)GunModel : (byte)0};
         }
     }

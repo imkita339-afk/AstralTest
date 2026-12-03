@@ -4,15 +4,15 @@ using UnityEngine.Rendering;
 
 namespace Astral
 {
-    // Presentation of carbine rounds. The server owns flight and damage (AstralPlayer.FirearmRounds.cs);
+    // Presentation of carbine rounds and bow arrows. The server owns flight and damage (AstralPlayer.FirearmRounds.cs);
     // this flies the same ballistics locally from the muzzle and snaps to every server event.
-    //   Comet   (I Карабин)          amber star with a sparkling comet tail; starburst on contact.
-    //   Needle  (II Упор)            hypersonic white-violet needle; the path stays torn for a moment.
-    //   Rift    (III Сингулярность)  hitscan: space bends into a dark thread, then zips shut (FirearmRiftVfx).
-    //   Swarm   (II Манёвр)          turquoise darts corkscrewing toward prey.
-    //   Tempest (III Шквал)          the same darts; the outer two of a burst fly arcs that meet the middle one at the aim point.
-    //   Shrapnel(II Сближение)       molten slugs shedding sparks and slag; they ricochet once.
-    //   Beam    (III Картечь)        hitscan: a fan of short red-hot laser lines (FirearmBeamVfx).
+    //   Comet      (II Карабин)          amber star with a sparkling comet tail; starburst on contact.
+    //   MarkComet  (Кометная метка)      the same comet, heavier and smouldering.
+    //   Rift       (III Сингулярность)   hitscan: space bends into a dark thread, then zips shut (FirearmRiftVfx).
+    //   Tempest    (III Шквал)           turquoise darts; the outer two of a burst fly arcs that meet the middle one at the aim point.
+    //   Beam       (III Картечь)         hitscan: a fan of short red-hot laser lines (FirearmBeamVfx). StarRay is the bow's.
+    //   Arrow      (луки)                an arrow of starlight; it curves toward a beacon.
+    //   Beacon     (II Тройной залп)     a tumbling star that sticks to an enemy.
     internal sealed class FirearmRoundVfx : MonoBehaviour
     {
         static readonly Dictionary<long,FirearmRoundVfx> live=new Dictionary<long,FirearmRoundVfx>();
@@ -30,6 +30,7 @@ namespace Astral
         bool reduced;
         LineRenderer trail,sheath;
         EnemyVfxKit.Halo core,glow;
+        Transform arrow;
         readonly List<Vector3> history=new List<Vector3>(48);
         readonly List<Vector3> pathHistory=new List<Vector3>(48);
         readonly Vector3[] scratch=new Vector3[48];
@@ -37,12 +38,13 @@ namespace Astral
 
         float TrailLength => family switch
         {
-            FirearmRound.Needle => 40,
-            FirearmRound.Swarm or FirearmRound.Tempest => 2.8f,
-            FirearmRound.Shrapnel => 1.7f,
+            FirearmRound.Tempest => 2.8f,
+            FirearmRound.Arrow => 4.2f,
+            FirearmRound.Beacon => 2.2f,
+            FirearmRound.MarkComet => 5,
             _ => 3.4f
         };
-        float FadeTime => family==FirearmRound.Needle ? .42f : .2f;
+        float FadeTime => family==FirearmRound.Arrow ? .3f : .2f;
 
         // ------------------------------------------------------------------ public entry points
         internal static void Launch(AstralPlayer owner,int id,FirearmRound family,Vector3 origin,Vector3 muzzle,Vector3 velocity,float range,uint seed,Color tint,TempestArc arc=default)
@@ -78,10 +80,6 @@ namespace Astral
                     Impact(family,point,-travel,travel,tint,.75f,true);
                     if(e) e.position=point;
                     break;
-                case AstralPlayer.GunRoundEvent.Ricochet:
-                    Ricochet(point,vector,tint);
-                    if(e) { e.position=point;e.velocity=vector;e.holdUntil=0;e.AddHistory(point,point); }
-                    break;
                 case AstralPlayer.GunRoundEvent.Wall:
                     Impact(family,point,vector,travel,tint,.85f,false,true);
                     if(e) e.End(point);
@@ -100,15 +98,15 @@ namespace Astral
             Color hot=Color.Lerp(tint,Color.white,.55f);
             switch(family)
             {
-                case FirearmRound.Needle:
-                    FirearmFlash.Play(muzzle,direction,tint,.7f,.12f,ring:.55f,ringWidth:.05f);
-                    EnemyVfxKit.Burst(EnemyVfxKit.Fx.Spark,8,muzzle,direction,.08f,new Vector2(18,30),new Vector2(.06f,.14f),new Vector2(.03f,.06f),hot,tint);
+                case FirearmRound.Arrow:
+                    // A fully drawn string rings; a weak one only sheds a little light.
+                    FirearmFlash.Play(muzzle,direction,tint,merged ? .55f : .3f,merged ? .14f : .1f,ring:merged ? .38f : 0,ringWidth:.025f);
+                    EnemyVfxKit.Burst(EnemyVfxKit.Fx.Mote,merged ? 12 : 4,muzzle,direction,.45f,new Vector2(2,7),new Vector2(.15f,.4f),new Vector2(.03f,.07f),hot,tint,.1f);
                     break;
                 case FirearmRound.Rift:
                     FirearmFlash.Play(muzzle,direction,tint,merged ? 1.9f : 1.1f,merged ? .3f : .18f,ring:merged ? 1.4f : .8f,ringWidth:.08f,implode:true);
                     EnemyVfxKit.Burst(EnemyVfxKit.Fx.Mote,merged ? 26 : 12,muzzle,-direction,1,new Vector2(.4f,1.4f),new Vector2(.25f,.5f),new Vector2(.05f,.12f),tint,hot,.5f);
                     break;
-                case FirearmRound.Swarm:
                 case FirearmRound.Tempest:
                     FirearmFlash.Play(muzzle,direction,tint,.55f,.1f,ring:.35f,ringWidth:.04f);
                     for(int i=0;i<5;i++)
@@ -120,14 +118,9 @@ namespace Astral
                     }
                     break;
                 case FirearmRound.Beam:
+                case FirearmRound.StarRay:
                     FirearmFlash.Play(muzzle,direction,tint,1.05f,.09f,ring:.6f,ringWidth:.05f);
                     EnemyVfxKit.Burst(EnemyVfxKit.Fx.Spark,12,muzzle,direction,.4f,new Vector2(10,22),new Vector2(.06f,.16f),new Vector2(.025f,.05f),new Color(1,.92f,.85f),tint);
-                    break;
-                case FirearmRound.Shrapnel:
-                    FirearmFlash.Play(muzzle,direction,new Color(1,.62f,.3f,tint.a),1.15f,.11f,ring:.0f);
-                    EnemyVfxKit.Burst(EnemyVfxKit.Fx.Spark,18,muzzle,direction,.45f,new Vector2(6,16),new Vector2(.12f,.3f),new Vector2(.03f,.07f),new Color(1,.85f,.5f),new Color(1,.4f,.15f));
-                    EnemyVfxKit.Burst(EnemyVfxKit.Fx.Dust,5,muzzle+direction*.25f,direction,.5f,new Vector2(.6f,1.6f),new Vector2(.5f,.9f),new Vector2(.25f,.45f),
-                        new Color(.32f,.27f,.26f,.45f),new Color(.2f,.17f,.18f,.3f));
                     break;
                 default:
                     FirearmFlash.Play(muzzle,direction,tint,.8f,.1f,ring:.4f,ringWidth:.045f,star:true);
@@ -157,13 +150,17 @@ namespace Astral
             Color hot=Color.Lerp(tint,Color.white,.6f);
             switch(family)
             {
-                case FirearmRound.Needle:
-                    // Through-and-through: the burst leaves the far side along the flight.
-                    FirearmFlash.Play(point,travel,tint,1.1f*scale,.16f,ring:.8f*scale,ringWidth:.05f);
-                    EnemyVfxKit.Burst(EnemyVfxKit.Fx.Spark,(int)(16*scale),point,through ? travel : normal,.3f,new Vector2(10,26),new Vector2(.08f,.2f),new Vector2(.025f,.05f),hot,tint);
-                    EnemyVfxKit.Burst(EnemyVfxKit.Fx.Mote,(int)(8*scale),point,Vector3.zero,1,new Vector2(.3f,1.2f),new Vector2(.3f,.55f),new Vector2(.05f,.1f),tint,hot);
+                case FirearmRound.Arrow:
+                    // The arrow breaks into a small constellation that hangs where it struck.
+                    FirearmFlash.Play(point,normal,tint,.9f*scale,.16f,ring:.6f*scale,ringWidth:.035f,star:true);
+                    EnemyVfxKit.Burst(EnemyVfxKit.Fx.Spark,(int)(10*scale),point,normal,.6f,new Vector2(5,13),new Vector2(.1f,.22f),new Vector2(.02f,.045f),hot,tint);
+                    EnemyVfxKit.Burst(EnemyVfxKit.Fx.Mote,(int)(9*scale),point,travel,.9f,new Vector2(.3f,1.8f),new Vector2(.4f,.8f),new Vector2(.04f,.09f),tint,Color.white,.12f);
+                    if(wall && normal.y>.6f) EnemyVfxKit.GroundGlow(point,.35f,tint,.6f);
                     break;
-                case FirearmRound.Swarm:
+                case FirearmRound.Beacon:
+                    FirearmFlash.Play(point,normal,tint,1.2f*scale,.3f,ring:1.1f*scale,ringWidth:.05f,implode:!wall,star:true);
+                    EnemyVfxKit.Burst(EnemyVfxKit.Fx.Mote,(int)(16*scale),point,normal,1,new Vector2(.6f,2.4f),new Vector2(.35f,.7f),new Vector2(.05f,.1f),tint,hot,.15f);
+                    break;
                 case FirearmRound.Tempest:
                     FirearmFlash.Play(point,normal,tint,.85f*scale,.12f,ring:.55f*scale,ringWidth:.04f);
                     for(int i=0;i<(int)(10*scale*EnemyVfxKit.Budget);i++)
@@ -176,15 +173,6 @@ namespace Astral
                     }
                     EnemyVfxKit.Burst(EnemyVfxKit.Fx.Spark,(int)(6*scale),point,normal,.6f,new Vector2(5,11),new Vector2(.08f,.16f),new Vector2(.02f,.04f),hot,tint);
                     break;
-                case FirearmRound.Shrapnel:
-                    FirearmFlash.Play(point,normal,new Color(1,.55f,.25f,tint.a),.95f*scale,.12f,ring:0);
-                    EnemyVfxKit.Burst(EnemyVfxKit.Fx.Spark,(int)(14*scale),point,Vector3.Reflect(travel,normal)+normal*.4f,.55f,new Vector2(5,14),new Vector2(.15f,.4f),new Vector2(.025f,.06f),
-                        new Color(1,.9f,.55f),new Color(1,.38f,.12f));
-                    EnemyVfxKit.Burst(EnemyVfxKit.Fx.Debris,(int)(4*scale),point,normal,.7f,new Vector2(2,5),new Vector2(.35f,.7f),new Vector2(.04f,.08f),new Color(.3f,.12f,.06f),new Color(.9f,.35f,.1f));
-                    if(wall) EnemyVfxKit.Burst(EnemyVfxKit.Fx.Dust,3,point,normal,.6f,new Vector2(.4f,1.1f),new Vector2(.5f,.9f),new Vector2(.2f,.4f),
-                        new Color(.3f,.26f,.25f,.4f),new Color(.2f,.18f,.18f,.25f));
-                    if(wall && normal.y>.6f) EnemyVfxKit.GroundGlow(point,.35f,new Color(1,.42f,.14f),.9f);
-                    break;
                 default:
                     FirearmFlash.Play(point,normal,tint,1.05f*scale,.14f,ring:.7f*scale,ringWidth:.05f,star:true);
                     EnemyVfxKit.Burst(EnemyVfxKit.Fx.Spark,(int)(12*scale),point,normal,.75f,new Vector2(5,13),new Vector2(.12f,.26f),new Vector2(.025f,.05f),hot,tint);
@@ -192,14 +180,6 @@ namespace Astral
                     if(wall && normal.y>.6f) EnemyVfxKit.GroundGlow(point,.4f,tint,.7f);
                     break;
             }
-        }
-        static void Ricochet(Vector3 point,Vector3 velocity,Color tint)
-        {
-            if(!EnemyVfxKit.Near(point,60)) return;
-            Vector3 way=velocity.sqrMagnitude>.01f ? velocity.normalized : Vector3.up;
-            FirearmFlash.Play(point,way,new Color(1,.75f,.45f,tint.a),.7f,.1f,ring:.35f,ringWidth:.035f);
-            EnemyVfxKit.Burst(EnemyVfxKit.Fx.Spark,12,point,way,.35f,new Vector2(8,18),new Vector2(.1f,.25f),new Vector2(.02f,.045f),new Color(1,.95f,.7f),new Color(1,.5f,.2f));
-            EnemyVfxKit.Burst(EnemyVfxKit.Fx.Debris,2,point,way,.8f,new Vector2(2,4),new Vector2(.3f,.5f),new Vector2(.03f,.06f),new Color(.3f,.12f,.06f),new Color(.8f,.3f,.08f));
         }
         static void Fizzle(Vector3 point,Vector3 travel,Color tint)
         {
@@ -212,25 +192,17 @@ namespace Astral
         void Build()
         {
             trail=EnemyVfxKit.Ribbon("Round trail",transform,48);
-            float width=family switch { FirearmRound.Needle => .055f, FirearmRound.Swarm or FirearmRound.Tempest => .1f, FirearmRound.Shrapnel => .15f, _ => .17f };
+            float width=family switch { FirearmRound.Tempest => .1f, FirearmRound.Arrow => .09f, FirearmRound.Beacon => .12f, FirearmRound.MarkComet => .26f, _ => .17f };
             trail.widthMultiplier=width;
-            trail.widthCurve=family==FirearmRound.Needle ? new AnimationCurve(new Keyframe(0,1),new Keyframe(.15f,.7f),new Keyframe(1,.35f))
-                : new AnimationCurve(new Keyframe(0,1),new Keyframe(.3f,.6f),new Keyframe(1,0));
+            trail.widthCurve=new AnimationCurve(new Keyframe(0,1),new Keyframe(.3f,.6f),new Keyframe(1,0));
             Color hot=Color.Lerp(tint,Color.white,.65f);
-            trail.colorGradient=family switch
-            {
-                FirearmRound.Shrapnel => EnemyVfxKit.Gradient((0,new Color(1,.95f,.75f,1)),(.25f,new Color(1,.55f,.2f,.9f)),(.7f,new Color(.75f,.18f,.06f,.45f)),(1,new Color(.3f,.08f,.05f,0))),
-                FirearmRound.Needle => EnemyVfxKit.Gradient((0,new Color(1,1,1,1)),(.1f,new Color(hot.r,hot.g,hot.b,.95f)),(1,new Color(tint.r,tint.g,tint.b,.35f))),
-                _ => EnemyVfxKit.Gradient((0,new Color(1,1,1,1)),(.15f,new Color(hot.r,hot.g,hot.b,.95f)),(.6f,new Color(tint.r,tint.g,tint.b,.6f)),(1,new Color(tint.r,tint.g,tint.b,0)))
-            };
-            if(family==FirearmRound.Needle || FirearmRules.SwarmLike(family) || family==FirearmRound.Comet)
-            {
-                sheath=EnemyVfxKit.Ribbon("Round sheath",transform,48);
-                sheath.widthMultiplier=family==FirearmRound.Needle ? .32f : FirearmRules.SwarmLike(family) ? .05f : .5f;
-                sheath.widthCurve=family==FirearmRound.Needle ? new AnimationCurve(new Keyframe(0,.4f),new Keyframe(.08f,1),new Keyframe(1,.6f))
-                    : new AnimationCurve(new Keyframe(0,1),new Keyframe(1,0));
-                sheath.colorGradient=EnemyVfxKit.Gradient((0,new Color(tint.r,tint.g,tint.b,FirearmRules.SwarmLike(family) ? .7f : .4f)),(1,new Color(tint.r,tint.g,tint.b,0)));
-            }
+            trail.colorGradient=EnemyVfxKit.Gradient((0,new Color(1,1,1,1)),(.15f,new Color(hot.r,hot.g,hot.b,.95f)),(.6f,new Color(tint.r,tint.g,tint.b,.6f)),(1,new Color(tint.r,tint.g,tint.b,0)));
+            bool dart=family==FirearmRound.Tempest;
+            sheath=EnemyVfxKit.Ribbon("Round sheath",transform,48);
+            sheath.widthMultiplier=dart ? .05f : family==FirearmRound.Arrow ? .3f : family==FirearmRound.MarkComet ? .8f : .5f;
+            sheath.widthCurve=new AnimationCurve(new Keyframe(0,1),new Keyframe(1,0));
+            sheath.colorGradient=EnemyVfxKit.Gradient((0,new Color(tint.r,tint.g,tint.b,dart ? .7f : .4f)),(1,new Color(tint.r,tint.g,tint.b,0)));
+            if(family==FirearmRound.Arrow) arrow=StarArrow.Create(transform,tint);
             core=new EnemyVfxKit.Halo("Round core",transform);
             glow=new EnemyVfxKit.Halo("Round glow",transform);
         }
@@ -247,6 +219,7 @@ namespace Astral
             position=point;endedAt=Time.time;
             AddHistory(point,point);
             core.Hide();
+            if(arrow) arrow.gameObject.SetActive(false);
             if(live.TryGetValue(key,out var e) && e==this) live.Remove(key);
         }
 
@@ -272,13 +245,13 @@ namespace Astral
             }
             else
             {
-                if(ballistics.Seek>0) Steer(dt);
+                if(family==FirearmRound.Arrow) owner.BendArrow(ref velocity,position,dt);
                 velocity+=Vector3.down*ballistics.Gravity*dt;
                 step=velocity*dt;
             }
             float length=step.magnitude;
             if(traveled+length>range+.5f) { step*=Mathf.Max(0,range+.5f-traveled)/Mathf.Max(.0001f,length);length=step.magnitude; }
-            // Hold at walls until the server says ricochet or stop; never draw through geometry.
+            // Hold at walls until the server says stop; never draw through geometry.
             if(holdUntil<=0 && length>.0001f && Physics.Raycast(position,step/length,out var hit,length,~(1<<2),QueryTriggerInteraction.Ignore) &&
                !hit.collider.GetComponentInParent<AstralPlayer>() && !hit.collider.GetComponentInParent<AstralEnemy>())
             { step=step/length*hit.distance;length=hit.distance;holdUntil=Time.time; }
@@ -289,34 +262,16 @@ namespace Astral
             float settle=Mathf.Clamp01(age/.1f);
             Vector3 head=position+muzzleOffset*(1-settle*settle*(3-2*settle));
             Vector3 path=head;
-            if(FirearmRules.SwarmLike(family) && !reduced)
+            if(family==FirearmRound.Tempest && !reduced)
             {
                 Vector3 forward=velocity.sqrMagnitude>.01f ? velocity.normalized : Vector3.forward;
                 Vector3 side=Vector3.Cross(forward,Vector3.up);if(side.sqrMagnitude<.01f) side=Vector3.right;side.Normalize();
                 Vector3 up=Vector3.Cross(side,forward);
-                float spin=age*38+seed,amp=Mathf.Lerp(family==FirearmRound.Tempest ? .14f : .32f,.07f,Mathf.Clamp01(age/.28f));
+                float spin=age*38+seed,amp=Mathf.Lerp(.14f,.07f,Mathf.Clamp01(age/.28f));
                 head+=(side*Mathf.Cos(spin)+up*Mathf.Sin(spin))*amp;
             }
             AddHistory(head,path);
             Emit(head,dt);
-        }
-
-        void Steer(float dt)
-        {
-            Vector3 heading=velocity.normalized;
-            float cone=Mathf.Cos(ballistics.SeekCone*Mathf.Deg2Rad),best=float.PositiveInfinity;Vector3 bestWay=heading;
-            foreach(var enemy in AstralEnemy.Snapshot)
-            {
-                if(!enemy || !enemy.IsSpawned || enemy.Health.Value<=0) continue;
-                Vector3 offset=enemy.ClosestDamageCenter(position)-position;
-                float distance=offset.magnitude;
-                if(distance<.3f || distance>ballistics.SeekRange) continue;
-                Vector3 way=offset/distance;float facing=Vector3.Dot(way,heading);
-                if(facing<cone) continue;
-                float score=distance*(2-facing);
-                if(score<best) { best=score;bestWay=way; }
-            }
-            if(best<float.PositiveInfinity) velocity=Vector3.RotateTowards(heading,bestWay,ballistics.Seek*Mathf.Deg2Rad*dt,0)*velocity.magnitude;
         }
 
         void Emit(Vector3 head,float dt)
@@ -325,34 +280,27 @@ namespace Astral
             Vector3 back=velocity.sqrMagnitude>.01f ? -velocity.normalized : Vector3.back;
             switch(family)
             {
+                case FirearmRound.Arrow:
+                    nextEmit=Time.time+(reduced ? .06f : .02f);
+                    EnemyVfxKit.Emit(EnemyVfxKit.Fx.Mote,head+back*Random.Range(.2f,.9f)+Random.insideUnitSphere*.05f,back*1.2f+Random.insideUnitSphere*.5f,Random.Range(.3f,.65f),Random.Range(.025f,.06f),
+                        Color.Lerp(tint,Color.white,Random.value*.7f));
+                    break;
+                case FirearmRound.MarkComet:
+                    nextEmit=Time.time+(reduced ? .05f : .012f);
+                    EnemyVfxKit.Emit(EnemyVfxKit.Fx.Mote,head+Random.insideUnitSphere*.14f,back*Random.Range(1,3)+Random.insideUnitSphere*1.2f+Vector3.up*.5f,Random.Range(.35f,.7f),Random.Range(.06f,.13f),
+                        Color.Lerp(tint,new Color(1,.85f,.5f),Random.value));
+                    if(Random.value<.4f) EnemyVfxKit.Emit(EnemyVfxKit.Fx.Spark,head,back*Random.Range(3,7)+Random.insideUnitSphere*3,.18f,.04f,new Color(1,.8f,.45f));
+                    break;
                 case FirearmRound.Comet:
+                case FirearmRound.Beacon:
                     nextEmit=Time.time+(reduced ? .05f : .014f);
                     EnemyVfxKit.Emit(EnemyVfxKit.Fx.Mote,head+Random.insideUnitSphere*.08f,back*Random.Range(1,3)+Random.insideUnitSphere*.8f,Random.Range(.25f,.5f),Random.Range(.04f,.09f),
                         Color.Lerp(tint,new Color(1,.96f,.8f),Random.value));
                     if(Random.value<.3f) EnemyVfxKit.Emit(EnemyVfxKit.Fx.Spark,head,back*Random.Range(3,6)+Random.insideUnitSphere*2,.12f,.03f,new Color(1,.9f,.6f));
                     break;
-                case FirearmRound.Needle:
-                    nextEmit=Time.time+(reduced ? .04f : .012f);
-                    // Motes drift back into the tear behind the needle.
-                    for(int i=0;i<2;i++)
-                    {
-                        Vector3 off=Random.onUnitSphere*.45f;
-                        EnemyVfxKit.Emit(EnemyVfxKit.Fx.Mote,head+back*Random.Range(0,2.5f)+off,-off*2.2f,Random.Range(.25f,.45f),Random.Range(.03f,.07f),Color.Lerp(tint,Color.white,.4f));
-                    }
-                    break;
-                case FirearmRound.Swarm:
                 case FirearmRound.Tempest:
                     nextEmit=Time.time+(reduced ? .05f : .018f);
                     EnemyVfxKit.Emit(EnemyVfxKit.Fx.Mote,head,back*1.5f+Random.insideUnitSphere*.6f,Random.Range(.18f,.32f),Random.Range(.03f,.06f),Color.Lerp(tint,Color.white,Random.value*.5f));
-                    break;
-                case FirearmRound.Shrapnel:
-                    nextEmit=Time.time+(reduced ? .05f : .02f);
-                    EnemyVfxKit.Emit(EnemyVfxKit.Fx.Spark,head,back*Random.Range(2,5)+Random.insideUnitSphere*2.5f+Vector3.up,Random.Range(.12f,.3f),Random.Range(.02f,.04f),
-                        Color.Lerp(new Color(1,.85f,.5f),new Color(1,.35f,.1f),Random.value));
-                    if(!reduced && Random.value<.25f)
-                        EnemyVfxKit.Emit(EnemyVfxKit.Fx.Dust,head+back*.3f,Vector3.up*.4f+Random.insideUnitSphere*.3f,Random.Range(.4f,.7f),Random.Range(.12f,.22f),new Color(.28f,.24f,.24f,.35f));
-                    if(!reduced && Random.value<.12f)
-                        EnemyVfxKit.Emit(EnemyVfxKit.Fx.Debris,head,back*2+Random.insideUnitSphere*1.5f,.5f,.04f,new Color(.55f,.18f,.06f));
                     break;
             }
         }
@@ -366,15 +314,11 @@ namespace Astral
 
             // Trail: walk back along the drawn history up to the family's length.
             float length=TrailLength;
-            if(endedAt>=0 && family!=FirearmRound.Needle) length*=fade;
+            if(endedAt>=0) length*=fade;
             int n=BuildTrail(history,length);
-            Upload(trail,n,alpha*(family==FirearmRound.Needle && endedAt>=0 ? Mathf.Lerp(.4f,1,Mathf.Sin(now*60)*.5f+.5f) : 1));
-            if(sheath)
-            {
-                int m=BuildTrail(FirearmRules.SwarmLike(family) ? pathHistory : history,family==FirearmRound.Needle ? length : length*.6f);
-                if(family==FirearmRound.Needle && endedAt>=0) sheath.widthMultiplier=.32f*(1+(1-fade)*1.6f);
-                Upload(sheath,m,alpha*(family==FirearmRound.Needle ? .55f : .8f));
-            }
+            Upload(trail,n,alpha);
+            int m=BuildTrail(family==FirearmRound.Tempest ? pathHistory : history,length*.6f);
+            Upload(sheath,m,alpha*.8f);
 
             if(endedAt>=0) { glow.Show(head,.6f*fade,tint,fade*.6f);return; }
             float flicker=reduced ? 1 : .85f+.15f*Mathf.Sin(now*55+seed*7);
@@ -382,11 +326,14 @@ namespace Astral
             Color halo=tint;halo.a=alpha;
             switch(family)
             {
-                case FirearmRound.Needle: core.Show(head,.32f,hot,1.6f);glow.Show(head,.9f*flicker,halo,.7f);break;
-                case FirearmRound.Swarm:
+                case FirearmRound.Arrow:
+                    if(arrow) { arrow.SetPositionAndRotation(head,Quaternion.LookRotation(forward)*Quaternion.Euler(0,0,reduced ? 0 : age*540)); }
+                    core.Show(head,.16f,hot,1.3f);glow.Show(head-forward*.2f,.62f*flicker,halo,.5f);break;
+                case FirearmRound.Beacon:
+                    core.Show(head,.42f*(.85f+.25f*Mathf.Sin(now*30)),hot,1.7f);glow.Show(head,1.1f*flicker,halo,.75f);break;
+                case FirearmRound.MarkComet:
+                    core.Show(head,.6f*flicker,hot,1.8f);glow.Show(head,1.9f*flicker,halo,.8f);break;
                 case FirearmRound.Tempest: core.Show(head,.26f*flicker,hot,1.3f);glow.Show(head,.7f,halo,.55f);break;
-                case FirearmRound.Shrapnel:
-                    core.Show(head,.3f*flicker,new Color(1,.92f,.7f,alpha),1.5f);glow.Show(head,.85f*flicker,new Color(1,.45f,.15f,alpha),.7f);break;
                 default:
                     // The comet's star pulses as it twinkles.
                     float twinkle=reduced ? 1 : .8f+.35f*Mathf.Abs(Mathf.Sin(now*23+seed));

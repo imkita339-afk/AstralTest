@@ -256,6 +256,7 @@ namespace Astral
                 DrawSwordReadiness();
                 DrawImprintReadiness();
                 DrawFirearmReadiness();
+                DrawBowReadiness();
                 float cx=width*.5f,cy=height*.5f;
                 Fill(new Rect(cx-7,cy-2,14,4),Color.black);Fill(new Rect(cx-2,cy-7,4,14),Color.black);
                 Fill(new Rect(cx-5,cy-1,10,2),ink); Fill(new Rect(cx-1,cy-5,2,10),ink);
@@ -578,12 +579,13 @@ namespace Astral
                 return;
             }
             if(Player.HasFirearm) { DrawFirearmDevelopment(y);return; }
+            if(Player.HasBow) { DrawBowDevelopment(y);return; }
             if(Player.HasImprint) { DrawImprintDevelopment(y,sanctuary && RunDirector.Instance.FloorCleared);return; }
             if(Player.Form.Value==WeaponForm.Heavy && Player.Evolution.Value>=1) { DrawHammerDevelopment(y,sanctuary && RunDirector.Instance.FloorCleared);return; }
             if(!sanctuary || !RunDirector.Instance.FloorCleared) { Text(0,y,231,120,"Развитие откроется после зачистки этажа.",body);return; }
             if(Player.Evolution.Value==0)
             {
-                foreach(var w in Session.Catalog.Weapons.Where(w=>w.Form!=WeaponForm.Core))
+                foreach(var w in Session.Catalog.Weapons.Where(w=>AstralPlayer.StartingForm(w.Form)))
                 {
                     bool unlocked=Session.Victories>=w.UnlockVictories;
                     if(Click(new Rect(0,y,242,48),unlocked ? w.DisplayName : w.DisplayName+" · побед: "+w.UnlockVictories,false,unlocked)) Player.ChooseForm(w.Form);
@@ -685,7 +687,7 @@ namespace Astral
             if(Click(new Rect(190,78,154,40),"Гравимолот",adminTab==1)) adminTab=1;
             if(Click(new Rect(352,78,154,40),"Меч и катаны",adminTab==2)) { adminTab=2;adminMessage=""; }
             if(Click(new Rect(514,78,154,40),"Печатник",adminTab==3)) { adminTab=3;adminMessage=""; }
-            if(Click(new Rect(676,78,156,40),"Огнестрел",adminTab==4)) { adminTab=4;adminMessage=""; }
+            if(Click(new Rect(676,78,156,40),"Луки",adminTab==4)) { adminTab=4;adminMessage=""; }
             if(adminTab==4) { DrawFirearmAdmin();GUI.EndGroup();return; }
             if(adminTab==3) { DrawImprintAdmin();GUI.EndGroup();return; }
             if(adminTab==1) { DrawHammerAdmin();GUI.EndGroup();return; }

@@ -4,27 +4,21 @@ using UnityEngine;
 namespace Astral
 {
     public enum FirearmModel : byte { Carbine, Singularity, Squall, Buckshot }
-    // How a round travels. One family per line of the tree: II and its III share it.
-    // Comet: I Карабин. Needle: II Упор (its III, Сингулярность, is the hitscan Rift with the same piercing).
-    // Swarm: II Манёвр; its III, Шквал, fires Tempest bursts: the middle round flies straight, the outer two
-    // bow out in a random plane and converge on it at the aim point.
-    // Shrapnel: II Сближение; its III, Картечь, fires Beam: short instant laser pellets.
-    public enum FirearmRound : byte { Comet, Needle, Rift, Swarm, Shrapnel, Tempest, Beam }
+    // How a round travels.
+    // Comet: II Карабин (MarkComet is its charged shot). Rift: III Сингулярность, hitscan and piercing.
+    // Tempest: III Шквал bursts: the middle round flies straight, the outer two bow out in a random plane and
+    // converge on it at the aim point. Beam: III Картечь, short instant laser pellets.
+    // Arrow, Beacon and StarRay belong to the bows (BowRules).
+    public enum FirearmRound : byte { Comet, Rift, Tempest, Beam, MarkComet, Arrow, Beacon, StarRay }
 
     public readonly struct RoundBallistics
     {
         public readonly float Speed,Gravity,Radius;
         // Pierce: extra bodies a round passes through; each next one takes PierceFactor of the previous damage.
-        public readonly int Pierce,Ricochets;
-        public readonly float PierceFactor,RicochetSpeed;
-        // Swarm: seeks the nearest body inside a cone, turning at most Seek degrees per second.
-        public readonly float Seek,SeekCone,SeekRange;
-        public RoundBallistics(float speed,float gravity,float radius,int pierce=0,float pierceFactor=1,int ricochets=0,float ricochetSpeed=1,
-            float seek=0,float seekCone=0,float seekRange=0)
-        {
-            Speed=speed;Gravity=gravity;Radius=radius;Pierce=pierce;PierceFactor=pierceFactor;Ricochets=ricochets;RicochetSpeed=ricochetSpeed;
-            Seek=seek;SeekCone=seekCone;SeekRange=seekRange;
-        }
+        public readonly int Pierce;
+        public readonly float PierceFactor;
+        public RoundBallistics(float speed,float gravity,float radius,int pierce=0,float pierceFactor=1)
+        { Speed=speed;Gravity=gravity;Radius=radius;Pierce=pierce;PierceFactor=pierceFactor; }
         public bool Hitscan => Speed<=0;
     }
     // III Шквал: an outer round flies a quadratic arc from the muzzle to the aim point, bowing out by Bow at its middle,
@@ -45,7 +39,7 @@ namespace Astral
         public Vector3 At(float t) { float u=1-t;return u*u*From+2*u*t*Control+t*t*To; }
         public Vector3 Heading(float t) { Vector3 d=2*(1-t)*(Control-From)+2*t*(To-Control);return d.sqrMagnitude>.0001f ? d.normalized : (To-From).normalized; }
     }
-    // Stage II choice of the carbine. Each one leads to its stage III gun.
+    // Which stage III gun the carbine became; its handling bonus comes with the gun.
     public enum FirearmTuning : byte { None, Brace, Maneuver, Close }
 
     public readonly struct FirearmSpec
@@ -97,83 +91,82 @@ namespace Astral
             FirearmTuning.Close => FirearmModel.Buckshot,
             _ => FirearmModel.Carbine
         };
-        public static string TuningName(FirearmTuning tuning) => tuning switch
-        {
-            FirearmTuning.Brace => "Упор",
-            FirearmTuning.Maneuver => "Манёвр",
-            FirearmTuning.Close => "Сближение",
-            _ => ""
-        };
         public static string TuningHint(FirearmTuning tuning) => tuning switch
         {
-            FirearmTuning.Brace => "Стой в прицеле 0,25 с — разброс меньше на 45%. Ведёт к «Сингулярности».",
-            FirearmTuning.Maneuver => "В прицеле сохраняешь 90% скорости вместо 70%. Ведёт к «Шквалу».",
-            FirearmTuning.Close => "Прицел сводится за 0,12 с вместо 0,25 с. Ведёт к «Картечи».",
+            FirearmTuning.Brace => "Стой в прицеле 0,25 с — разброс меньше на 45%.",
+            FirearmTuning.Maneuver => "В прицеле сохраняешь 95% скорости.",
+            FirearmTuning.Close => "Прицел сводится за 0,12 с.",
             _ => ""
         };
-        public static string Label(int tier,FirearmTuning tuning)
+        public static string Label(int tier,FirearmTuning tuning) => tier>=3 ? "III · "+For(ModelFor(tier,tuning)).Name : "II · Карабин";
+        public static FirearmRound RoundFor(int tier,FirearmTuning tuning) => tier<3 ? FirearmRound.Comet : tuning switch
         {
-            if(tier>=3) return "III · "+For(ModelFor(tier,tuning)).Name;
-            if(tier==2) return "II · Карабин · "+TuningName(tuning);
-            return "I · Карабин";
-        }
-        public static FirearmRound RoundFor(int tier,FirearmTuning tuning)
-        {
-            if(tier<2) return FirearmRound.Comet;
-            return tuning switch
-            {
-                FirearmTuning.Brace => tier>=3 ? FirearmRound.Rift : FirearmRound.Needle,
-                FirearmTuning.Maneuver => tier>=3 ? FirearmRound.Tempest : FirearmRound.Swarm,
-                FirearmTuning.Close => tier>=3 ? FirearmRound.Beam : FirearmRound.Shrapnel,
-                _ => FirearmRound.Comet
-            };
-        }
+            FirearmTuning.Brace => FirearmRound.Rift,
+            FirearmTuning.Maneuver => FirearmRound.Tempest,
+            FirearmTuning.Close => FirearmRound.Beam,
+            _ => FirearmRound.Comet
+        };
         public static readonly RoundBallistics CometRound=new RoundBallistics(64,2.4f,.16f);
-        public static readonly RoundBallistics NeedleRound=new RoundBallistics(150,0,.1f,pierce:1,pierceFactor:.6f);
         public static readonly RoundBallistics RiftRound=new RoundBallistics(0,0,.14f,pierce:1,pierceFactor:.6f);
-        public static readonly RoundBallistics SwarmRound=new RoundBallistics(56,0,.15f,seek:150,seekCone:24,seekRange:16);
-        public static readonly RoundBallistics ShrapnelRound=new RoundBallistics(46,7.5f,.13f,ricochets:1,ricochetSpeed:.72f);
         public static readonly RoundBallistics TempestRound=new RoundBallistics(58,0,.16f);
         public static readonly RoundBallistics BeamRound=new RoundBallistics(0,0,.12f);
-        public static bool SwarmLike(FirearmRound round) => round==FirearmRound.Swarm || round==FirearmRound.Tempest;
+        public static readonly RoundBallistics ArrowRound=new RoundBallistics(66,5,.16f);
+        public static readonly RoundBallistics BeaconRound=new RoundBallistics(38,4,.3f);
         public static RoundBallistics Ballistics(FirearmRound round) => round switch
         {
-            FirearmRound.Needle => NeedleRound,
             FirearmRound.Rift => RiftRound,
-            FirearmRound.Swarm => SwarmRound,
-            FirearmRound.Shrapnel => ShrapnelRound,
             FirearmRound.Tempest => TempestRound,
-            FirearmRound.Beam => BeamRound,
+            FirearmRound.Beam or FirearmRound.StarRay => BeamRound,
+            FirearmRound.Arrow => ArrowRound,
+            FirearmRound.Beacon => BeaconRound,
             _ => CometRound
+        };
+
+        // Special attacks (right button, or right after a dash for Шквал).
+        // Карабин · Кометная метка: a charged comet leaves a smouldering mark; the next own hit on that enemy blows it up.
+        public const float MarkCharge=.8f,MarkCost=24,MarkCooldown=5,MarkTime=6,MarkFactor=1.3f,MarkRadius=3.4f;
+        public static readonly DamageFormula MarkBlast=new DamageFormula(18,gravis:.6f,lux:.6f);
+        // Шквал · Перекрёстный огонь: the star echo left at the start of a dash fires with the hero.
+        public const float EchoTime=1.4f,EchoReachMin=4;
+        // Картечь · Отбой: a tap of the right button throws a wide fan and steps the hero back.
+        public const float RepelTap=.2f,RepelCost=20,RepelCooldown=4.5f,RepelAngle=44,RepelReach=7.5f,RepelPush=3.6f,RepelPushTime=.26f,RepelStep=11,RepelStepTime=.3f,RepelMaxBody=1.6f;
+        public const int RepelRays=13;
+        public static string SpecialName(FirearmModel model) => model switch
+        {
+            FirearmModel.Singularity => "Слияние", FirearmModel.Squall => "Перекрёстный огонь", FirearmModel.Buckshot => "Отбой", _ => "Кометная метка"
+        };
+        public static string SpecialHint(FirearmModel model) => model switch
+        {
+            FirearmModel.Singularity => "Удержи ПКМ — остаток магазина объединяется в один мощный Разлом.",
+            FirearmModel.Squall => "Выстрели сразу после рывка: герой и его эхо в точке старта бьют очередями в одну точку. Обе тратят патроны.",
+            FirearmModel.Buckshot => "Коротко нажми ПКМ — широкий веер лучей отбросит лёгких врагов, а отдача сдвинет героя назад.",
+            _ => "Держи прицел до заряда и стреляй: комета оставит метку. Следующее попадание по врагу взорвёт её и заденет соседей."
         };
         public static string RoundName(FirearmRound round) => round switch
         {
-            FirearmRound.Needle => "Игла разлома",
             FirearmRound.Rift => "Разлом",
-            FirearmRound.Swarm => "Рой",
-            FirearmRound.Shrapnel => "Осколки",
             FirearmRound.Tempest => "Вихрь",
             FirearmRound.Beam => "Лучи",
+            FirearmRound.MarkComet => "Кометная метка",
+            FirearmRound.Arrow => "Стрела",
+            FirearmRound.Beacon => "Маячок",
+            FirearmRound.StarRay => "Звёздный луч",
             _ => "Комета"
         };
         public static string RoundHint(FirearmRound round) => round switch
         {
-            FirearmRound.Needle => "Сверхбыстрая игла пробивает первую цель: вторая получает 60% урона.",
             FirearmRound.Rift => "Мгновенный разрыв пространства: попадание сразу, пробивает первую цель, вторая получает 60%.",
-            FirearmRound.Swarm => "Пули вьются спиралью и доворачивают к ближайшему врагу в конусе 24°.",
-            FirearmRound.Shrapnel => "Тяжёлые раскалённые осколки один раз рикошетят от стен и пола.",
             FirearmRound.Tempest => "Очередь из трёх: средняя пуля летит прямо, две крайние расходятся дугами и сходятся с ней в точке прицела.",
             FirearmRound.Beam => "Веер мгновенных лазерных лучей на короткой дистанции: попадание сразу, без полёта.",
             _ => "Звёздная комета: быстрый снаряд с лёгким снижением на дальней дистанции."
         };
         public static Color RoundTint(FirearmRound round) => round switch
         {
-            FirearmRound.Needle => new Color(.8f,.6f,1),
             FirearmRound.Rift => new Color(.74f,.52f,1),
-            FirearmRound.Swarm => new Color(.42f,.96f,.9f),
-            FirearmRound.Shrapnel => new Color(1,.56f,.32f),
             FirearmRound.Tempest => new Color(.42f,.96f,.9f),
             FirearmRound.Beam => new Color(1,.38f,.3f),
+            FirearmRound.MarkComet => new Color(1,.5f,.24f),
+            FirearmRound.Arrow or FirearmRound.Beacon or FirearmRound.StarRay => new Color(.7f,.6f,1),
             _ => new Color(1,.78f,.46f)
         };
         public static Color Tint(FirearmModel model) => model switch

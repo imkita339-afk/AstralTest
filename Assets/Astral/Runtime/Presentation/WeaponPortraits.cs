@@ -44,6 +44,11 @@ namespace Astral
             var part=firearmPackage.transform.Find(name);
             return part ? Get("firearm-"+name,part.gameObject,firearmMaterial) : null;
         }
+        internal static Texture Bow(BowStage stage)
+        {
+            var model=NebulaHeroVisual.BowModelFor(stage,out var material);
+            return model ? Get("bow-"+stage,model,material) : null;
+        }
         internal static Texture Hammer(GravihammerAsset spec,HammerBranch branch,HammerMastery mastery)
         {
             if(!spec) return null;

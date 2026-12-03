@@ -195,24 +195,25 @@ namespace Astral
             }
             var distanceField=new float[nx+1,nz+1];
             for(int gx=0;gx<=nx;gx++) for(int gz=0;gz<=nz;gz++) distanceField[gx,gz]=LandscapeDistance(new Vector3(minX+gx*step,0,minZ+gz*step));
+            surfVertices.Clear();surfDistance.Clear();surfLight.Clear();surfTriangles.Clear();
             // Clip the surface to the continuous field so cliffs and shader veils share a smooth edge.
             for(int x=0;x<nx;x++) for(int z=0;z<nz;z++)
             {
                 Vector3 a=new Vector3(minX+x*step,0,minZ+z*step);
                 var corners=new[]{a,a+Vector3.forward*step,a+new Vector3(step,0,step),a+Vector3.right*step};
                 var distances=new[]{distanceField[x,z],distanceField[x,z+1],distanceField[x+1,z+1],distanceField[x+1,z]};
-                var polygon=new List<Vector3>();var cuts=new List<Vector3>();
+                var polygon=new List<Vector3>();var cuts=new List<Vector3>();var inland=new List<float>();
                 for(int i=0;i<4;i++)
                 {
                     Vector3 p=corners[i],q=corners[(i+1)%4];float dp=distances[i],dq=distances[(i+1)%4];
-                    if(dp<0) polygon.Add(p);
+                    if(dp<0) { polygon.Add(p);inland.Add(-dp); }
                     if((dp<0)!=(dq<0))
                     {
-                        Vector3 cut=Vector3.Lerp(p,q,dp/(dp-dq));polygon.Add(cut);cuts.Add(cut);
+                        Vector3 cut=Vector3.Lerp(p,q,dp/(dp-dq));polygon.Add(cut);cuts.Add(cut);inland.Add(0);
                     }
                 }
                 if(polygon.Count<3) continue;
-                Polygon(polygon);
+                Polygon(polygon);AddSurf(polygon,inland);
                 for(int i=0;i<polygon.Count;i++)
                 {
                     Vector3 p=polygon[i],q=polygon[(i+1)%polygon.Count];
@@ -223,6 +224,7 @@ namespace Astral
             var mesh=new Mesh{name="Continuous winding landscape",indexFormat=UnityEngine.Rendering.IndexFormat.UInt32};combinedMeshes.Add(mesh);
             mesh.SetVertices(vertices);mesh.SetTriangles(triangles,0);mesh.SetNormals(normals);mesh.SetTangents(tangents);mesh.SetUVs(0,uvs);mesh.SetColors(colors);mesh.RecalculateBounds();
             var go=new GameObject("Open biome terrain");go.transform.SetParent(generated,false);
+            BuildSurf();
             var material=TerrainMaterialFor(primaryBiome ? primaryBiome : biome);
             terrainLive=material;
             if(!MixedBiomes)

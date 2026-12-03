@@ -21,7 +21,8 @@ namespace Astral
             WeaponForm.Twin => "Две кометы: быстрые короткие удары с обеих сторон.",
             WeaponForm.Emitter => "Дальний луч. Тратит Поток, бьёт первого на линии.",
             WeaponForm.Aegis => "Широкий орбитальный взмах; усиленный удар даёт защиту и парирование.",
-            WeaponForm.Firearm => "Карабин на 7 патронов. ПКМ — прицел. Дальше — Сингулярность, Шквал или Картечь.",
+            WeaponForm.Firearm => "Карабин на 7 патронов. Дальше — Сингулярность, Шквал или Картечь.",
+            WeaponForm.Bow => "Натяни и отпусти тетиву. Дальше — другие луки или карабин.",
             WeaponForm.Imprint => "Ставит печати до 5 м: срабатывают под врагом. Дальше — линии, проходы или муляжи.",
             _ => "Базовый клинок."
         };
@@ -33,13 +34,14 @@ namespace Astral
             WeaponForm.Emitter => new Color(.48f,1,.78f),
             WeaponForm.Aegis => new Color(1,.84f,.42f),
             WeaponForm.Firearm => new Color(1,.78f,.46f),
+            WeaponForm.Bow => BowRules.Tint(BowStage.Star),
             WeaponForm.Imprint => new Color(.74f,.5f,1),
             _ => new Color(.8f,.8f,.9f)
         };
 
         Texture StartingWeaponPicture(WeaponForm form) => form switch
         {
-            WeaponForm.Firearm => WeaponPortraits.Firearm(FirearmModel.Carbine),
+            WeaponForm.Bow => WeaponPortraits.Bow(BowStage.Star),
             WeaponForm.Heavy => WeaponPortraits.Hammer(Player.HammerSpec,HammerBranch.Universal,HammerMastery.None),
             WeaponForm.Sword => WeaponPortraits.Sword(Player.Blade,1),
             WeaponForm.Imprint => WeaponPortraits.Imprint(Player.ImprintSpec,1,ImprintBranch.None),
@@ -58,7 +60,7 @@ namespace Astral
             float age=Time.unscaledTime-weaponChoiceShownAt,appear=Gentle ? 1 : Mathf.SmoothStep(0,1,age/.45f);
             var before=GUI.color;
             Fill(new Rect(0,0,width,height),new Color(.02f,.015f,.045f,.72f*appear));
-            var weapons=Session.Catalog.Weapons.Where(w=>w && w.Form!=WeaponForm.Core).ToArray();
+            var weapons=Session.Catalog.Weapons.Where(w=>w && AstralPlayer.StartingForm(w.Form)).ToArray();
             float gap=18,cardW=Mathf.Min(232,(width-64-gap*(weapons.Length-1))/Mathf.Max(1,weapons.Length)),total=weapons.Length*cardW+(weapons.Length-1)*gap,x0=width*.5f-total*.5f,y0=height*.5f-170;
             GUI.color=before*new Color(1,1,1,appear);
             var title=new GUIStyle(heading){alignment=TextAnchor.MiddleCenter,fontSize=40};
@@ -90,6 +92,8 @@ namespace Astral
                     GUI.Label(new Rect(card.x+6,card.y+4-lift*6,40,36),"I",weaponCardStage);
                 }
                 else GUI.Label(new Rect(emblem.x-40,emblem.y-24,80,48),"I",weaponCardStage);
+                // The longest word has to fit on one line.
+                FitName(weaponCardTitle,weapon.DisplayName.Split(' ').OrderByDescending(s=>s.Length).First(),card.width-32,24);
                 GUI.Label(new Rect(card.x+14,card.y+132-lift*6,card.width-28,64),weapon.DisplayName,weaponCardTitle);
                 GUI.Label(new Rect(card.x+18,card.y+196-lift*6,card.width-36,96),WeaponPitch(weapon.Form),weaponCardBody);
                 string footer=unlocked ? (over ? "Нажми, чтобы взять" : "Доступно") : "Побед для открытия: "+weapon.UnlockVictories;

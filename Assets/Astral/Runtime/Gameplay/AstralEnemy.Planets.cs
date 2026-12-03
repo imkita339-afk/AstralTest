@@ -11,6 +11,8 @@ namespace Astral
             public int Item,Epoch;
             public float Until,Amount;
             public Vector3 Direction;
+            // Set by a weapon: no planet has to stay active for it.
+            public bool Weapon;
         }
         readonly List<PlanetControl> planetSlows=new List<PlanetControl>();
         PlanetControl planetFear,planetKnockback;
@@ -32,7 +34,7 @@ namespace Astral
                 return 1-slow;
             }
         }
-        bool PlanetControlValid(PlanetControl status) => status!=null && Time.time<status.Until && status.Source && status.Source.IsPlanetSourceActive(status.Item,status.Epoch);
+        bool PlanetControlValid(PlanetControl status) => status!=null && Time.time<status.Until && status.Source && (status.Weapon || status.Source.IsPlanetSourceActive(status.Item,status.Epoch));
         public void ApplyPlanetSlow(AstralPlayer source,int item,int epoch,float amount,float duration)
         {
             if(!IsServer || !IsSpawned || Health.Value<=0 || !source || !source.IsPlanetSourceActive(item,epoch)) return;
@@ -53,6 +55,16 @@ namespace Astral
             if(direction.sqrMagnitude<.01f) direction=source.transform.forward;
             CancelAttack();nextPositionAt=0;
             planetKnockback=new PlanetControl{Source=source,Item=item,Epoch=epoch,Until=Time.time+duration,Direction=direction.normalized,Amount=distance/Mathf.Max(.05f,duration)};
+        }
+        // Картечь · Отбой: light enemies only, and the shove ends by itself.
+        internal void WeaponShove(AstralPlayer source,float distance,float duration,float largestBody)
+        {
+            if(!IsServer || !IsSpawned || Health.Value<=0 || Boss.Value || IsBoss || InDrillCombo || TrainingTarget.Value || !controller || !controller.enabled && !HasDistributedBody) return;
+            if(Spec.Role==EnemyRole.Warden || Spec.BodySize>largestBody) return;
+            Vector3 direction=Vector3.ProjectOnPlane((HasDistributedBody ? ClosestDamageCenter(source.transform.position) : transform.position)-source.transform.position,Vector3.up);
+            if(direction.sqrMagnitude<.01f) direction=source.transform.forward;
+            CancelAttack();nextPositionAt=0;
+            planetKnockback=new PlanetControl{Source=source,Weapon=true,Until=Time.time+duration,Direction=direction.normalized,Amount=distance/Mathf.Max(.05f,duration)};
         }
         // Runs on the server before the attack state machine. It never teleports or writes a transform.
         bool TickPlanetControl()

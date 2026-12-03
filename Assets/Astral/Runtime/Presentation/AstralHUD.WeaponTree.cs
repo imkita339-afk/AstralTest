@@ -90,22 +90,30 @@ namespace Astral
                     }
                     break;
                 }
+                case WeaponForm.Bow:
                 case WeaponForm.Firearm:
                 {
-                    int root=TreeAdd(WeaponPortraits.Firearm(FirearmModel.Carbine),-1,"Карабин","7 патронов, ПКМ — прицел",
-                        "Карабин на 7 патронов. ПКМ — прицел. Ветка II задаёт настройку и снаряд, III — пробуждённый ствол.",FirearmRules.Tint(FirearmModel.Carbine),null,
-                        ()=>Player.TryAdminEquipFirearm(1,FirearmTuning.None,out adminMessage));
-                    if(carried && tier<=1) current=root;
+                    // One line: the carbine is the third stage II choice of the bow.
+                    int Bow(BowStage stage,int parent)
+                    {
+                        int node=TreeAdd(WeaponPortraits.Bow(stage),parent,BowRules.Name(stage),BowRules.Caption(stage),BowRules.Detail(stage),BowRules.Tint(stage),
+                            parent<0 ? null : new Action(()=>Player.ChooseBowStage(stage)),()=>Player.TryAdminEquipBow(stage,out adminMessage));
+                        if(Player.HasBow && Player.BowNode.Value==stage) current=node;
+                        return node;
+                    }
+                    int root=Bow(BowStage.Star,-1);
+                    int volley=Bow(BowStage.Volley,root);
+                    Bow(BowStage.Barrier,volley);Bow(BowStage.Well,volley);Bow(BowStage.Glade,volley);
+                    Bow(BowStage.Chase,Bow(BowStage.Hail,root));
+                    int carbine=TreeAdd(WeaponPortraits.Firearm(FirearmModel.Carbine),root,"Карабин","Кометная метка",
+                        FirearmDetail(2,FirearmTuning.None),FirearmRules.Tint(FirearmModel.Carbine),Player.ChooseCarbine,()=>Player.TryAdminEquipFirearm(2,FirearmTuning.None,out adminMessage));
+                    if(Player.HasFirearm) current=carbine;
                     foreach(var tuning in new[]{FirearmTuning.Brace,FirearmTuning.Maneuver,FirearmTuning.Close})
                     {
                         var chosen=tuning;var model=FirearmRules.ModelFor(3,tuning);
-                        var second=FirearmRules.RoundFor(2,tuning);var third=FirearmRules.RoundFor(3,tuning);
-                        int branch=TreeAdd(WeaponPortraits.Firearm(model),root,FirearmRules.TuningName(tuning),"Снаряд: "+FirearmRules.RoundName(second),
-                            FirearmRules.TuningHint(tuning)+"\n"+FirearmRules.RoundHint(second)+"\nВедёт к «"+FirearmRules.For(model).Name+"».",FirearmRules.Tint(model),
-                            ()=>Player.ChooseFirearmTuning(chosen),()=>Player.TryAdminEquipFirearm(2,chosen,out adminMessage));
-                        int leaf=TreeAdd(WeaponPortraits.Firearm(model),branch,FirearmRules.For(model).Name,"Снаряд: "+FirearmRules.RoundName(third),
-                            FirearmRules.RoundHint(third),FirearmRules.Tint(model),Player.MasterWeapon,()=>Player.TryAdminEquipFirearm(3,chosen,out adminMessage));
-                        if(carried && tier>=2 && Player.GunTuning.Value==tuning) current=tier>=3 ? leaf : branch;
+                        int leaf=TreeAdd(WeaponPortraits.Firearm(model),carbine,FirearmRules.For(model).Name,FirearmRules.SpecialName(model),FirearmDetail(3,tuning),FirearmRules.Tint(model),
+                            ()=>Player.ChooseFirearmTuning(chosen),()=>Player.TryAdminEquipFirearm(3,chosen,out adminMessage));
+                        if(Player.HasFirearm && tier>=3 && Player.GunTuning.Value==tuning) current=leaf;
                     }
                     break;
                 }
@@ -217,6 +225,8 @@ namespace Astral
             bool compact=rowH<150;
             float nodeH=Mathf.Min(rowH-(compact ? 14 : 30),compact ? 100 : 200);
             float nodeW=Mathf.Min(slot-12,compact ? 262 : 290);
+            // Wide trees (the bow line) have no room for text beside the picture.
+            bool narrow=compact && nodeW<170;
             var rects=new Rect[weaponTree.Count];
             for(int i=0;i<weaponTree.Count;i++)
             {
@@ -272,7 +282,17 @@ namespace Astral
                 Fill(shown,new Color(.035f,.026f,.068f,.97f*alpha));
                 Fill(new Rect(shown.x,shown.y,shown.width,shown.height*.5f),WithAlpha(n.Hue,(n.Closed ? .02f : .06f+.06f*lift+(n.Current ? .05f : 0))*appear));
                 GUI.color=before*new Color(1,1,1,alpha);
-                if(compact)
+                if(narrow)
+                {
+                    GUI.Label(new Rect(shown.x+4,shown.y+1,30,22),Roman(n.Depth+1),treeBadge);
+                    float artH=shown.height-44;
+                    var pic=new Rect(shown.x+4,shown.y+3,shown.width-8,artH);
+                    if(n.Picture) GUI.DrawTexture(pic,n.Picture,ScaleMode.ScaleToFit,true);
+                    FitName(treeName,n.Name,shown.width-8,15);
+                    GUI.Label(new Rect(shown.x+2,pic.yMax-2,shown.width-4,24),n.Name,treeName);
+                    GUI.Label(new Rect(shown.x,shown.yMax-22,shown.width,20),TreeStateLabel(n,mode,over),treeState);
+                }
+                else if(compact)
                 {
                     float art=shown.height-14;
                     var pic=new Rect(shown.x+6,shown.y+7,art*1.12f,art);

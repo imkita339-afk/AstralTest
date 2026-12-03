@@ -53,6 +53,7 @@ namespace Astral.Editor
             new(Root+"Resources/CemeteryPolish/",9000),
             // Weapons
             new(Root+"Resources/Firearms/",10000,true),
+            new(Root+"Resources/Bows/",10000,true),
             new(Root+"Art/Weapons/Imprint/",7000,true),
             new(Root+"Art/Weapons/OneHanded/",6000,true),
             new(Root+"Art/Weapons/GravihammerProgression/",9000),

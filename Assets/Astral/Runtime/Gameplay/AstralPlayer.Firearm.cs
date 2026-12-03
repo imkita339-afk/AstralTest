@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Astral
 {
-    // Carbine branch: I Карабин -> II tuning (Упор / Манёвр / Сближение) -> III Сингулярность / Шквал / Картечь.
+    // Carbine branch of the bow: II Карабин -> III Сингулярность / Шквал / Картечь.
     // Magazines and reloads are server state; the owner reads input, aim and spread and asks the server to fire.
     // Rounds are projectiles (AstralPlayer.FirearmRounds.cs), one flight family per line of the tree;
     // III Сингулярность (rift) and III Картечь (short lasers) are hitscan. The gun fires in every room, like melee.
@@ -18,9 +18,11 @@ namespace Astral
 
         public bool HasFirearm => Form.Value==WeaponForm.Firearm;
         const int FirearmTuningCode=-8;
+        // Bows and guns share the magazine, its reload and the round simulation.
+        public bool UsesMagazine => HasFirearm || HasBow;
         public void ChooseFirearmTuning(FirearmTuning tuning) => EvolveServerRpc(FirearmTuningCode,(int)tuning);
         public FirearmModel GunModel => FirearmRules.ModelFor(Evolution.Value,GunTuning.Value);
-        public FirearmSpec Gun => FirearmRules.For(GunModel);
+        public FirearmSpec Gun => HasBow ? BowRules.For(BowNode.Value) : FirearmRules.For(GunModel);
         public bool GunReloading => GunReloadEnds.Value>0;
         public float GunReloadProgress => !GunReloading ? 1 : Mathf.Clamp01(1-(float)(GunReloadEnds.Value-CombatTime)/Mathf.Max(.01f,Gun.Reload));
         public float GunInterval => Gun.Interval/((1+FirearmRules.RatePerReson*Stats.Reson)*PlanetOrdinaryRate);
@@ -28,16 +30,21 @@ namespace Astral
 
         // Owner-side input state (also read by the HUD and the hero visual of the local player).
         bool gunAiming,gunAimToggle,gunCharging;
+        float gunTapAt=-1;
         float gunAimSince,gunStillSince,gunRightDown=-1,gunChargeBegan,gunLocalNext,gunLastShot=-10;
         public bool FirearmAiming => HasFirearm && gunAiming;
         public bool FirearmCharging => HasFirearm && gunCharging;
         public float FirearmCharge => gunCharging ? Mathf.Clamp01((Time.time-gunChargeBegan)/FirearmRules.MergeCharge) : 0;
+        // Карабин: how far the next aimed comet is charged into a marking one.
+        public float CometCharge => HasFirearm && GunModel==FirearmModel.Carbine && gunAiming && SpecialReady && Flow.Value>=FirearmRules.MarkCost
+            ? Mathf.Clamp01((Time.time-gunAimSince)/FirearmRules.MarkCharge) : 0;
         public float FirearmRecentShot => Time.time-gunLastShot;
         // A gun is light: no forward carry, only a small slowdown while aiming or right after a shot.
         public float FirearmMoveFactor
         {
             get
             {
+                if(HasBow) return BowMoveFactor;
                 if(!HasFirearm) return 1;
                 if(gunCharging) return FirearmRules.MergeMove;
                 bool maneuver=GunTuning.Value==FirearmTuning.Maneuver && Evolution.Value>=2;
@@ -91,6 +98,21 @@ namespace Astral
             }
             else { gunAimToggle=false;gunCharging=false;gunRightDown=-1; }
             bool aiming=singularity ? gunAimToggle : rightHeld;
+            // Картечь: a tap instead of a hold throws the enemies back (Отбой).
+            if(GunModel==FirearmModel.Buckshot)
+            {
+                if(Input.GetMouseButtonDown(1)) gunTapAt=Time.time;
+                if(Input.GetMouseButtonUp(1) && gunTapAt>=0)
+                {
+                    if(Time.time-gunTapAt<=FirearmRules.RepelTap && SpecialReady && Flow.Value>=FirearmRules.RepelCost && GunAmmo.Value>0 && !GunReloading)
+                    {
+                        Vector3 aim=orbitCamera.WeaponSightline(GunEye,spec.MaxRange);
+                        Motor.Surge(-Vector3.ProjectOnPlane(aim,Vector3.up).normalized*FirearmRules.RepelStep,FirearmRules.RepelStepTime);
+                        gunLastShot=Time.time;GunRepelServerRpc(aim);
+                    }
+                    gunTapAt=-1;
+                }
+            }
             if(aiming && !gunAiming) gunAimSince=Time.time;
             gunAiming=aiming;
             Vector3 planar=Motor.Velocity;planar.y=0;
@@ -104,13 +126,16 @@ namespace Astral
             {
                 gunLocalNext=Time.time+GunInterval;gunLastShot=Time.time;
                 Vector3 aim=orbitCamera.WeaponSightline(GunEye,spec.MaxRange,out float focus);
-                GunFireServerRpc(aim,FirearmSpread,(uint)Random.Range(1,int.MaxValue),focus);
+                bool marking=CometCharge>=1;
+                if(marking) gunAimSince=Time.time;
+                GunFireServerRpc(aim,FirearmSpread,(uint)Random.Range(1,int.MaxValue),focus,marking);
             }
         }
         void SuppressFirearmInput()
         {
             if(gunCharging && IsSpawned) GunChargeServerRpc(false);
-            gunCharging=false;gunAiming=false;gunRightDown=-1;
+            gunCharging=false;gunAiming=false;gunRightDown=-1;gunTapAt=-1;
+            SuppressBowInput();
             if(orbitCamera) orbitCamera.AimFov=0;
         }
         void CancelLocalFirearmCharge()
@@ -121,14 +146,14 @@ namespace Astral
 
         // ---------------- server ----------------
         float gunServerNext,gunServerCharge=-1;
-        FirearmModel gunServerModel;bool gunServerArmed;
+        int gunServerModel;bool gunServerArmed;
         readonly Dictionary<ulong,float> gunStaggered=new Dictionary<ulong,float>();
 
         void TickFirearm()
         {
-            TickGunRounds(Time.deltaTime);
-            if(!HasFirearm) { gunServerArmed=false;gunServerCharge=-1;return; }
-            var model=GunModel;
+            TickGunRounds(Time.deltaTime);TickBow();
+            if(!UsesMagazine) { gunServerArmed=false;gunServerCharge=-1;return; }
+            int model=HasBow ? 100 : (int)GunModel;
             if(!gunServerArmed || model!=gunServerModel)
             {
                 // A new gun arrives loaded.
@@ -143,29 +168,52 @@ namespace Astral
             GunReloadEnds.Value=CombatTime+Gun.Reload;gunServerCharge=-1;
         }
         void CancelGunCharge() => gunServerCharge=-1;
-        bool GunAllowed => IsServer && HasFirearm && Health.Value>0 && RunDirector.Instance && !RunDirector.Ended(RunDirector.Instance.Phase.Value);
+        bool GunAllowed => IsServer && UsesMagazine && Health.Value>0 && RunDirector.Instance && !RunDirector.Ended(RunDirector.Instance.Phase.Value);
         static bool ValidAim(Vector3 aim) => float.IsFinite(aim.x) && float.IsFinite(aim.y) && float.IsFinite(aim.z) && aim.sqrMagnitude>=.01f && aim.sqrMagnitude<=4;
 
         [ServerRpc] void GunReloadServerRpc()
         {
-            if(HasFirearm && Health.Value>0 && GunAmmo.Value<Gun.Magazine) StartGunReload();
+            if(UsesMagazine && Health.Value>0 && GunAmmo.Value<Gun.Magazine) StartGunReload();
         }
         [ServerRpc] void GunChargeServerRpc(bool begin)
         {
             gunServerCharge=begin && HasFirearm && GunModel==FirearmModel.Singularity && GunAmmo.Value>=2 && !GunReloading ? Time.time : -1;
         }
-        [ServerRpc] void GunFireServerRpc(Vector3 aim,float spread,uint seed,float focus)
+        [ServerRpc] void GunFireServerRpc(Vector3 aim,float spread,uint seed,float focus,bool marking)
         {
             // A little tolerance: owner and server clocks see the same interval with network jitter.
-            if(!GunAllowed || Time.time<gunServerNext || GunAmmo.Value<=0 || GunReloading || !ValidAim(aim)) return;
+            if(!GunAllowed || !HasFirearm || Time.time<gunServerNext || GunAmmo.Value<=0 || GunReloading || !ValidAim(aim)) return;
             var spec=Gun;
             gunServerNext=Time.time+GunInterval*.9f;gunServerCharge=-1;
             NotePlanetAim(aim);MarkAction();
             spread=Mathf.Clamp(float.IsFinite(spread) ? spread : 0,0,12);
             focus=Mathf.Clamp(float.IsFinite(focus) ? focus : spec.MaxRange,1,spec.MaxRange);
             int rounds=Mathf.Min(spec.Burst,GunAmmo.Value);
-            var planetAttack=BeginPlanetAttack(false,aim);
-            if(FirearmRules.RoundFor(Evolution.Value,GunTuning.Value)==FirearmRound.Tempest) StartCoroutine(TempestBurst(aim.normalized,spread,seed,focus,rounds,spec.BurstStep,planetAttack));
+            marking&=GunModel==FirearmModel.Carbine && SpecialReady && Flow.Value>=FirearmRules.MarkCost;
+            bool crossfire=GunModel==FirearmModel.Squall && Time.time<echoUntil && GunAmmo.Value>rounds;
+            float cost=marking ? FirearmRules.MarkCost : 0;
+            if(marking) { Flow.Value-=cost;StartSpecialCooldown(FirearmRules.MarkCooldown); }
+            var planetAttack=BeginPlanetAttack(marking || crossfire,aim,cost);
+            if(marking)
+            {
+                GunAmmo.Value--;
+                Vector3 line=aim.normalized;
+                GunShotClientRpc(GunEye,line,(byte)GunModel,(byte)FirearmRound.MarkComet,false);
+                LaunchGunRound(new GunVolley{Pellets=1,PelletCap=1,Origin=GunEye,PlanetAttack=planetAttack,Leaves=WeaponMarkKind.Comet,Move=DamageMove.Special},
+                    FirearmRound.MarkComet,GunEye,line,spec.Shot.Evaluate(Stats)*FirearmRules.MarkFactor,seed);
+                if(GunAmmo.Value<=0) StartGunReload();
+            }
+            else if(GunModel==FirearmModel.Squall)
+            {
+                StartCoroutine(TempestBurst(aim.normalized,spread,seed,focus,rounds,spec.BurstStep,planetAttack,GunEye));
+                if(crossfire)
+                {
+                    // The echo fires the rest of the burst from where the dash began, into the same aim point.
+                    Vector3 target=GunEye+aim.normalized*Mathf.Max(FirearmRules.EchoReachMin,focus),way=target-echoEye;
+                    echoUntil=0;GunEchoClientRpc(echoEye,way.normalized,false);
+                    StartCoroutine(TempestBurst(way.normalized,spread*.5f,seed+31337,Mathf.Min(way.magnitude,spec.MaxRange),Mathf.Min(spec.Burst,GunAmmo.Value-rounds),spec.BurstStep,planetAttack,echoEye));
+                }
+            }
             else if(rounds>1) StartCoroutine(GunBurst(aim.normalized,spread,seed,rounds,spec.BurstStep,planetAttack));
             else FireRound(aim.normalized,spread,seed,planetAttack);
         }
@@ -181,9 +229,9 @@ namespace Astral
         }
         // III Шквал: one scattered line per burst. The middle round flies straight along it; the outer two bow out
         // to opposite sides of a plane picked at random for this burst and meet the middle one at the aim point.
-        IEnumerator TempestBurst(Vector3 aim,float spread,uint seed,float focus,int rounds,float step,PlanetAttack planetAttack)
+        IEnumerator TempestBurst(Vector3 aim,float spread,uint seed,float focus,int rounds,float step,PlanetAttack planetAttack,Vector3 origin)
         {
-            var model=GunModel;
+            var model=GunModel;bool echo=(origin-GunEye).sqrMagnitude>1;
             var rng=new System.Random((int)(seed&0x7fffffff));
             Vector3 line=Scatter(aim,spread,rng);
             focus=Mathf.Max(FirearmRules.TempestFocusMin,focus);
@@ -200,14 +248,13 @@ namespace Astral
                 Vector3 offset=bow*(sides[Mathf.Min(i,2)]*reach);
                 // Bowing into the floor ends the round on it: the lower arc stays flatter.
                 if(offset.y<0) offset.y*=.5f;
-                FireTempestRound(line,focus,offset,(uint)rng.Next(1,int.MaxValue),planetAttack);
+                FireTempestRound(echo ? origin : GunEye,line,focus,offset,(uint)rng.Next(1,int.MaxValue),planetAttack);
                 if(i<rounds-1) yield return new WaitForSeconds(step);
             }
         }
-        void FireTempestRound(Vector3 line,float focus,Vector3 bow,uint seed,PlanetAttack planetAttack)
+        void FireTempestRound(Vector3 origin,Vector3 line,float focus,Vector3 bow,uint seed,PlanetAttack planetAttack)
         {
             var spec=Gun;var model=GunModel;
-            Vector3 origin=GunEye;
             float perRound=spec.Shot.Evaluate(Stats);
             GunAmmo.Value--;
             GunShotClientRpc(origin,line,(byte)model,(byte)FirearmRound.Tempest,false);
@@ -239,17 +286,16 @@ namespace Astral
                 var volley=new GunVolley{Pellets=spec.Pellets,PelletCap=spec.PelletCap,Origin=origin,PlanetAttack=planetAttack};
                 for(int p=0;p<spec.Pellets;p++)
                 {
-                    if(family==FirearmRound.Beam) FireBeam(volley,origin,Scatter(aim,spread,rng),perRound);
+                    if(family==FirearmRound.Beam) FireBeam(volley,family,origin,Scatter(aim,spread,rng),perRound,spec.MaxRange);
                     else LaunchGunRound(volley,family,origin,Scatter(aim,spread,rng),perRound,(uint)rng.Next(1,int.MaxValue));
                 }
             }
             if(GunAmmo.Value<=0) StartGunReload();
         }
-        // III Картечь: every pellet is an instant short laser. It stops at the first wall or body.
-        void FireBeam(GunVolley volley,Vector3 origin,Vector3 direction,float damage)
+        // III Картечь and the rays of III Колодец: an instant laser that stops at the first wall or body. Returns the body.
+        AstralEnemy FireBeam(GunVolley volley,FirearmRound family,Vector3 origin,Vector3 direction,float damage,float reach)
         {
             var spec=Gun;var ballistics=FirearmRules.BeamRound;
-            float reach=spec.MaxRange;
             Vector3 wallNormal=Vector3.zero;
             int count=Physics.RaycastNonAlloc(origin,direction,gunRayHits,reach,GunWorldMask,QueryTriggerInteraction.Ignore);
             for(int h=0;h<count;h++)
@@ -267,15 +313,16 @@ namespace Astral
                 float at=Mathf.Clamp(Vector3.Dot(contact-origin,direction),0,reach);
                 if(at<along || !target) { along=at;target=enemy; }
             }
-            if(!target) { GunBeamClientRpc(origin,end,wallNormal,default,false,false,false);return; }
+            if(!target) { GunBeamClientRpc((byte)family,origin,end,wallNormal,default,false,false,false);return null; }
             Vector3 point=origin+direction*along;
             bool counted=StrikeGunVolley(volley,spec,target,point,damage,along,out bool first);
-            GunBeamClientRpc(origin,point,Vector3.zero,counted ? new WeaponContact(target,point) : default,true,counted,first);
+            GunBeamClientRpc((byte)family,origin,point,Vector3.zero,counted ? new WeaponContact(target,point) : default,true,counted,first);
+            return target;
         }
-        [ClientRpc] void GunBeamClientRpc(Vector3 origin,Vector3 end,Vector3 wallNormal,WeaponContact struck,bool body,bool counted,bool first)
+        [ClientRpc] void GunBeamClientRpc(byte family,Vector3 origin,Vector3 end,Vector3 wallNormal,WeaponContact struck,bool body,bool counted,bool first)
         {
             Vector3 muzzle=heroVisual ? heroVisual.FirearmMuzzle(origin) : origin;
-            Color tint=FirearmRules.RoundTint(FirearmRound.Beam);tint.a=PlanetVfxStyle.Opacity(this);
+            Color tint=RoundTint((FirearmRound)family);
             FirearmRoundVfx.Beam(muzzle,end,wallNormal,tint,body,counted);
             if(!counted) return;
             if(first) GameplayAudio.Play(GameSound.Hit,NetworkObjectId,end,IsOwner);
@@ -342,11 +389,13 @@ namespace Astral
         {
             var gun=(FirearmModel)model;
             GameplayAudio.Play(GameSound.Pulse,NetworkObjectId,origin,IsOwner,merged ? 1.4f : gun==FirearmModel.Squall ? .7f : gun==FirearmModel.Buckshot ? 1.15f : 1);
-            if(heroVisual) heroVisual.FirearmRecoil(merged ? 1.4f : gun==FirearmModel.Buckshot ? 1.2f : gun==FirearmModel.Squall ? .5f : .8f);
+            // The echo of Шквал fires from its own place: no recoil in the hero's hands.
+            bool held=(origin-GunEye).sqrMagnitude<6;
+            if(heroVisual && held) heroVisual.FirearmRecoil(merged ? 1.4f : gun==FirearmModel.Buckshot ? 1.2f : gun==FirearmModel.Squall ? .5f : .8f);
             Vector3 muzzle=heroVisual ? heroVisual.FirearmMuzzle(origin) : origin;
-            Color tint=FirearmRules.RoundTint((FirearmRound)family);tint.a=PlanetVfxStyle.Opacity(this);
+            Color tint=RoundTint((FirearmRound)family);
             FirearmRoundVfx.MuzzleFlash(this,(FirearmRound)family,muzzle,direction,tint,merged);
-            if(IsOwner && orbitCamera && orbitCamera.Target==transform && !AstralSession.Instance.ReducedEffects)
+            if(IsOwner && held && orbitCamera && orbitCamera.Target==transform && !AstralSession.Instance.ReducedEffects)
             {
                 orbitCamera.Shake(merged ? .16f : gun==FirearmModel.Buckshot ? .1f : gun==FirearmModel.Singularity ? .07f : .04f,.12f,-direction);
                 // A light gun barely climbs; the view settles back by itself before the next shot.
@@ -370,11 +419,11 @@ namespace Astral
         public bool TryAdminEquipFirearm(int tier,FirearmTuning tuning,out string message)
         {
             if(!CanUseAdminPanel) { message="Только хозяин экспедиции.";return false; }
-            if(tier<1 || tier>3 || tier>1 && tuning==FirearmTuning.None) { message="Выбери ступень и настройку.";return false; }
+            if(tier<2 || tier>3 || tier==3 && tuning==FirearmTuning.None) { message="Выбери ступень.";return false; }
             if(Form.Value==WeaponForm.Heavy) CancelHammerCombat();
             if(HasSword) ResetSwordCombat();
             Technique.Value=WeaponTechnique.Strike;
-            GunTuning.Value=tier>1 ? tuning : FirearmTuning.None;
+            GunTuning.Value=tier>2 ? tuning : FirearmTuning.None;
             Form.Value=WeaponForm.Firearm;Evolution.Value=tier;serverNextAttack=0;gunServerNext=0;gunServerArmed=false;
             message="Экипировано: "+FirearmRules.Label(tier,GunTuning.Value)+". Закрой F1 для боя.";
             return true;

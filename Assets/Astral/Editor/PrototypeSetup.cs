@@ -45,6 +45,7 @@ namespace Astral.Editor
             EnsureSword(catalog);
             EnsureImprint(catalog);
             EnsureFirearmContent(catalog);
+            EnsureBowContent(catalog);
             if(!catalog.HeroAppearance)
             {
                 catalog.HeroAppearance=MakeHeroAppearance();EditorUtility.SetDirty(catalog);

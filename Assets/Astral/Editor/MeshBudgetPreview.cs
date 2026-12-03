@@ -21,6 +21,7 @@ namespace Astral.Editor
             (R+"Resources/MushroomEye/MushroomEye.fbx",R+"Resources/MushroomEye/MushroomEye.mat"),
             (R+"Resources/CoilRobot/CoilRobot.fbx",R+"Resources/CoilRobot/CoilRobot.mat"),
             (R+"Resources/Firearms/Firearms.fbx",R+"Resources/Firearms/Firearms.mat"),
+            (R+"Resources/Bows/Bows.fbx",R+"Resources/Bows/BowsA.mat"),
             (R+"Resources/CemeteryEnemies/energy-cube.prefab",null),
             (R+"Art/Enemies/Cemetery/v2/Archive/flying-star.prefab",null),
             (R+"Resources/CemeteryEnemies/star-slime.prefab",null),

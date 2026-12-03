@@ -32,7 +32,7 @@ namespace Astral
         public readonly NetworkVariable<WeaponForm> Form=new NetworkVariable<WeaponForm>();
         public readonly NetworkVariable<WeaponTechnique> Technique=new NetworkVariable<WeaponTechnique>();
         public WeaponTechnique ActiveTechnique => Evolution.Value>=2 ? Technique.Value : WeaponTechnique.Strike;
-        public DamageFormula WeaponImpact(bool alternate) => HasSword ? SwordFormula(alternate) : Form.Value==WeaponForm.Imprint ? SealFormula : HasFirearm ? Gun.Shot : CombatDamage.Weapon(Weapon.Damage,ActiveTechnique,alternate);
+        public DamageFormula WeaponImpact(bool alternate) => HasSword ? SwordFormula(alternate) : Form.Value==WeaponForm.Imprint ? SealFormula : UsesMagazine ? Gun.Shot : CombatDamage.Weapon(Weapon.Damage,ActiveTechnique,alternate);
         public readonly NetworkVariable<int> Evolution=new NetworkVariable<int>();
         public readonly List<InventoryItem> Inventory=new List<InventoryItem>();
         public GraphResult Build { get; private set; }=new GraphResult();
@@ -184,9 +184,11 @@ namespace Astral
         public bool CanChooseWeaponAtStart => Evolution.Value==0 && Health.Value>0 && RunDirector.Instance && RunDirector.Instance.IsSpawned &&
             RunDirector.Instance.Floor.Value.Stage==0 && RunDirector.Instance.Floor.Value.LocalFloor==1 && !RunDirector.Ended(RunDirector.Instance.Phase.Value);
         public bool WeaponUnlocked(WeaponAsset weapon) => weapon && weapon.Form!=WeaponForm.Core && weapon.UnlockVictories<=(IsServer ? reportedVictories : AstralSession.Instance.Victories);
+        // The carbine is not a start: it grows out of the bow at stage II.
+        public static bool StartingForm(WeaponForm form) => form!=WeaponForm.Core && form!=WeaponForm.Firearm;
         bool EquipStartingWeapon(WeaponForm form)
         {
-            if(!CanChooseWeaponAtStart || form==WeaponForm.Core || !Enum.IsDefined(typeof(WeaponForm),form)) return false;
+            if(!CanChooseWeaponAtStart || !StartingForm(form) || !Enum.IsDefined(typeof(WeaponForm),form)) return false;
             var weapon=Catalog.Weapon(form);
             if(!weapon || weapon.Form!=form || weapon.UnlockVictories>reportedVictories) return false;
             if(form==WeaponForm.Heavy && !HammerSpec) return false;
@@ -194,7 +196,7 @@ namespace Astral
             if(form==WeaponForm.Imprint && !ImprintSpec) return false;
             if(HasSword) ResetSwordCombat();
             ResetImprint();ImprintPath.Value=ImprintBranch.None;
-            GunTuning.Value=FirearmTuning.None;gunServerArmed=false;
+            GunTuning.Value=FirearmTuning.None;ResetBow();
             if(Form.Value==WeaponForm.Heavy) CancelHammerCombat();
             Technique.Value=WeaponTechnique.Strike;
             if(form==WeaponForm.Heavy) { HammerSpecialization.Value=HammerBranch.Universal;HammerTechnique.Value=HammerMastery.None; }
@@ -218,13 +220,13 @@ namespace Astral
                 return;
             }
             if(run.Phase.Value!=RunPhase.Sanctuary || !run.FloorCleared) return;
-            if(Evolution.Value==0 && form>0 && Enum.IsDefined(typeof(WeaponForm),form))
+            if(Evolution.Value==0 && form>0 && Enum.IsDefined(typeof(WeaponForm),form) && StartingForm((WeaponForm)form))
             {
                 var weapon=Catalog.Weapon((WeaponForm)form);
                 if(weapon.Form!=(WeaponForm)form || weapon.UnlockVictories>reportedVictories) return;
                 if(weapon.Form==WeaponForm.Imprint && !ImprintSpec) return;
                 ResetImprint();ImprintPath.Value=ImprintBranch.None;
-                GunTuning.Value=FirearmTuning.None;gunServerArmed=false;
+                GunTuning.Value=FirearmTuning.None;ResetBow();
                 Form.Value=(WeaponForm)form; Evolution.Value=1;
             }
             else if(Evolution.Value==1 && run.Sector.Value>=2 && Form.Value==WeaponForm.Heavy && form==-4 &&
@@ -233,12 +235,17 @@ namespace Astral
             else if(Evolution.Value==1 && run.Sector.Value>=2 && Form.Value==WeaponForm.Imprint && form==ImprintBranchCode &&
                 (choice==(int)ImprintBranch.Threshold || choice==(int)ImprintBranch.Decoy))
             { ResetImprint();ImprintPath.Value=(ImprintBranch)choice;Evolution.Value=2; }
-            else if(Evolution.Value==1 && run.Sector.Value>=2 && HasFirearm && form==FirearmTuningCode &&
+            else if(HasBow && form==BowStageCode && choice>=0 && choice<=(int)BowStage.Glade && BowRules.Tier((BowStage)choice)==Evolution.Value+1 &&
+                BowRules.Parent((BowStage)choice)==BowNode.Value && run.Sector.Value>=Evolution.Value+1)
+            { ResetBow();BowNode.Value=(BowStage)choice;Evolution.Value++; }
+            else if(HasBow && form==CarbineCode && Evolution.Value==1 && run.Sector.Value>=2)
+            { ResetBow();GunTuning.Value=FirearmTuning.None;Form.Value=WeaponForm.Firearm;Evolution.Value=2; }
+            else if(HasFirearm && form==FirearmTuningCode && Evolution.Value==2 && run.Sector.Value>=3 &&
                 choice>=(int)FirearmTuning.Brace && choice<=(int)FirearmTuning.Close)
-            { gunServerCharge=-1;GunTuning.Value=(FirearmTuning)choice;Evolution.Value=2; }
-            else if(Evolution.Value==1 && run.Sector.Value>=2 && Form.Value!=WeaponForm.Heavy && Form.Value!=WeaponForm.Imprint && !HasFirearm && form==-1 && Enum.IsDefined(typeof(WeaponTechnique),choice))
+            { gunServerCharge=-1;ResetBow();GunTuning.Value=(FirearmTuning)choice;Evolution.Value=3; }
+            else if(Evolution.Value==1 && run.Sector.Value>=2 && Form.Value!=WeaponForm.Heavy && Form.Value!=WeaponForm.Imprint && !UsesMagazine && form==-1 && Enum.IsDefined(typeof(WeaponTechnique),choice))
             { Technique.Value=(WeaponTechnique)choice;Evolution.Value=2; }
-            else if(Evolution.Value==2 && Form.Value!=WeaponForm.Heavy && run.Sector.Value>=3 && form==-2) { ResetImprint();Evolution.Value=3; }
+            else if(Evolution.Value==2 && Form.Value!=WeaponForm.Heavy && !UsesMagazine && run.Sector.Value>=3 && form==-2) { ResetImprint();Evolution.Value=3; }
             else if(Evolution.Value==2 && Form.Value==WeaponForm.Heavy && run.Sector.Value>=3 && form==-3 && ValidHammerMastery((HammerMastery)choice,HammerSpecialization.Value))
             { CancelHammerCombat();HammerTechnique.Value=(HammerMastery)choice;Evolution.Value=3; }
         }
@@ -285,6 +292,7 @@ namespace Astral
             else if(HasSword) ReadSwordInput();
             else if(Form.Value==WeaponForm.Imprint) ReadImprintInput();
             else if(HasFirearm) ReadFirearmInput();
+            else if(HasBow) ReadBowInput();
             else if(Input.GetMouseButton(0) && Time.time>=nextAttack)
             {
                 nextAttack=Time.time+Weapon.Interval/((1+Stats[AttributeKind.Reson]*StarProgression.AttackPerPoint)*PlanetOrdinaryRate);
@@ -294,7 +302,7 @@ namespace Astral
                     heroVisual.WeaponGesture(aim,-3.25f,.11f);
                 AttackServerRpc(aim,false);ApplyFormWeight(aim,false);
             }
-            if(Form.Value!=WeaponForm.Heavy && !HasSword && Form.Value!=WeaponForm.Imprint && !HasFirearm && Input.GetMouseButtonDown(1))
+            if(Form.Value!=WeaponForm.Heavy && !HasSword && Form.Value!=WeaponForm.Imprint && !UsesMagazine && Input.GetMouseButtonDown(1))
             {
                 if(Evolution.Value>=3)
                 {
@@ -311,21 +319,21 @@ namespace Astral
         }
         void ApplyGravity()
         {
-            var input=default(MotorInput);
+            var input=new MotorInput{Hover=WellActive};
             DriveSwordMovement(ref input);
             Motor.Tick(input,Catalog.MoveSpeed,Catalog.SprintMultiplier,Catalog.JumpHeight,Catalog.DashSpeed,Catalog.DashCooldown,Time.deltaTime);
         }
         void Move()
         {
             Vector3 forward=orbitCamera.Forward,right=Vector3.Cross(Vector3.up,forward);
-            var input=new MotorInput{Move=forward*Input.GetAxisRaw("Vertical")+right*Input.GetAxisRaw("Horizontal"),Sprint=Input.GetKey(KeyCode.LeftShift),JumpPressed=Input.GetKeyDown(KeyCode.Space),JumpHeld=Input.GetKey(KeyCode.Space),DashPressed=Input.GetKeyDown(KeyCode.LeftControl)};
+            var input=new MotorInput{Move=forward*Input.GetAxisRaw("Vertical")+right*Input.GetAxisRaw("Horizontal"),Sprint=Input.GetKey(KeyCode.LeftShift),JumpPressed=Input.GetKeyDown(KeyCode.Space),JumpHeld=Input.GetKey(KeyCode.Space),DashPressed=Input.GetKeyDown(KeyCode.LeftControl),Hover=WellActive};
             float speed=Catalog.MoveSpeed*(1+Stats[AttributeKind.Reson]*StarProgression.MovePerPoint)*HammerMoveFactor*PlanetMoveMultiplier*ImprintHasteFactor*FirearmMoveFactor*MeleeMoveFactor;
             TickWeaponWeight();
             bool thrust=DriveSwordMovement(ref input);
             Motor.Tick(input,speed,Catalog.SprintMultiplier,Catalog.JumpHeight,Catalog.DashSpeed,Catalog.DashCooldown,Time.deltaTime);
             Vector3 movement=Motor.Velocity;movement.y=0;
             // A drawn gun keeps the hero square to the camera, so strafing reads as aiming.
-            Vector3 look=Input.GetMouseButton(0) || Input.GetMouseButton(1) || HammerBusy || HasFirearm ? forward : movement;
+            Vector3 look=Input.GetMouseButton(0) || Input.GetMouseButton(1) || HammerBusy || UsesMagazine ? forward : movement;
             if(thrust || HasSword && Sword.Value.Action==SwordAction.Slash) look=Vector3.ProjectOnPlane(Sword.Value.Aim,Vector3.up);
             if(look.sqrMagnitude>.01f) transform.rotation=Quaternion.Slerp(transform.rotation,Quaternion.LookRotation(look),1-Mathf.Exp(-18*Time.deltaTime));
         }
@@ -333,7 +341,7 @@ namespace Astral
         {
             if(!IsSpawned || !IsOwner || Health.Value<=0) return;
             PlayOwnMovement(GameSound.Dash);
-            CancelLocalFirearmCharge();
+            CancelLocalFirearmCharge();WeaponDashLocal();
             DashServerRpc(Motor.DashDirection,orbitCamera ? orbitCamera.Forward : transform.forward);
         }
         [ServerRpc] void DashServerRpc(Vector3 direction,Vector3 aim)
@@ -342,7 +350,7 @@ namespace Astral
                 direction.sqrMagnitude>2 || aim.sqrMagnitude>2) return;
             // A dash keeps a held weapon charge (sword, hammer); it still cancels a committed swing.
             if(Hammer.Value.Action!=HammerAction.Charge) InterruptHammer();
-            CancelGunCharge();
+            CancelGunCharge();WeaponDashServer(direction);
             serverNextDash=Time.time+Catalog.DashCooldown; invulnerableUntil=Time.time+.16f;MarkAction();TriggerDashItems();
             BeginBattleDash(direction,aim);
             RemoteMovementSoundClientRpc(GameSound.Dash,255);
@@ -402,7 +410,7 @@ namespace Astral
         }
         [ServerRpc] void AttackServerRpc(Vector3 aim,bool alternate)
         {
-            if(Form.Value==WeaponForm.Heavy || HasSword || Form.Value==WeaponForm.Imprint || HasFirearm) return;
+            if(Form.Value==WeaponForm.Heavy || HasSword || Form.Value==WeaponForm.Imprint || UsesMagazine) return;
             if(Health.Value<=0 || Time.time<serverNextAttack || RunDirector.Instance.Phase.Value!=RunPhase.Combat) return;
             if(!float.IsFinite(aim.x) || !float.IsFinite(aim.y) || !float.IsFinite(aim.z) || aim.sqrMagnitude<.01f || aim.sqrMagnitude>4) return;
             NotePlanetAim(aim);

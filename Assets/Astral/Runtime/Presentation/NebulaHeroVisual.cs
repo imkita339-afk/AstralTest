@@ -201,6 +201,7 @@ namespace Astral
             TickHammerPresentation(time);
             TickSwordPresentation();
             TickFirearmPresentation();
+            TickBowPresentation();
             TickImprintPresentation(time);
             float spacing=Appearance.TrailSpacing*(1+Mathf.Clamp01(speed/12)*Appearance.TrailStretch);
             motionTrail.Tick(bodyRoot.position,transform.forward,measuredVelocity,spacing,Appearance.TrailSoftness,deltaTime);
@@ -376,6 +377,7 @@ namespace Astral
         {
             DisposeDeath();
             DisposeImprint();
+            DisposeBow();
             if(motor) { motor.Jumped-=OnJump;motor.Landed-=OnLand;motor.Dashed-=OnDash; }
             if(footIK) footIK.FootPlanted-=OnFootPlant;
             if(orbitMesh) { if(Application.isPlaying) Destroy(orbitMesh);else DestroyImmediate(orbitMesh); }

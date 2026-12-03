@@ -96,10 +96,13 @@ namespace Astral
             hands[0].position=gunHolder.TransformPoint(new Vector3(0,.03f,gunFronts[index]*.48f));
         }
         internal void FirearmRecoil(float amount) => gunRecoil=Mathf.Max(gunRecoil,Mathf.Clamp(amount,0,1.6f));
-        internal Vector3 FirearmMuzzle(Vector3 fallback)
+        // Where a shot from this eye point leaves the weapon. A shot from elsewhere (the echo of Шквал) keeps its own origin.
+        internal Vector3 FirearmMuzzle(Vector3 eye)
         {
-            if(!gunHolder || !gunHolder.gameObject.activeInHierarchy || gunShown<0) return fallback;
-            return gunHolder.TransformPoint(gunMuzzles[gunShown]);
+            Vector3 muzzle=eye;
+            if(bowHolder && bowHolder.gameObject.activeInHierarchy) muzzle=bowHolder.TransformPoint(Vector3.forward*.3f);
+            else if(gunHolder && gunHolder.gameObject.activeInHierarchy && gunShown>=0) muzzle=gunHolder.TransformPoint(gunMuzzles[gunShown]);
+            return (muzzle-eye).sqrMagnitude>6.5f ? eye : muzzle;
         }
     }
 }

@@ -10,6 +10,8 @@ namespace Astral
         // The body is positioned by an attack this frame (sword lunge): gravity must not
         // accumulate underneath it, or the stored fall speed releases all at once afterwards.
         public bool Suspended;
+        // Held aloft by an attack (III Колодец): full rise, then a slow drift down. Steering stays.
+        public bool Hover;
     }
     [RequireComponent(typeof(CharacterController))]
     public sealed class CharacterMotor : MonoBehaviour
@@ -132,7 +134,8 @@ namespace Astral
             Vector3 travel=planar+(Dashing ? Vector3.zero : SurgeVelocity());
             if(Grounded && travel.sqrMagnitude>.001f) travel=Vector3.ProjectOnPlane(travel,GroundNormal).normalized*travel.magnitude;
             float gravity=Profile.Gravity;
-            if(vertical<0) gravity*=Profile.FallMultiplier;
+            if(input.Hover) { if(vertical<0) { gravity*=.12f;vertical=Mathf.Max(vertical,-1.4f); } }
+            else if(vertical<0) gravity*=Profile.FallMultiplier;
             else if(!input.JumpHeld) gravity*=Profile.LowJumpMultiplier;
             else if(Mathf.Abs(vertical)<1.8f) gravity*=.75f;
             if(Dashing) gravity*=Profile.DashGravity;

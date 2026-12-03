@@ -174,8 +174,13 @@ namespace Astral
             SyncTerrainEffects();
             TickLiquidProbe();
             BlendZoneAtmosphere();
-            if(boundaryLive && AstralSession.Instance) boundaryLive.SetFloat("_Motion",AstralSession.Instance.ReducedEffects ? 0 : 1);
-            if(AstralSession.Instance) foreach(var zoneWall in boundaryZoneLive) if(zoneWall) zoneWall.SetFloat("_Motion",AstralSession.Instance.ReducedEffects ? 0 : 1);
+            if(AstralSession.Instance)
+            {
+                float motion=AstralSession.Instance.ReducedEffects ? 0 : 1;
+                if(boundaryLive) boundaryLive.SetFloat("_Motion",motion);
+                if(sealLive) sealLive.SetFloat("_Motion",motion);
+                if(surfLive) surfLive.SetFloat("_Motion",motion);
+            }
             if(Camera.main)
             {
                 Camera.main.farClipPlane=170;

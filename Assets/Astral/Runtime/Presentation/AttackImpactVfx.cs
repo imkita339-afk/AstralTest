@@ -39,6 +39,7 @@ namespace Astral
             Core.WeaponForm.Emitter => new Color(.55f,1,.82f),
             Core.WeaponForm.Aegis => new Color(1,.86f,.5f),
             Core.WeaponForm.Imprint => new Color(.74f,.5f,1),
+            Core.WeaponForm.Bow => new Color(.7f,.6f,1),
             _ => new Color(.92f,.68f,.42f)
         };
 
