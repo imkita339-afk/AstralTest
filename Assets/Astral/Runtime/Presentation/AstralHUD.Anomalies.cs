@@ -20,21 +20,21 @@ namespace Astral
             {
                 case AnomalyMode.Skirmish:
                     if(s.Lines>0) { cue="Глаза вспыхнули · уйди с узкой линии";color=new Color(.72f,.74f,1f); }
-                    else if(s.Lunge!=0) { cue="Выпад Пасти · уйди с полосы";color=new Color(.55f,.88f,1f); }
+                    else if(s.Lunge!=0) { cue="Выпад Vorat · уйди с полосы";color=new Color(.55f,.88f,1f); }
                     else cue="Они прикрывают друг друга";
                     break;
-                case AnomalyMode.Carve: cue=s.SlamAt>0 ? "Перекошенный чертит шов · отойди от белой полосы" : "Перекошенный идёт к проходу";color=new Color(1,.96f,.88f);break;
+                case AnomalyMode.Carve: cue=s.SlamAt>0 ? "Delin чертит шов · отойди от белой полосы" : "Delin идёт к проходу";color=new Color(1,.96f,.88f);break;
                 case AnomalyMode.Ignite:
                     bool hunted=s.AimAt>0 && s.Aim==hero;
-                    cue=!s.Dark ? "Шов горит" : s.Lines>0 ? "Линия выпущена · уйди с неё" : hunted ? "Смотрящий целится в тебя · проведи линию через тёмный шов" :
-                        s.AimAt>0 ? "Смотрящий целится в другого героя" : "Шов тёмный · его зажжёт линия Смотрящего";
+                    cue=!s.Dark ? "Шов горит" : s.Lines>0 ? "Линия выпущена · уйди с неё" : hunted ? "Intuetur целится в тебя · проведи линию через тёмный шов" :
+                        s.AimAt>0 ? "Intuetur целится в другого героя" : "Шов тёмный · его зажжёт линия Intuetur";
                     if(s.Dark) cue+=" · линий: "+(s.Volleys+(s.Lines>0 ? 1 : 0));
                     color=hunted ? new Color(1,.8f,.5f) : new Color(.74f,.76f,1f);break;
                 case AnomalyMode.Mark:
-                    cue=s.Phase==1 ? "Смотрящий ставит двойника за швом" : mine ? (s.Phase==4 ? "Кольцо на тебе · встань за оба шва от Пасти" : "Кольцо на тебе · встань за шов от Пасти") : "Кольцо ведёт другого героя";
+                    cue=s.Phase==1 ? "Intuetur ставит двойника за швом" : mine ? (s.Phase==4 ? "Кольцо на тебе · встань за оба шва от Vorat" : "Кольцо на тебе · встань за шов от Vorat") : "Кольцо ведёт другого героя";
                     color=mine && s.Phase>1 ? new Color(1,.8f,.5f) : new Color(.74f,.76f,1f);break;
                 case AnomalyMode.Charge: cue=now<s.RushAt ? "Двойник стоит · уйди с широкой полосы" : "РЫВОК";color=new Color(.55f,.9f,1f);break;
-                case AnomalyMode.Rest: cue="Пасть осела · открыты её горло и Смотрящий";color=new Color(1,.84f,.6f);break;
+                case AnomalyMode.Rest: cue="Vorat без сил · открыты горло Vorat и Intuetur";color=new Color(1,.84f,.6f);break;
                 case AnomalyMode.Open: cue="ВСЕ ТРОЕ ОТКРЫТЫ · они отбиваются";color=new Color(1,.86f,.5f);break;
                 case AnomalyMode.Turn: cue="Защита меняется";break;
                 case AnomalyMode.Finale: cue="Связь рвётся";color=new Color(1,.86f,.5f);break;
@@ -51,7 +51,7 @@ namespace Astral
             if(!lead) return false;
             PrepareBossStyles();
             if(near && introducedBoss!=lead.NetworkObjectId)
-            { introducedBoss=lead.NetworkObjectId;introAt=Time.unscaledTime;BossName="Аномалии";BossTitle="Перекошенный · Смотрящий · Пасть";karaxBoss=true; }
+            { introducedBoss=lead.NetworkObjectId;introAt=Time.unscaledTime;BossName="Творцы";BossTitle="Delin · Intuetur · Vorat";karaxBoss=true; }
             DrawBossIntro();
             float a=anomalyAlpha;
             if(a<=.01f) return true;
@@ -102,7 +102,6 @@ namespace Astral
             GUI.color=new Color(tint.r,tint.g,tint.b,a);GUI.Label(name,AnomalyArena.Names[i],anomalyName);
             // Open, guarded or standing on the mark: the word, the outline and the colour say it together.
             string tag=floor ? "НА ОТМЕТКЕ" : guarded ? "ЗАЩИЩЁН −80%" : bare ? "ОТКРЫТ" : null;
-            if(i==2 && tag!=null) tag=floor ? "НА ОТМЕТКЕ" : guarded ? "ЗАЩИЩЕНА −80%" : "ОТКРЫТА";
             if(tag!=null)
             {
                 Color c=floor ? new Color(.92f,.92f,1f) : guarded ? shield : gold;

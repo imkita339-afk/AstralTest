@@ -292,7 +292,7 @@ namespace Astral
                     break;
                 case AnomalyEvent.Eyes:
                     PlayAt(AnomalyAudio.Eyes,point,1,1);
-                    if(s.Phase==1 && s.Charge==0) AnomalyFeed.Post("Двойник остался за швом · Пасть бросится на него",Dusk);
+                    if(s.Phase==1 && s.Charge==0) AnomalyFeed.Post("Двойник остался за швом · Vorat бросится на него",Dusk);
                     break;
                 case AnomalyEvent.Rush: PlayAt(AnomalyAudio.Howl,point,1,1.15f);Shake(.08f,.5f,point,26);break;
                 case AnomalyEvent.Lunge: PlayAt(AnomalyAudio.Howl,point,.55f,1.7f);break;
@@ -300,9 +300,9 @@ namespace Astral
                 case AnomalyEvent.Lit:
                     PlayAt(AnomalyAudio.Break,point,.7f,1.35f);PlayAt(AnomalyAudio.Rip,point,.7f,1.3f);
                     arena?.AlongSeam(s,value,12,5);Shake(.08f,.3f,point,24);
-                    AnomalyFeed.Post("Шов горит · теперь Пасть может его прорвать",Bone);
+                    AnomalyFeed.Post("Шов горит · теперь Vorat может его прорвать",Bone);
                     break;
-                case AnomalyEvent.Dark: AnomalyFeed.Post("Шов остался тёмным · Пасть пройдёт сквозь него",new Color(1,.62f,.5f));break;
+                case AnomalyEvent.Dark: AnomalyFeed.Post("Шов остался тёмным · Vorat пройдёт сквозь него",new Color(1,.62f,.5f));break;
                 case AnomalyEvent.Slash:
                     PlayAt(AnomalyAudio.Rip,point,.8f,1.25f);arena?.Burst(point+Vector3.up*.3f,Bone,18,5);Shake(.06f,.2f,point,14);break;
                 case AnomalyEvent.Bite:
@@ -312,7 +312,7 @@ namespace Astral
                     arena?.AlongSeam(s,value,12,8);Shake(.2f,.5f,point,28);
                     break;
                 case AnomalyEvent.Miss:
-                    AnomalyFeed.Post(value==3 ? "Шов уцелел · связка начнётся заново" : value==4 ? "Нужны оба шва одним рывком" : "Пасть не прорвала шов · он остался на месте",new Color(1,.62f,.5f));
+                    AnomalyFeed.Post(value==3 ? "Шов уцелел · связка начнётся заново" : value==4 ? "Нужны оба шва одним рывком" : "Шов не прорван · он остался на месте",new Color(1,.62f,.5f));
                     break;
                 case AnomalyEvent.Open:
                     PlayAt(AnomalyAudio.Break,point,1,1);
@@ -328,7 +328,7 @@ namespace Astral
                     AnomalyFeed.Post(value==2 ? "Теперь и кольцо идёт за героем · встань за шов" : value==3 ? "Два шва в соседних проходах · два рывка" : "Два шва в одном проходе · один рывок",Dusk);
                     break;
                 case AnomalyEvent.Floor: PlayAt(AnomalyAudio.Thread,point,.5f,.7f);break;
-                case AnomalyEvent.Restore: AnomalyFeed.Post("Перекошенный режет оба шва снова",Bone);break;
+                case AnomalyEvent.Restore: AnomalyFeed.Post("Delin чертит оба шва снова",Bone);break;
                 case AnomalyEvent.Finale:
                     PlayAt(AnomalyAudio.Break,point,1,.6f);PlayAt(AnomalyAudio.Howl,point,1,.5f);Shake(.3f,1.4f,point,60);
                     AnomalyFeed.Post("Связь оборвана",Warm);

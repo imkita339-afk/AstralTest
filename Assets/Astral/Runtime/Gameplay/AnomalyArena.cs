@@ -90,7 +90,7 @@ namespace Astral
 
     public static class AnomalyArena
     {
-        public static readonly string[] Names={"Перекошенный","Смотрящий","Пасть"};
+        public static readonly string[] Names={"Delin","Intuetur","Vorat"};
         public static readonly Color[] Colors={new Color(.95f,.9f,.82f),new Color(.62f,.66f,1f),new Color(.45f,.85f,1f)};
         // Model units to metres (the rigs stand .997, 1.193 and .573 units tall).
         public static readonly float[] ModelScale={6.2f,5.0f,6.6f};

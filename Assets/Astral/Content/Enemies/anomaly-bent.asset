@@ -33,7 +33,7 @@ MonoBehaviour:
   Role: 0
   TacticalSpeedMultiplier: 1.5
   RecoveryMultiplier: 0.8
-  DisplayName: "Перекошенный"
+  DisplayName: "Delin"
   Health: 85
   Speed: 1
   Reach: 5
