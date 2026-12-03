@@ -24,14 +24,17 @@ namespace Astral
         AudioSource voice;
         Light glow;
         CrabGait gait;
+        AnomalyVoid abyss;
+        TrailRenderer glyph;Material glyphMaterial;
         Vector3 lastPosition,velocity,tip;bool hasLast,hasTip;
         float lastHealth=-1,flash,yaw,turnRate;
         // Smoothed pose values.
-        float bare,guard,shade,eyes=1,jaw,drop,lean,armUp,armOut,coil,sag,twist,rise=1,rim=.5f;
+        float bare,guard,shade,eyes=1,jaw,drop,lean,armUp,armOut,coil,sag,twist,rise=1,rim=.5f,point,sweep;
         // Death.
         bool dying;float deathTime;Vector3 deathBlow;bool fell;
 
         internal Vector3 Weak => rig==null ? transform.position+Vector3.up*2 : rig.Point(kind==0 ? "Flank" : kind==1 ? "Core" : "Throat");
+        internal Vector3 Fingertip => rig==null ? transform.position+Vector3.up*3 : rig.Point("Finger_0_Tip");
         internal Vector3 Chest => rig==null ? transform.position+Vector3.up*2 : rig.Point(kind==2 ? "Body" : "Chest");
 
         public void Bind(AstralEnemy owner)
@@ -50,6 +53,16 @@ namespace Astral
                 glow=new GameObject("Anomaly glow").AddComponent<Light>();glow.transform.SetParent(transform,false);
                 glow.type=LightType.Point;glow.shadows=LightShadows.None;glow.range=7;glow.intensity=0;
             }
+            if(kind==2) abyss??=rig==null ? null : new AnomalyVoid(rig);
+            if(kind==0 && !glyph)
+            {
+                // The stroke his finger leaves in the air.
+                glyphMaterial=AnomalyArenaVisual.Ground(12,Color.white);
+                glyph=new GameObject("Anomaly glyph"){layer=2}.AddComponent<TrailRenderer>();glyph.transform.SetParent(transform,false);
+                glyph.time=1.3f;glyph.minVertexDistance=.03f;glyph.sharedMaterial=glyphMaterial;glyph.emitting=false;glyph.numCapVertices=3;
+                glyph.widthCurve=new AnimationCurve(new Keyframe(0,.05f),new Keyframe(.2f,.3f),new Keyframe(1,.08f));glyph.startColor=Bone;glyph.endColor=new Color(.6f,.62f,1f,0);
+                glyph.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;glyph.receiveShadows=false;
+            }
             if(kind==0 && gait==null)
                 gait=new CrabGait(2){Lift=.75f,Duration=.36f,Threshold=.95f,Lead=.28f,MaxStepping=1,Landed=(i,p)=>{ if(hasLast && velocity.magnitude>.6f) Play(AnomalyAudio.Step,.9f+.2f*i,.35f); }};
             lastHealth=owner.Health.Value;
@@ -57,7 +70,9 @@ namespace Astral
 
         void OnDestroy()
         {
+            if(glyphMaterial) Destroy(glyphMaterial);
             if(dying) return;
+            abyss?.Destroy();abyss=null;
             rig?.Destroy();rig=null;
             arena?.Destroy();arena=null;
         }
@@ -81,6 +96,7 @@ namespace Astral
                     default: PoseMaw(s,now,dt);break;
                 }
             Shade(s,now,dt);
+            abyss?.Tick(velocity,Mathf.Max(coil,s.Mode==AnomalyMode.Charge && now>=s.RushAt ? 1 : 0),1,dt);
             if(kind!=1 || s.Phase==0) return;
             if(arena==null && SectorWorld.Instance) arena=new AnomalyArenaVisual();
             for(int i=0;i<3;i++)
@@ -132,7 +148,7 @@ namespace Astral
             To(ref rim,kind==1 ? .3f+.75f*bare : kind==0 ? .18f+.12f*bare : .3f+.25f*bare,6,dt);
             rig.Set("_Rim",rim);rig.Set("_RimPower",kind==1 ? 3.6f : 3.2f);
             bool dark=kind==1 && s.Mode==AnomalyMode.Charge;
-            float flare=kind==1 && s.Mode==AnomalyMode.Skirmish && s.Strike==AnomalyStrike.Line ? 4.5f*Mathf.Clamp01((float)(s.StrikeAt-now)/AnomalyArena.LineWindup+.15f) : 0;
+            float flare=kind==1 && s.Lines>0 ? 4.5f*Mathf.Clamp01((float)(s.LineAt-now)/AnomalyArena.LineWindup+.15f) : kind==1 && s.AimAt>0 ? .8f : 0;
             float target=dark ? 0 : kind==1 ? 1.5f+flare+(s.Mode==AnomalyMode.Mark ? 2+Mathf.Sin(Time.time*14) : 0) :
                 kind==2 ? 1.3f+(s.Mode==AnomalyMode.Charge ? 2.2f : 0)+.25f*Mathf.Sin(Time.time*2.2f) : 1;
             To(ref eyes,target,dark ? 30 : 12,dt);rig.Set("_Glow",eyes);
@@ -149,23 +165,28 @@ namespace Astral
             bool open=s.Mode==AnomalyMode.Open,turn=s.Mode==AnomalyMode.Turn,intro=s.Mode==AnomalyMode.Intro;
             // Entrance: unbends from behind the rail.
             float unbend=intro ? Ease((float)(now-s.ModeAt-.3)/2) : 1;
-            bool windup=s.Mode==AnomalyMode.Carve && s.SlamAt>0 && now<s.SlamAt;
-            float wind=windup ? Ease(1-(float)(s.SlamAt-now)/AnomalyArena.CarveWindup) : 0;
-            float slam=s.Mode==AnomalyMode.Carve && s.SlamAt>0 && now>=s.SlamAt ? Mathf.Clamp01(1-(float)(now-s.SlamAt)/.6f) : 0;
-            To(ref drop,open ? 1.35f : intro ? 1.6f*(1-unbend) : .25f*wind+.55f*slam+(s.Hand!=0 ? .3f : 0),open ? 4 : 8,dt);
-            To(ref lean,open ? 22 : intro ? 42*(1-unbend) : windup ? -22*wind : s.Hand!=0 ? 20 : turn ? -14+Mathf.Sin(t*21)*3 : speed*2.4f,open ? 4 : 9,dt);
-            To(ref twist,s.Hand!=0 ? 26 : windup ? -24*wind : 0,7,dt);
+            // He draws with one finger: the arm only holds it up, the fingertip runs from one side to the other.
+            bool drawing=s.Mode==AnomalyMode.Carve && s.SlamAt>0,slash=s.Slashes>0,hold=s.Hand!=0 && !open;
+            bool windup=drawing && now<s.SlamAt,pointing=drawing || slash || hold;
+            int i=Mathf.Clamp(s.Carving,0,1);
+            Vector3 aimA=slash ? s.SlashA0 : s.A(i),aimB=slash ? s.SlashB0 : s.B(i),aim=(aimA+aimB)*.5f,way=Flat(aim-transform.position);
+            way=way.sqrMagnitude>.1f ? way.normalized : fwd;Vector3 across=Vector3.Cross(up,way);
+            float side=Vector3.Dot(aimA-aim,across)>0 ? 1 : -1;
+            float done=slash ? Ease(1-(float)(s.SlashAt-now)/.24f) : drawing ? Ease((float)(now-s.SlamAt)/AnomalyArena.CarveDraw) : .5f;
+            To(ref point,pointing ? 1 : 0,8,dt);To(ref sweep,pointing ? side*(1-2*done) : 0,drawing || slash ? 26 : 5,dt);
+            To(ref drop,open ? .85f : intro ? 1.6f*(1-unbend) : pointing ? .2f : 0,open ? 4 : 8,dt);
+            To(ref lean,open ? slash ? 4 : 14 : intro ? 42*(1-unbend) : pointing ? 5 : turn ? -14+Mathf.Sin(t*21)*3 : speed*2.4f,open ? 4 : 9,dt);
+            To(ref twist,pointing ? -14-sweep*5 : 0,7,dt);
             rig.Move("Pelvis",-up*drop+right*Mathf.Sin(t*2.1f)*.05f+up*Mathf.Abs(Mathf.Sin(t*(1.2f+speed)))*.06f*Mathf.Min(1,speed));
             rig.Turn("Pelvis",right,lean*.25f);
             rig.Turn("Spine",right,lean*.35f+Mathf.Sin(t*1.3f)*1.5f);rig.Turn("Spine",up,twist*.4f);
             rig.Turn("Back",right,lean*.3f);rig.Turn("Back",up,twist*.35f);rig.Turn("Back",fwd,Mathf.Sin(t*.9f)*2.5f);
             rig.Turn("Chest",right,lean*.1f);
-            if(!open) rig.Aim("Head","Face",LookAt(),.55f,38);
-            else rig.Turn("Head",right,-14+Mathf.Sin(t*9)*2);
+            rig.Aim("Head","Face",pointing ? aim+up : LookAt(),.55f,38);
             rig.Turn("Head",fwd,Mathf.Sin(t*.7f)*7+(Mathf.PerlinNoise(t*1.7f,3)>.72f ? Mathf.Sin(t*38)*4 : 0));
             rig.Turn("Crest",right,Mathf.Sin(t*1.6f)*5-speed*2);rig.Turn("Veil",fwd,Mathf.Sin(t*1.9f+1)*6);
             float curl=Mathf.Sin(t*1.1f)*7;
-            rig.Turn("Curl_Upper",fwd,curl+(turn || windup ? -25 : 0));rig.Turn("Curl_Lower",fwd,-curl*1.4f);rig.Turn("Curl_Hand",right,Mathf.Sin(t*2.3f)*14);
+            rig.Turn("Curl_Upper",fwd,curl+(turn || windup || open ? -25 : 0));rig.Turn("Curl_Lower",fwd,-curl*1.4f);rig.Turn("Curl_Hand",right,Mathf.Sin(t*2.3f)*14);
             // Feet stay where they stand.
             gait.Tick(i=>m.TransformPoint(i==0 ? new Vector3(.62f,0,.12f) : new Vector3(-.62f,0,.12f)),velocity,dt,5);
             float ankle=.43f;
@@ -173,20 +194,21 @@ namespace Astral
             // The long arm drags behind, rises over him and sweeps the strip; the hand stays in the seam.
             Vector3 idle=OnFloor(transform.position+right*1.35f+fwd*(.9f+Mathf.Sin(t*1.2f)*.25f),.15f+.1f*Mathf.Max(0,Mathf.Sin(t*1.7f)));
             Vector3 goal=idle;float rate=5,press=.75f;
-            int i=Mathf.Clamp(s.Carving,0,1);
-            Vector3 near=s.A(i),far=s.B(i);
-            if((near-transform.position).sqrMagnitude>(far-transform.position).sqrMagnitude) (near,far)=(far,near);
-            if(windup)
+            if(pointing)
             {
-                goal=Vector3.Lerp(transform.position+up*8.2f-fwd*2+right*1.5f,OnFloor(near,.3f),Ease((float)(now-s.SlamAt+.16)/.16f));
-                rate=now>s.SlamAt-.16 ? 30 : 7;press=.1f;
+                // Held out at the height of his face; the arm barely follows the finger.
+                goal=transform.position+up*(4.5f+(drawing ? Mathf.Sin(done*Mathf.PI)*.3f : 0)+Mathf.Sin(t*1.7f)*.05f)+way*3.7f+across*(.25f+sweep*.6f);
+                rate=drawing || slash ? 14 : 7;press=0;
             }
-            else if(s.Hand!=0) { goal=OnFloor(s.HandPoint,.1f);rate=slam>0 ? 17 : 24;press=.8f; }
             else if(open) { goal=OnFloor(transform.position+fwd*2.6f+right*1.1f,.1f);rate=4; }
             else if(turn) { goal=transform.position+up*(6.5f+Mathf.Sin(t*17)*.4f)+right*2.5f;rate=5;press=0; }
             if(!hasTip || (tip-transform.position).sqrMagnitude>500) { tip=idle;hasTip=true; }
             tip=Vector3.Lerp(tip,goal,1-Mathf.Exp(-rate*dt));
-            rig.StretchArm(tip,right*.8f+up*.7f-fwd*.2f,press);
+            rig.StretchArm(tip,right*.8f+up*(.7f-1.3f*point)-fwd*.2f,press);
+            // Fingers never rest.
+            if(point<.5f) for(int k=0;k<4;k++) rig.Curl(k,Mathf.Sin(t*2.1f+k*.9f)*7,Mathf.Sin(t*2.1f+k*.9f-.6f)*11,rig.Point("Finger_3_A")-rig.Point("Finger_0_A"));
+            rig.PointFinger(point,up,sweep*34+(hold && !drawing ? Mathf.Sin(t*11)*2 : 0));
+            if(glyph) { glyph.transform.position=Fingertip;glyph.emitting=drawing && now>s.SlamAt-.05 && now<s.SlamAt+AnomalyArena.CarveDraw || slash && now>s.SlashAt-.26; }
         }
 
         // ------------------------------------------------------------------ the Watcher: stands, points, sinks
@@ -196,17 +218,18 @@ namespace Astral
             float sunk=AnomalyArena.Sunk(s,now);
             rig.Model.localPosition=-up*sunk*(rig.Height+.4f);
             bool open=s.Mode==AnomalyMode.Open,hold=s.Mode==AnomalyMode.Charge,mark=s.Mode==AnomalyMode.Mark;
-            bool stroke=s.Mode==AnomalyMode.Skirmish && s.Strike==AnomalyStrike.Line;
-            float wind=stroke ? Ease(1-(float)(s.StrikeAt-now)/AnomalyArena.LineWindup) : 0;
-            float thrust=stroke ? Ease((float)(now-s.StrikeAt+.1)/.12f) : 0;
-            To(ref lean,open ? 30 : hold ? 9 : stroke ? Mathf.Lerp(-13*wind,16,thrust) : s.Mode==AnomalyMode.Turn ? -16 : Mathf.Sin(t*.8f)*1.6f,open ? 3 : 10,dt);
-            To(ref armOut,mark ? 1 : 0,6,dt);To(ref armUp,hold ? 1 : stroke ? wind : s.Mode==AnomalyMode.Turn ? .8f : 0,9,dt);
+            bool stroke=s.Lines>0,look=s.AimAt>0;
+            float wind=stroke ? Ease(1-(float)(s.LineAt-now)/AnomalyArena.LineWindup) : 0;
+            float thrust=stroke ? Ease((float)(now-s.LineAt+.1)/.12f) : 0;
+            Vector3 focus=s.Mark;
+            if(look) foreach(var p in RunDirector.Players) if(p && p.NetworkObjectId==s.Aim) focus=p.transform.position;
+            To(ref lean,hold ? 9 : stroke ? Mathf.Lerp(-13*wind,16,thrust) : s.Mode==AnomalyMode.Turn ? -16 : open ? 11+Mathf.Sin(t*6)*2 : Mathf.Sin(t*.8f)*1.6f,open ? 5 : 10,dt);
+            To(ref armOut,mark || look ? 1 : 0,6,dt);To(ref armUp,hold ? 1 : stroke ? wind : s.Mode==AnomalyMode.Turn ? .8f : 0,9,dt);
             rig.Turn("Pelvis",fwd,Mathf.Sin(t*.6f)*1.5f);
             rig.Turn("Spine",right,lean*.5f);rig.Turn("Chest",right,lean*.5f);rig.Turn("Chest",up,Mathf.Sin(t*.5f)*3-turnRate*.06f);
-            if(open) rig.Turn("Head",right,26+Mathf.Sin(t*23)*1.5f);
-            else { rig.Aim("Head","Face",mark || hold ? s.Mark+up*1.2f : LookAt(),.7f,34);rig.Turn("Head",fwd,Mathf.Sin(t*.45f)*9); }
+            rig.Aim("Head","Face",mark || hold || look ? focus+up*1.2f : LookAt(),.7f,34);rig.Turn("Head",fwd,Mathf.Sin(t*.45f)*9+(open ? Mathf.Sin(t*23)*2 : 0));
             // Arms: one follows the ring; both hold the double; they hang long otherwise.
-            Vector3 aim=s.Mark+up*1.2f;
+            Vector3 aim=focus+up*1.2f;
             rig.Aim("Arm_R_Upper","Tip_R",aim,armOut*.95f+armUp*(hold ? .85f : 0));
             rig.Aim("Arm_L_Upper","Tip_L",aim,hold ? armUp*.85f : 0);
             if(stroke || s.Mode==AnomalyMode.Turn)
@@ -228,13 +251,13 @@ namespace Astral
             float speed=velocity.magnitude;
             bool rest=s.Mode==AnomalyMode.Rest,open=s.Mode==AnomalyMode.Open;
             bool warn=s.Mode==AnomalyMode.Charge && now<s.RushAt,rush=s.Mode==AnomalyMode.Charge && now>=s.RushAt;
-            bool lunge=s.Mode==AnomalyMode.Skirmish && s.Strike==AnomalyStrike.Lunge;
-            bool coiling=warn || lunge && now<s.StrikeAt,leaping=rush || lunge && now>=s.StrikeAt;
-            float k=warn ? Ease(1-(float)(s.RushAt-now)/AnomalyArena.ChargeWarn) : coiling ? Ease(1-(float)(s.StrikeAt-now)/AnomalyArena.LungeWindup) : 0;
-            To(ref rise,rest || open ? -.1f : leaping ? AnomalyArena.MawHover*.55f : AnomalyArena.MawHover+.3f*k,rest || open ? 5 : 7,dt);
-            To(ref coil,coiling ? k : 0,leaping ? 22 : 8,dt);
-            To(ref jaw,leaping ? 44 : coiling ? 14+24*k : open ? 33+Mathf.Sin(t*3)*4 : rest ? 27+Mathf.Sin(t*4)*5 : s.Mode==AnomalyMode.Turn ? 46 : 5+Mathf.Max(0,Mathf.Sin(t*1.1f))*7,leaping ? 25 : 8,dt);
-            To(ref sag,rest || open ? 1 : 0,5,dt);
+            bool lunge=s.Lunge!=0,bite=s.Bite!=0;float snap=s.BiteAt>0 ? (float)(now-s.BiteAt) : 9;bool snapping=snap>=-.05f && snap<.28f;
+            bool coiling=warn || bite && !snapping || lunge && now<s.LungeAt,leaping=rush || lunge && now>=s.LungeAt;
+            float k=warn ? Ease(1-(float)(s.RushAt-now)/AnomalyArena.ChargeWarn) : coiling && lunge ? Ease(1-(float)(s.LungeAt-now)/AnomalyArena.LungeWindup) : coiling ? Ease(1-(float)(s.BiteAt-now)/AnomalyArena.BiteWindup) : 0;
+            To(ref rise,rest ? -.1f : open ? .4f+.3f*k : leaping ? AnomalyArena.MawHover*.55f : AnomalyArena.MawHover+.3f*k,rest ? 5 : 7,dt);
+            To(ref coil,coiling ? k : snapping ? -1.6f : 0,leaping || snapping ? 24 : 8,dt);
+            To(ref jaw,snapping ? 0 : leaping ? 44 : coiling ? 14+30*k : open ? 28+Mathf.Sin(t*3)*4 : rest ? 27+Mathf.Sin(t*4)*5 : s.Mode==AnomalyMode.Turn ? 46 : 5+Mathf.Max(0,Mathf.Sin(t*1.1f))*7,leaping || snapping ? 30 : 8,dt);
+            To(ref sag,rest ? 1 : open ? .25f : 0,5,dt);
             To(ref lean,leaping ? 7 : coiling ? -16*k : s.Mode==AnomalyMode.Turn ? -30 : -speed*.5f,9,dt);
             float bob=Mathf.Sin(t*1.6f)*.16f*(1-sag);
             rig.Model.localPosition=up*(rise+bob)-fwdLocal*coil*1.1f;
@@ -265,8 +288,7 @@ namespace Astral
             switch(what)
             {
                 case AnomalyEvent.Seam:
-                    PlayAt(AnomalyAudio.Rip,point,1,.9f);PlayAt(AnomalyAudio.Slam,point,.9f,1);
-                    arena?.AlongSeam(s,value,8,4.5f);arena?.Smoke(point,16,new Color(.6f,.6f,.6f,.45f));Shake(.12f,.35f,point,22);
+                    PlayAt(AnomalyAudio.Rip,point,1,.9f);PlayAt(AnomalyAudio.Thread,point,.7f,.6f);Shake(.07f,.5f,point,22);
                     break;
                 case AnomalyEvent.Eyes:
                     PlayAt(AnomalyAudio.Eyes,point,1,1);
@@ -274,13 +296,23 @@ namespace Astral
                     break;
                 case AnomalyEvent.Rush: PlayAt(AnomalyAudio.Howl,point,1,1.15f);Shake(.08f,.5f,point,26);break;
                 case AnomalyEvent.Lunge: PlayAt(AnomalyAudio.Howl,point,.55f,1.7f);break;
-                case AnomalyEvent.Line: PlayAt(AnomalyAudio.Stroke,point,.9f,1);arena?.Burst(transform.position+Vector3.up*2.4f+transform.forward,Dusk,14,5);break;
+                case AnomalyEvent.Line: PlayAt(AnomalyAudio.Stroke,point,.9f,value>1 ? .85f : 1);arena?.Burst(transform.position+Vector3.up*2.4f+transform.forward,Dusk,14,5);break;
+                case AnomalyEvent.Lit:
+                    PlayAt(AnomalyAudio.Break,point,.7f,1.35f);PlayAt(AnomalyAudio.Rip,point,.7f,1.3f);
+                    arena?.AlongSeam(s,value,12,5);Shake(.08f,.3f,point,24);
+                    AnomalyFeed.Post("Шов горит · теперь Пасть может его прорвать",Bone);
+                    break;
+                case AnomalyEvent.Dark: AnomalyFeed.Post("Шов остался тёмным · Пасть пройдёт сквозь него",new Color(1,.62f,.5f));break;
+                case AnomalyEvent.Slash:
+                    PlayAt(AnomalyAudio.Rip,point,.8f,1.25f);arena?.Burst(point+Vector3.up*.3f,Bone,18,5);Shake(.06f,.2f,point,14);break;
+                case AnomalyEvent.Bite:
+                    PlayAt(AnomalyAudio.Slam,point,.8f,1.35f);arena?.Burst(point+Vector3.up*.6f,Ice,22,5);arena?.Smoke(point+Vector3.up*.4f,8,new Color(.05f,.03f,.12f,.7f));Shake(.1f,.25f,point,14);break;
                 case AnomalyEvent.Tear:
                     PlayAt(AnomalyAudio.Rip,point,1,.65f);PlayAt(AnomalyAudio.Slam,point,.8f,.8f);
                     arena?.AlongSeam(s,value,12,8);Shake(.2f,.5f,point,28);
                     break;
                 case AnomalyEvent.Miss:
-                    AnomalyFeed.Post(value==3 ? "Шов уцелел · связка начнётся заново" : value==4 ? "Нужны оба шва одним рывком" : "Пасть прошла мимо шва · он остался на месте",new Color(1,.62f,.5f));
+                    AnomalyFeed.Post(value==3 ? "Шов уцелел · связка начнётся заново" : value==4 ? "Нужны оба шва одним рывком" : "Пасть не прорвала шов · он остался на месте",new Color(1,.62f,.5f));
                     break;
                 case AnomalyEvent.Open:
                     PlayAt(AnomalyAudio.Break,point,1,1);
@@ -293,7 +325,7 @@ namespace Astral
                 case AnomalyEvent.Release: PlayAt(AnomalyAudio.Thread,point,.5f,1.5f);AnomalyFeed.Post("Здоровье выровнялось · защита вернулась",new Color(.78f,.82f,1f));break;
                 case AnomalyEvent.Phase:
                     PlayAt(AnomalyAudio.Howl,point,1,.6f);Shake(.14f,1,point,40);
-                    AnomalyFeed.Post(value==2 ? "Теперь кольцо идёт за героем · встань за шов" : value==3 ? "Два шва в соседних проходах · два рывка" : "Два шва в одном проходе · один рывок",Dusk);
+                    AnomalyFeed.Post(value==2 ? "Теперь и кольцо идёт за героем · встань за шов" : value==3 ? "Два шва в соседних проходах · два рывка" : "Два шва в одном проходе · один рывок",Dusk);
                     break;
                 case AnomalyEvent.Floor: PlayAt(AnomalyAudio.Thread,point,.5f,.7f);break;
                 case AnomalyEvent.Restore: AnomalyFeed.Post("Перекошенный режет оба шва снова",Bone);break;
@@ -333,7 +365,7 @@ namespace Astral
             if(SectorWorld.Instance && SectorWorld.Instance.EffectsRoot) go.transform.SetParent(SectorWorld.Instance.EffectsRoot,true);
             go.transform.SetPositionAndRotation(transform.position,transform.rotation);
             var left=go.AddComponent<AnomalyVisual>();
-            left.kind=kind;left.rig=rig;left.arena=arena;left.gait=gait;left.tip=tip;left.hasTip=hasTip;left.drop=drop;left.lean=lean;left.jaw=jaw;left.rise=rise;left.rim=rim;left.eyes=eyes;left.phase=phase;
+            left.kind=kind;left.rig=rig;left.arena=arena;left.abyss=abyss;abyss=null;left.gait=gait;left.tip=tip;left.hasTip=hasTip;left.drop=drop;left.lean=lean;left.jaw=jaw;left.rise=rise;left.rim=rim;left.eyes=eyes;left.phase=phase;
             left.dying=true;left.deathBlow=blow.sqrMagnitude>1e-4f ? blow.normalized : -transform.forward;
             rig.Detach(go.transform);
             rig=null;arena=null;
@@ -343,7 +375,7 @@ namespace Astral
         void TickDeath(float dt)
         {
             deathTime+=dt;
-            if(rig==null || deathTime>DeathLength) { rig?.Destroy();arena?.Destroy();rig=null;arena=null;Destroy(gameObject);return; }
+            if(rig==null || deathTime>DeathLength) { abyss?.Destroy();rig?.Destroy();arena?.Destroy();abyss=null;rig=null;arena=null;Destroy(gameObject);return; }
             Vector3 fwd=transform.forward,right=transform.right,up=Vector3.up;float t=deathTime,now=Time.time;
             float fall=Ease((t-.5f)/1.3f),gone=Mathf.Clamp01((t-2.6f)/3f);
             rig.Reset();
@@ -377,6 +409,7 @@ namespace Astral
             rig.Set("_Glow",eyes);rig.Set("_Flash",Mathf.Clamp01(1-t/.5f)*2);rig.Set("_WeakAmount",Mathf.Clamp01(1-t/1.5f)*1.6f);rig.Set("_ShadeAmount",0f);rig.Set("_Guard",0f);
             rig.Set("_Rim",Mathf.Lerp(1.6f,.1f,fall));rig.Set("_Dissolve",gone);
             if(!fell && fall>.9f) { fell=true;if(kind!=1) PlayAt(AnomalyAudio.Slam,transform.position,1,kind==0 ? .7f : .55f);if(kind==0) Shake(.15f,.5f,transform.position,30); }
+            abyss?.Tick(Vector3.zero,Mathf.Clamp01(1-t/.6f),1-gone,dt);
             arena?.Close(1-t/2.5f);
         }
     }

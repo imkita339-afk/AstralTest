@@ -48,6 +48,9 @@ namespace Astral.Core
         // Charges a cycle gives: the third phase tears its two seams one by one.
         public static int ChargesIn(int phase) => phase==3 ? 2 : 1;
 
+        // Lines the Watcher has for lighting the dark seams before the Maw runs anyway.
+        public static int Volleys(int phase) => phase==1 ? 6 : phase==3 ? 7 : 5;
+
         // Does the charge (a band around from..to) cross the seam a..b? Flat coordinates.
         public static bool Crosses(float fx,float fz,float tx,float tz,float ax,float az,float bx,float bz,float half)
         {

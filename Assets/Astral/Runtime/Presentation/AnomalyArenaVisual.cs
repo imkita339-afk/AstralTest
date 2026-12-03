@@ -13,7 +13,7 @@ namespace Astral
     {
         static Shader ground;
         static readonly int TintId=Shader.PropertyToID("_Tint"),KindId=Shader.PropertyToID("_Kind"),FillId=Shader.PropertyToID("_Fill"),
-            LengthId=Shader.PropertyToID("_Length"),SeedId=Shader.PropertyToID("_Seed");
+            LengthId=Shader.PropertyToID("_Length"),SeedId=Shader.PropertyToID("_Seed"),LitId=Shader.PropertyToID("_Lit"),RevealId=Shader.PropertyToID("_Reveal");
         static readonly Color White=new Color(1,.98f,.94f),Ice=new Color(.5f,.86f,1f),Dusk=new Color(.66f,.68f,1f),Amber=new Color(1f,.72f,.42f);
 
         // A mark on the floor: its own mesh and material, hidden until drawn.
@@ -25,13 +25,16 @@ namespace Astral
         sealed class Scrap { public Transform T;public Vector3 Velocity,Spin;public float Life; }
 
         readonly GameObject root;
+        readonly List<Mark> Marks=new List<Mark>();
         readonly Mark[] seams=new Mark[2],curtains=new Mark[2];
-        readonly Mark cut,strip,line,ring,pool;
-        readonly LineRenderer thread,flow;readonly Material threadMaterial,flowMaterial;
+        readonly Mark[] lines=new Mark[5],cuts=new Mark[2],scars=new Mark[2];
+        readonly Mark cut,strip,aim,bite,ring,pool;
+        readonly LineRenderer thread,flow,finger;readonly Material threadMaterial,flowMaterial,fingerMaterial;
         readonly ParticleSystem sparks,smoke;
         GameObject doubled;readonly List<Mesh> doubleMeshes=new List<Mesh>();Material doubleMaterial;double doubledAt=-1;
         readonly List<Light> lamps=new List<Light>();readonly List<float> lampLevels=new List<float>();
-        readonly float[] torn=new float[2];
+        readonly float[] torn=new float[2],lit=new float[2];
+        int lineCount;
         float dim=1,fade=1;
 
         public AnomalyArenaVisual()
@@ -43,15 +46,18 @@ namespace Astral
                 seams[i]=Make("Anomaly seam "+i,0,White);seams[i].Material.SetFloat(SeedId,i*7+3);
                 curtains[i]=Make("Anomaly seam light "+i,6,White);curtains[i].Material.SetFloat(SeedId,i*5+1);
             }
-            cut=Make("Anomaly cut",5,White);strip=Make("Anomaly strip",1,Ice);line=Make("Anomaly line",2,Dusk);
+            cut=Make("Anomaly cut",5,White);strip=Make("Anomaly strip",1,Ice);aim=Make("Anomaly aim",8,Dusk);bite=Make("Anomaly bite",9,Ice);Disc(bite.Mesh);
+            for(int i=0;i<5;i++) lines[i]=Make("Anomaly line "+i,2,Dusk);
+            for(int i=0;i<2;i++) { cuts[i]=Make("Anomaly slash "+i,5,White);scars[i]=Make("Anomaly scar "+i,0,White);scars[i].Material.SetFloat(SeedId,i*3+11); }
             ring=Make("Anomaly ring",3,Dusk);pool=Make("Anomaly pool",4,Dusk);
             Disc(ring.Mesh);Disc(pool.Mesh);
             threadMaterial=Ground(7,Amber);flowMaterial=Ground(7,new Color(.12f,.1f,.3f));
             thread=Line("Anomaly thread",threadMaterial,.5f);flow=Line("Anomaly shadow flow",flowMaterial,1.1f);
+            fingerMaterial=Ground(7,White);finger=Line("Anomaly finger thread",fingerMaterial,.22f);
             sparks=Particles("Anomaly sparks",500,1.2f);smoke=Particles("Anomaly dust",300,.1f);
         }
 
-        static Material Ground(int kind,Color tint)
+        internal static Material Ground(int kind,Color tint)
         {
             if(!ground) ground=Resources.Load<Shader>("Anomalies/AnomalyGround");
             var m=new Material(ground ? ground : Shader.Find("Sprites/Default"));
@@ -65,6 +71,7 @@ namespace Astral
             go.AddComponent<MeshFilter>().sharedMesh=mark.Mesh;
             mark.Renderer=go.AddComponent<MeshRenderer>();mark.Renderer.sharedMaterial=mark.Material;mark.Renderer.enabled=false;
             mark.Renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;mark.Renderer.receiveShadows=false;
+            Marks.Add(mark);
             return mark;
         }
         LineRenderer Line(string name,Material material,float width)
@@ -151,6 +158,8 @@ namespace Astral
         {
             if(!root || s.Phase==0) return;
             bool live=s.Mode!=AnomalyMode.Finale && s.Mode!=AnomalyMode.Turn;
+            DrawAttacks(s,now,live);
+            DrawFinger(s,now,bodies[0],live);
             // Seams: white until torn; a torn one gutters out.
             for(int i=0;i<2;i++)
             {
@@ -163,24 +172,22 @@ namespace Astral
                     // The edge rises in front of the Maw while it rests behind it.
                     Curtain(curtains[i],s.A(i),s.B(i),s.Mode==AnomalyMode.Rest ? 2.3f : 1.1f);
                 }
-                float open=Mathf.SmoothStep(0,1,(float)(now-s.ShownAt)/.3f);
-                Show(seams[i],torn[i]>0,White,torn[i],shown && i==s.Carving && s.Mode==AnomalyMode.Carve ? open : 1);
-                Show(curtains[i],torn[i]>0,White,torn[i]*(s.Mode==AnomalyMode.Rest ? .8f : .5f));
+                lit[i]=Mathf.MoveTowards(lit[i],shown && s.IsLit(i) ? 1 : 0,dt*(shown ? 2.6f : 8));
+                seams[i].Material.SetFloat(LitId,lit[i]);
+                seams[i].Material.SetFloat(RevealId,shown && i==s.Carving && s.Mode==AnomalyMode.Carve ? Mathf.Clamp01((float)(now-s.ShownAt)/AnomalyArena.CarveDraw) : 1);
+                Show(seams[i],torn[i]>0,White,torn[i]);
+                Show(curtains[i],torn[i]>0 && lit[i]>0,White,torn[i]*lit[i]*(s.Mode==AnomalyMode.Rest ? .8f : .5f));
             }
             // What the Bent is about to cut.
             bool carving=s.Mode==AnomalyMode.Carve && s.SlamAt>0 && now<s.SlamAt+.05 && !s.IsShown(s.Carving);
             if(carving) Ribbon(cut,s.A(s.Carving),s.B(s.Carving),AnomalyArena.CarveHalfWidth*2,.13f);
             Show(cut,carving,White,.95f,1-Mathf.Clamp01((float)(s.SlamAt-now)/AnomalyArena.CarveWindup));
             // The Maw's path: the charge and, narrower, its lunge.
-            bool charge=s.Mode==AnomalyMode.Charge,lunge=s.Mode==AnomalyMode.Skirmish && s.Strike==AnomalyStrike.Lunge;
+            bool charge=s.Mode==AnomalyMode.Charge,lunge=live && s.Lunge!=0;
             if(charge) Ribbon(strip,s.From,s.To,AnomalyArena.ChargeHalf*2,.11f);
-            else if(lunge) Ribbon(strip,s.StrikeFrom,s.StrikeTo,AnomalyArena.LungeHalf*2,.11f);
-            float warn=charge ? 1-(float)(s.RushAt-now)/AnomalyArena.ChargeWarn : 1-(float)(s.StrikeAt-now)/AnomalyArena.LungeWindup;
+            else if(lunge) Ribbon(strip,s.LungeFrom,s.LungeTo,AnomalyArena.LungeHalf*2,.11f);
+            float warn=charge ? 1-(float)(s.RushAt-now)/AnomalyArena.ChargeWarn : 1-(float)(s.LungeAt-now)/AnomalyArena.LungeWindup;
             Show(strip,charge || lunge,Ice,Mathf.Clamp01(warn*5),Mathf.Clamp01(warn));
-            // The Watcher's line.
-            bool stroke=s.Mode==AnomalyMode.Skirmish && s.Strike==AnomalyStrike.Line;
-            if(stroke) Ribbon(line,s.StrikeFrom,s.StrikeTo,AnomalyArena.LineHalf*2,.14f);
-            Show(line,stroke,Dusk,1,Mathf.Clamp01(1-(float)(s.StrikeAt-now)/AnomalyArena.LineWindup));
             // The ring.
             bool marking=s.Mode==AnomalyMode.Mark;
             float mark=marking ? Mathf.Clamp01(1-(float)(s.LockAt-now)/AnomalyArena.MarkTime) : 1;
@@ -218,6 +225,61 @@ namespace Astral
                 }
             }
             Dim(s,s.Phase>=AnomalyRules.Phases && s.Mode!=AnomalyMode.Finale ? .3f : s.Mode==AnomalyMode.Open ? 1.15f : 1,dt);
+        }
+
+        // The Watcher's lines and where it is looking, the Maw's bite, the cuts under the heroes' feet.
+        void DrawAttacks(in AnomalyState s,double now,bool live)
+        {
+            if(s.Lines>0) lineCount=s.Lines;
+            float after=(float)(now-s.LineAt);
+            bool stroke=live && s.Lines>0,struck=live && s.Lines==0 && s.LineAt>0 && after<.28f;
+            for(int k=0;k<lines.Length;k++)
+            {
+                bool on=k<lineCount && (stroke || struck);
+                if(on) Ribbon(lines[k],s.LineFrom,AnomalyArena.LineEnd(s,k,lineCount),AnomalyArena.LineHalf*(struck ? 2.6f : 2),.14f);
+                Show(lines[k],on,struck ? White : Dusk,struck ? 1-Mathf.Max(0,after)/.28f : 1,struck ? 1 : Mathf.Clamp01(1+after/AnomalyArena.LineWindup));
+            }
+            // The look that follows a hero: amber as soon as it runs through a dark seam.
+            AstralPlayer hero=null;var watcher=AstralEnemy.AnomalyLead;
+            if(live && s.AimAt>0) foreach(var p in RunDirector.Players) if(p && p.NetworkObjectId==s.Aim) hero=p;
+            bool good=false;
+            if(hero && watcher)
+            {
+                Vector3 from=watcher.transform.position,d=hero.transform.position-from;d.y=0;
+                Vector3 to=AnomalyArena.Along(s,from,d.sqrMagnitude>.01f ? d.normalized : watcher.transform.forward);
+                for(int i=0;i<s.Seams;i++) good|=s.Whole(i) && !s.IsLit(i) && AnomalyArena.Lights(s,i,from,to);
+                Ribbon(aim,from,to,good ? .75f : .5f,.15f);
+            }
+            Show(aim,hero && watcher,good ? Amber : Dusk,good ? 1 : .75f,Mathf.Clamp01(1-(float)(s.AimAt-now)/AnomalyArena.AimTime));
+            bool biting=live && s.Bite!=0;
+            if(biting) Lay(bite,s.BitePoint,AnomalyArena.BiteRadius*1.04f,.16f);
+            Show(bite,biting,Ice,1,Mathf.Clamp01(1-(float)(s.BiteAt-now)/AnomalyArena.BiteWindup));
+            float since=(float)(now-s.SlashAt);
+            for(int i=0;i<2;i++)
+            {
+                Vector3 a=i==0 ? s.SlashA0 : s.SlashA1,b=i==0 ? s.SlashB0 : s.SlashB1;
+                bool warned=live && s.Slashes>0,scar=live && s.SlashAt>0 && since>=0 && since<.75f;
+                if(warned) Ribbon(cuts[i],a,b,AnomalyArena.SlashHalf*2,.135f);
+                Show(cuts[i],warned,White,.95f,Mathf.Clamp01(1+since/AnomalyArena.SlashWindup));
+                if(scar) { Ribbon(scars[i],a,b,1.9f,.14f);scars[i].Material.SetFloat(RevealId,Mathf.Clamp01(since/.12f)); }
+                Show(scars[i],scar,White,Mathf.Clamp01((.75f-since)/.5f));
+            }
+        }
+
+        // What he draws in the air burns into the floor: a thread of light from his fingertip to the place.
+        void DrawFinger(in AnomalyState s,double now,AnomalyVisual bent,bool live)
+        {
+            bool drawing=s.Mode==AnomalyMode.Carve && s.SlamAt>0 && now>=s.SlamAt;
+            bool hold=s.Hand!=0 && s.Mode!=AnomalyMode.Open;
+            finger.enabled=live && bent && fade>.05f && (drawing || hold);
+            if(!finger.enabled) return;
+            int i=Mathf.Clamp(s.Carving,0,1);
+            float t=drawing ? Mathf.Clamp01((float)(now-s.SlamAt)/AnomalyArena.CarveDraw) : .5f;
+            Vector3 a=bent.Fingertip,b=drawing && t<1 ? OnFloor(Vector3.Lerp(s.A(i),s.B(i),t),.15f) : OnFloor(s.HandPoint,.15f);
+            finger.widthMultiplier=drawing && t<1 ? .15f : .1f;
+            finger.positionCount=12;
+            for(int k=0;k<12;k++) { float u=k/11f;finger.SetPosition(k,Vector3.Lerp(a,b,u)-Vector3.up*Mathf.Sin(u*Mathf.PI)*(drawing && t<1 ? 0 : .45f)); }
+            if(drawing && t<1) Burst(b,White,2,3.5f);
         }
 
         // The lamps and flasks around the platform grow dim in the last phase.
@@ -322,8 +384,8 @@ namespace Astral
         {
             fade=Mathf.Clamp01(left);
             foreach(var m in new[]{seams[0],seams[1],curtains[0],curtains[1]}) m.Renderer.enabled&=fade>.05f;
-            cut.Renderer.enabled=strip.Renderer.enabled=line.Renderer.enabled=ring.Renderer.enabled=pool.Renderer.enabled=false;
-            thread.enabled=flow.enabled=false;
+            foreach(var m in Marks) if(m!=seams[0] && m!=seams[1] && m!=curtains[0] && m!=curtains[1]) m.Renderer.enabled=false;
+            thread.enabled=flow.enabled=finger.enabled=false;
             DropDouble();
             for(int i=0;i<lamps.Count;i++) if(lamps[i]) lamps[i].intensity=Mathf.Lerp(lampLevels[i],lampLevels[i]*dim,fade);
         }
@@ -333,8 +395,8 @@ namespace Astral
             if(!root) return;
             for(int i=0;i<lamps.Count;i++) if(lamps[i]) lamps[i].intensity=lampLevels[i];
             DropDouble();
-            foreach(var m in new[]{seams[0],seams[1],curtains[0],curtains[1],cut,strip,line,ring,pool}) { Object.Destroy(m.Mesh);Object.Destroy(m.Material); }
-            Object.Destroy(threadMaterial);Object.Destroy(flowMaterial);if(doubleMaterial) Object.Destroy(doubleMaterial);
+            foreach(var m in Marks) { Object.Destroy(m.Mesh);Object.Destroy(m.Material); }
+            Object.Destroy(threadMaterial);Object.Destroy(flowMaterial);Object.Destroy(fingerMaterial);if(doubleMaterial) Object.Destroy(doubleMaterial);
             Object.Destroy(root);
         }
     }

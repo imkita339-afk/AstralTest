@@ -222,15 +222,20 @@ def rig_bent():
          'Back': ((.075, .15, .64), (.055, .08, .74), 'Spine'), 'Chest': ((.055, .08, .74), (-.02, -.07, .77), 'Back'),
          'Head': ((-.03, -.1, .79), (-.065, -.2, .77), 'Chest'), 'Crest': ((-.01, -.08, .86), (.15, .13, .965), 'Head'),
          'Veil': ((-.1, -.12, .82), (-.25, -.13, .745), 'Head'),
-         'Long_Upper': (shoulder, elbow, 'Chest'), 'Long_Lower': (elbow, wrist, 'Chest'), 'Long_Hand': (wrist, tipR, 'Chest'),
+         'Long_Upper': (shoulder, elbow, 'Chest'), 'Long_Lower': (elbow, wrist, 'Chest'), 'Long_Hand': (wrist, (-.284, -.194, .145), 'Chest'),
          'Curl_Upper': (s2, e2, 'Back'), 'Curl_Lower': (e2, w2, 'Curl_Upper'), 'Curl_Hand': (w2, hand2, 'Curl_Lower')}
+    # The long hand draws in the air: four fingers of two joints, the first is the one he points with.
+    fingers = (((-.290, -.216, .128), (-.297, -.238, .072), (-.281, -.212, .010)), ((-.307, -.198, .128), (-.335, -.205, .066), (-.330, -.185, .012)),
+               ((-.260, -.203, .128), (-.247, -.213, .080), (-.242, -.203, .038)), ((-.296, -.168, .128), (-.305, -.162, .080), (-.298, -.165, .048)))
+    for i, (root, joint, end) in enumerate(fingers):
+        B[f'Finger_{i}_A'] = (root, joint, 'Long_Hand'); B[f'Finger_{i}_B'] = (joint, end, f'Finger_{i}_A')
     for s, hip, knee, ankle, toe in (('R', (.016, .115, .455), (-.02, -.005, .3), (-.026, .1, .073), (-.036, .03, .012)),
                                      ('L', (.1, .115, .455), (.128, -.005, .3), (.127, .1, .073), (.15, .03, .012))):
         k, a = m(knee), m(ankle, .03)
         B[f'Leg_{s}_Upper'] = (hip, k, 'Pelvis'); B[f'Leg_{s}_Lower'] = (k, a, f'Leg_{s}_Upper'); B[f'Foot_{s}'] = (a, toe, f'Leg_{s}_Lower')
     M = {'Long_Tip': (tipR * [1, 1, 0] + [0, 0, .02], 'Long_Hand'), 'Curl_Tip': (hand2, 'Curl_Hand'), 'Flank': ((.075, .07, .62), 'Spine'),
          'Front': ((.057, -.17, .45), 'Root'), 'Face': ((-.0645, -.2, .77), 'Head')}
-    M = {k: v for k, v in M.items()}
+    for i, f in enumerate(fingers): M[f'Finger_{i}_Tip'] = (f[2], f'Finger_{i}_B')
     arm = build(obj, 'Bent', B, {k: v for k, v in M.items() if v[1] != 'Root'})
     preview(arm, 'Bent', {'Spine': ((0, 0, 1), 18), 'Back': ((1, 0, 0), 20), 'Head': ((0, 1, 0), -20), 'Long_Upper': ((1, 0, 0), -60),
                           'Curl_Upper': ((0, 1, 0), 35), 'Curl_Lower': ((0, 1, 0), -60), 'Leg_L_Upper': ((1, 0, 0), -30), 'Leg_L_Lower': ((1, 0, 0), 45), 'Crest': ((1, 0, 0), 20)},

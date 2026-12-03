@@ -26,13 +26,13 @@ namespace Astral
         AnomalyVisual anomalyVisual;
         System.Random anomalyRandom;
         Vector3 anomalyCenter,anomalyAxis;float anomalyRadius;
-        double anomalyNextStrike,anomalySinkSwap,anomalyHeard;
+        double anomalyNextStrike,anomalySinkSwap,anomalyHeard,anomalyNextHunt;
         Vector3 anomalySinkTo,anomalyAnchor;
-        int anomalyStrikes,anomalySeam,anomalyEnd=1,anomalyCross;
+        int anomalyStrikes,anomalyBeat,anomalySeam,anomalyEnd=1,anomalyCross;
         // A miss leaves the same seam (I, II) or has the same pair cut again (IV).
-        bool anomalyKeepSeams,anomalyRestore,anomalyFalling;
+        bool anomalyKeepSeams,anomalyRestore,anomalyFalling,anomalyShift;
         ulong anomalyLastHero=ulong.MaxValue;
-        readonly HashSet<ulong> anomalyStruck=new HashSet<ulong>();
+        readonly HashSet<ulong> anomalyStruck=new HashSet<ulong>(),anomalyBitten=new HashSet<ulong>();
         readonly Dictionary<ulong,double> anomalyStung=new Dictionary<ulong,double>();
         readonly float[] anomalySeamLane=new float[2],anomalySeamAlong=new float[2];
 
@@ -96,12 +96,12 @@ namespace Astral
                 case AnomalyKind.Bent:
                     if(index==0) { center=p+up*(s.Mode==AnomalyMode.Open ? 1.7f : 2.3f);radius=1.35f;return true; }
                     if(index==1) { center=p+up*.9f;radius=.95f;return true; }
-                    center=s.HandPoint+up*.4f;radius=.85f;return s.Hand!=0;
+                    return false;
                 case AnomalyKind.Watcher:
                     if(AnomalyArena.Sunk(s,Now)>.6f) return false;
                     center=p+up*(index==0 ? 2.4f : 1f);radius=index==0 ? 1.15f : 1;return index<2;
                 default:
-                    float low=s.Mode==AnomalyMode.Open || s.Mode==AnomalyMode.Rest ? .9f : 1.75f;
+                    float low=s.Mode==AnomalyMode.Rest ? .9f : s.Mode==AnomalyMode.Open ? 1.25f : 1.75f;
                     center=p+up*low+fwd*(index==0 ? 1.9f : index==1 ? 0 : -1.8f);radius=index==2 ? .95f : 1.4f;return true;
             }
         }
@@ -130,7 +130,7 @@ namespace Astral
                 // Nobody is held by a body that rushes past or sinks away.
                 var view=lead.Anomaly.Value;
                 bool solid=Spec.Archetype==EnemyArchetype.AnomalyMaw ?
-                    view.Mode==AnomalyMode.Open || view.Mode==AnomalyMode.Rest || view.Mode==AnomalyMode.Skirmish && view.Strike!=AnomalyStrike.Lunge :
+                    view.Lunge==0 && (view.Mode==AnomalyMode.Open || view.Mode==AnomalyMode.Rest || view.Mode==AnomalyMode.Skirmish || view.Mode==AnomalyMode.Ignite) :
                     !LeadsAnomalies || AnomalyArena.Sunk(view,Now)<.05f;
                 if(controller.enabled!=solid) controller.enabled=solid;
             }
@@ -147,16 +147,19 @@ namespace Astral
             TickBars(ref s,bent,maw);
             TickSink(now);
             StingSeams(s,now,players);
+            TickAttacks(ref s,now,maw,players);
             switch(s.Mode)
             {
                 case AnomalyMode.Intro: AnomalyIntro(ref s,now,bent,maw,players);break;
                 case AnomalyMode.Skirmish: AnomalySkirmish(ref s,now,bent,maw,players);break;
                 case AnomalyMode.Carve: AnomalyCarve(ref s,now,bent,maw,players);break;
+                case AnomalyMode.Ignite: AnomalyIgnite(ref s,now,maw,players);break;
                 case AnomalyMode.Mark: AnomalyMark(ref s,now,maw,players);break;
                 case AnomalyMode.Charge: AnomalyCharge(ref s,now,maw,players);break;
                 case AnomalyMode.Rest: AnomalyRest(ref s,now,maw,players);break;
                 case AnomalyMode.Open:
-                    if(now>=s.Until) { ClearSeams(ref s);BeginSkirmish(ref s,now); }
+                    if(now>=s.Until && !s.Busy) { ClearSeams(ref s);BeginSkirmish(ref s,now); }
+                    else OpenFight(ref s,now,bent,maw,players);
                     break;
                 case AnomalyMode.Turn:
                     foreach(var e in new[]{this,bent,maw}) e.TurnToward(s.Center-e.transform.position,60);
@@ -242,7 +245,7 @@ namespace Astral
 
         void BeginSkirmish(ref AnomalyState s,double now)
         {
-            s.Strike=AnomalyStrike.None;s.Locked=0;
+            s.Locked=0;
             // All three on the mark and no attack running: the next phase (the last one ends with a charge).
             if(s.Floors==7 && s.Phase<AnomalyRules.Phases)
             {
@@ -253,79 +256,135 @@ namespace Astral
             }
             s.Mode=AnomalyMode.Skirmish;s.ModeAt=now;
             anomalyStrikes=anomalyKeepSeams || anomalyRestore ? 1 : s.Phase>=3 ? 3 : 2;
-            anomalyNextStrike=now+1.3;
+            anomalyNextStrike=now+.85;
         }
 
         void AnomalySkirmish(ref AnomalyState s,double now,AstralEnemy bent,AstralEnemy maw,AstralPlayer[] players)
         {
-            if(s.Strike!=AnomalyStrike.None) RunStrike(ref s,now,maw,players);
             var hero=ClosestTo(transform.position,players);
             if(!hero) return;
             Vector3 at=hero.transform.position;
-            if(s.Strike!=AnomalyStrike.Line) TurnToward(at-transform.position,140);
-            // The Maw keeps itself between the Watcher and the nearest hero; the Bent walks up and looms.
-            if(s.Strike!=AnomalyStrike.Lunge)
-            {
-                Vector3 to=Flat(at-transform.position);float far=to.magnitude;to=far>.1f ? to/far : transform.forward;
-                Vector3 sway=Vector3.Cross(Vector3.up,to)*Mathf.Sin((float)(now%1000)*.9f)*2.6f;
-                maw.AnomalyStep(transform.position+to*Mathf.Clamp(far-4.5f,2.6f,5.5f)+sway,4.6f,at-maw.transform.position,130);
-            }
-            if(s.Hand==0)
+            if(s.Lines==0) TurnToward(at-transform.position,140);
+            MawProwls(s,now,maw,hero);
+            if(s.Hand==0 && s.Slashes==0)
             {
                 var prey=ClosestTo(bent.transform.position,players);
                 Vector3 off=Flat(bent.transform.position-prey.transform.position);
                 off=off.sqrMagnitude>.1f ? off.normalized : -bent.transform.forward;
                 Vector3 goal=prey.transform.position+off*7;
                 if(FlatDistance(goal,transform.position)<3.2f) goal+=Vector3.Cross(Vector3.up,off)*4;
-                bent.AnomalyStep(goal,FlatDistance(goal,bent.transform.position)>1 ? 2.5f : 0,prey.transform.position-bent.transform.position,100);
+                bent.AnomalyStep(goal,FlatDistance(goal,bent.transform.position)>1 ? 3.2f : 0,prey.transform.position-bent.transform.position,100);
             }
-            if(s.Strike!=AnomalyStrike.None || now<anomalyNextStrike) return;
+            if(s.Busy) { anomalyNextStrike=now+.6;return; }
+            if(now<anomalyNextStrike) return;
             if(anomalyStrikes>0)
             {
-                bool lunge=anomalyStrikes%2==0;
+                // From the third phase they strike two at a time.
+                bool line=anomalyStrikes%2==0,pair=s.Phase>=3;
                 anomalyStrikes--;
-                if(lunge) BeginLunge(ref s,now,maw,hero);else BeginLine(ref s,now,players[anomalyRandom.Next(players.Length)]);
+                if(line) BeginLine(ref s,now,players[anomalyRandom.Next(players.Length)],s.Phase>=2 ? 3 : 1);
+                if(!line || pair) BeginLunge(ref s,now,maw,hero.transform.position);
             }
-            else if(anomalyKeepSeams) BeginMark(ref s,now,players);
+            else if(anomalyKeepSeams) { if(s.Dark) BeginIgnite(ref s,now);else BeginMark(ref s,now,players); }
             else BeginCarve(ref s,now);
         }
-
-        void BeginLine(ref AnomalyState s,double now,AstralPlayer target)
+        // The Maw keeps itself between the Watcher and the nearest hero.
+        void MawProwls(in AnomalyState s,double now,AstralEnemy maw,AstralPlayer hero)
         {
-            // The eyes flash and the line is fixed at once.
+            if(s.Lunge!=0 || s.Bite!=0) return;
+            Vector3 at=hero.transform.position,to=Flat(at-transform.position);float far=to.magnitude;to=far>.1f ? to/far : transform.forward;
+            Vector3 sway=Vector3.Cross(Vector3.up,to)*Mathf.Sin((float)(now%1000)*1.1f)*3;
+            maw.AnomalyStep(transform.position+to*Mathf.Clamp(far-4.5f,2.6f,7)+sway,6.2f,at-maw.transform.position,170);
+        }
+
+        // ------------------------------------------------------------------ attacks; any of them may run together
+        void BeginLine(ref AnomalyState s,double now,AstralPlayer target,int count)
+        {
+            // The eyes flash and the lines are fixed at once.
             Vector3 d=Flat(target.transform.position-transform.position);d=d.sqrMagnitude>.1f ? d.normalized : Flat(transform.forward).normalized;
-            s.Strike=AnomalyStrike.Line;s.StrikeFrom=transform.position;s.StrikeAt=now+AnomalyArena.LineWindup;
-            s.StrikeTo=KaraxReach(s.StrikeFrom,s.StrikeFrom+d*AnomalyArena.LineLength);
-            transform.rotation=Quaternion.LookRotation(d);anomalyStruck.Clear();
+            s.LineFrom=transform.position;s.LineDir=d;s.Lines=(byte)count;s.LineAt=now+AnomalyArena.LineWindup;
+            transform.rotation=Quaternion.LookRotation(d);
             EnemySoundClientRpc(GameSound.EnemyWindup,transform.position+Vector3.up*4,target.OwnerClientId);
         }
-        void BeginLunge(ref AnomalyState s,double now,AstralEnemy maw,AstralPlayer target)
+        void BeginLunge(ref AnomalyState s,double now,AstralEnemy maw,Vector3 target)
         {
-            Vector3 from=maw.transform.position,d=Flat(target.transform.position-from);
+            Vector3 from=maw.transform.position,d=Flat(target-from);
             float length=Mathf.Clamp(d.magnitude+1.5f,4,AnomalyArena.LungeMax);d=d.sqrMagnitude>.1f ? d.normalized : Flat(maw.transform.forward).normalized;
-            s.Strike=AnomalyStrike.Lunge;s.StrikeFrom=from;s.StrikeTo=KaraxReach(from,from+d*length);s.StrikeAt=now+AnomalyArena.LungeWindup;
+            s.Lunge=1;s.LungeFrom=from;s.LungeTo=KaraxReach(from,from+d*length);s.LungeAt=now+AnomalyArena.LungeWindup;
             anomalyStruck.Clear();
-            EnemySoundClientRpc(GameSound.EnemyWindup,from+Vector3.up*2,target.OwnerClientId);
+            EnemySoundClientRpc(GameSound.EnemyWindup,from+Vector3.up*2,ulong.MaxValue);
         }
-        void RunStrike(ref AnomalyState s,double now,AstralEnemy maw,AstralPlayer[] players)
+        void BeginBite(ref AnomalyState s,double now,AstralEnemy maw,Vector3 target)
         {
-            if(s.Strike==AnomalyStrike.Lunge) maw.TurnToward(s.StrikeTo-s.StrikeFrom,360);
-            if(now<s.StrikeAt) return;
-            if(s.Strike==AnomalyStrike.Line)
+            Vector3 d=Flat(target-maw.transform.position);float far=d.magnitude;d=far>.1f ? d/far : Flat(maw.transform.forward).normalized;
+            s.Bite=1;s.BitePoint=SectorWorld.Instance.SurfacePoint(maw.transform.position+d*Mathf.Clamp(far,1.6f,3.4f));s.BiteAt=now+AnomalyArena.BiteWindup;
+            EnemySoundClientRpc(GameSound.EnemyWindup,maw.transform.position+Vector3.up*2,ulong.MaxValue);
+        }
+        // One cut under each of two heroes, or a cross under a single one.
+        void BeginSlashes(ref AnomalyState s,double now,AstralPlayer[] players)
+        {
+            int first=anomalyRandom.Next(players.Length);float turn=(float)anomalyRandom.NextDouble()*180;
+            Vector3 a=players[first].transform.position,b=players[(first+1)%players.Length].transform.position;
+            Cut(a,turn,out s.SlashA0,out s.SlashB0);Cut(b,turn+90,out s.SlashA1,out s.SlashB1);
+            s.Slashes=2;s.SlashAt=now+AnomalyArena.SlashWindup;
+            EnemySoundClientRpc(GameSound.EnemyWindup,a+Vector3.up*2,players[first].OwnerClientId);
+        }
+        static void Cut(Vector3 at,float turn,out Vector3 a,out Vector3 b)
+        {
+            Vector3 d=Quaternion.AngleAxis(turn,Vector3.up)*Vector3.forward*AnomalyArena.SlashReach;
+            a=SectorWorld.Instance.SurfacePoint(at-d);b=SectorWorld.Instance.SurfacePoint(at+d);
+        }
+
+        void TickAttacks(ref AnomalyState s,double now,AstralEnemy maw,AstralPlayer[] players)
+        {
+            if(s.Lines>0 && now>=s.LineAt)
+            {
+                anomalyBitten.Clear();
+                for(int k=0;k<s.Lines;k++)
+                {
+                    Vector3 to=AnomalyArena.LineEnd(s,k,s.Lines);
+                    foreach(var p in players)
+                        if(KaraxArena.SegmentDistance(p.transform.position,s.LineFrom,to)<=AnomalyArena.LineHalf+.35f && Clearance(p)<2.2f && anomalyBitten.Add(p.NetworkObjectId))
+                            p.ReceiveDamage(AnomalyArena.LineDamage,s.LineFrom);
+                    // A dark seam the line runs through catches fire.
+                    for(int i=0;i<s.Seams;i++)
+                    {
+                        if(!s.Whole(i) || s.IsLit(i) || !AnomalyArena.Lights(s,i,s.LineFrom,to)) continue;
+                        s.Lit|=(byte)(1<<i);s.LitAt=now;
+                        AnomalyEventClientRpc(AnomalyEvent.Lit,(byte)i,(s.A(i)+s.B(i))*.5f);
+                    }
+                }
+                AnomalyEventClientRpc(AnomalyEvent.Line,s.Lines,s.LineFrom+s.LineDir*6);
+                s.Lines=0;
+            }
+            if(s.Slashes>0 && now>=s.SlashAt)
             {
                 foreach(var p in players)
-                    if(KaraxArena.SegmentDistance(p.transform.position,s.StrikeFrom,s.StrikeTo)<=AnomalyArena.LineHalf+.35f && Clearance(p)<2.2f)
-                        AnomalyHit(p,AnomalyArena.LineDamage,s.StrikeFrom);
-                AnomalyEventClientRpc(AnomalyEvent.Line,0,s.StrikeTo);
-                s.Strike=AnomalyStrike.None;anomalyNextStrike=now+.9;
-                return;
+                    if(Mathf.Min(KaraxArena.SegmentDistance(p.transform.position,s.SlashA0,s.SlashB0),KaraxArena.SegmentDistance(p.transform.position,s.SlashA1,s.SlashB1))<=AnomalyArena.SlashHalf+.25f && Clearance(p)<1.4f)
+                        p.ReceiveDamage(AnomalyArena.SlashDamage,p.transform.position);
+                AnomalyEventClientRpc(AnomalyEvent.Slash,0,(s.SlashA0+s.SlashB0)*.5f);
+                s.Slashes=0;
             }
-            if(anomalyHeard!=s.StrikeAt) { anomalyHeard=s.StrikeAt;AnomalyEventClientRpc(AnomalyEvent.Lunge,0,s.StrikeFrom); }
-            float t=Mathf.Clamp01((float)(now-s.StrikeAt)/AnomalyArena.LungeTime);
+            if(s.Bite!=0)
+            {
+                maw.TurnToward(s.BitePoint-maw.transform.position,420);
+                if(now>=s.BiteAt)
+                {
+                    foreach(var p in players)
+                        if(FlatDistance(p.transform.position,s.BitePoint)<=AnomalyArena.BiteRadius && Clearance(p)<3) p.ReceiveDamage(AnomalyArena.BiteDamage,maw.transform.position);
+                    AnomalyEventClientRpc(AnomalyEvent.Bite,0,s.BitePoint);
+                    s.Bite=0;
+                }
+            }
+            if(s.Lunge==0) return;
+            maw.TurnToward(s.LungeTo-s.LungeFrom,360);
+            if(now<s.LungeAt) return;
+            if(anomalyHeard!=s.LungeAt) { anomalyHeard=s.LungeAt;AnomalyEventClientRpc(AnomalyEvent.Lunge,0,s.LungeFrom); }
+            float t=Mathf.Clamp01((float)(now-s.LungeAt)/AnomalyArena.LungeTime);
             Vector3 before=maw.transform.position;
-            maw.AnomalyPlace(Vector3.Lerp(s.StrikeFrom,s.StrikeTo,t*(2-t)));
+            maw.AnomalyPlace(Vector3.Lerp(s.LungeFrom,s.LungeTo,t*(2-t)));
             SweepMaw(maw,before,AnomalyArena.LungeHalf,AnomalyArena.LungeDamage,players);
-            if(t>=1) { s.Strike=AnomalyStrike.None;anomalyNextStrike=now+1; }
+            if(t>=1) s.Lunge=0;
         }
         void SweepMaw(AstralEnemy maw,Vector3 before,float half,float damage,AstralPlayer[] players)
         {
@@ -334,15 +393,46 @@ namespace Astral
                 if(KaraxArena.SegmentDistance(p.transform.position,before,ahead)<=half+.35f && Clearance(p)<3) AnomalyHit(p,damage,before);
         }
 
+        // The common window: their weak spots are bare and they fight for their lives. Four beats in turn, the last one
+        // (from the third phase every second one) is struck by two of them at once.
+        void OpenFight(ref AnomalyState s,double now,AstralEnemy bent,AstralEnemy maw,AstralPlayer[] players)
+        {
+            if(players.Length==0) return;
+            var close=ClosestTo(maw.transform.position,players);
+            if(s.Lines==0) TurnToward(ClosestTo(transform.position,players).transform.position-transform.position,90);
+            if(s.Lunge==0 && s.Bite==0) maw.TurnToward(close.transform.position-maw.transform.position,100);
+            bent.TurnToward(ClosestTo(bent.transform.position,players).transform.position-bent.transform.position,70);
+            if(s.Busy) { anomalyNextStrike=now+(s.Phase>=3 ? .2 : .4);return; }
+            if(now<anomalyNextStrike || now>s.Until-1.1) return;
+            int beat=anomalyBeat++%4;
+            var hero=players[anomalyRandom.Next(players.Length)];
+            bool pair=beat==3 || s.Phase>=3 && beat==1;
+            if(pair && anomalyBeat%8<4)
+            {
+                // A fan with the hero on its middle line, and the Maw leaps into one of the gaps beside it.
+                BeginLine(ref s,now,hero,s.Phase>=4 ? 5 : 3);
+                Vector3 off=hero.transform.position-transform.position;
+                BeginLunge(ref s,now,maw,transform.position+Quaternion.AngleAxis(AnomalyArena.LineSpread*.5f*(anomalyRandom.Next(2)*2-1),Vector3.up)*off);
+                return;
+            }
+            if(beat==1 || pair) BeginSlashes(ref s,now,players);
+            if(beat==2) BeginLine(ref s,now,hero,s.Phase>=3 ? 5 : 3);
+            if(beat==0 || pair)
+            {
+                if(FlatDistance(close.transform.position,maw.transform.position)<4.5f) BeginBite(ref s,now,maw,close.transform.position);
+                else BeginLunge(ref s,now,maw,close.transform.position);
+            }
+        }
+
         // ------------------------------------------------------------------ seams
-        void ClearSeams(ref AnomalyState s) { s.Seams=s.Shown=s.Torn=0;s.Hand=0;s.Locked=0;s.Charge=0;anomalyKeepSeams=anomalyRestore=false; }
+        void ClearSeams(ref AnomalyState s) { s.Seams=s.Shown=s.Torn=s.Lit=0;s.Hand=0;s.Locked=0;s.Charge=0;anomalyKeepSeams=anomalyRestore=false; }
 
         void StingSeams(in AnomalyState s,double now,AstralPlayer[] players)
         {
             if(s.Shown==0 || s.Mode==AnomalyMode.Open || s.Mode==AnomalyMode.Finale || now<s.ShownAt+.35) return;
             for(int i=0;i<s.Seams;i++)
             {
-                if(!s.Whole(i)) continue;
+                if(!s.Whole(i) || !s.IsLit(i)) continue;   // a dark one is cold
                 foreach(var p in players)
                 {
                     Vector3 feet=p.transform.position;
@@ -371,14 +461,14 @@ namespace Astral
                     anomalySeamLane[0]=anomalySeamLane[1]=anomalyRandom.Next(3)*g-g;
                     anomalySeamAlong[0]=-2.4f;anomalySeamAlong[1]=2.4f;break;
             }
-            // He works from the walkway beside the lanes.
+            // He draws from the next lane; between two seams he stands on the walkway.
             float lane=anomalySeamLane[0];
-            float walk=s.Phase==3 ? side*g*.5f : lane==0 ? side*g*.55f : Mathf.Sign(lane)*g*.45f;
+            float walk=s.Phase==3 ? side*g*.5f : lane==0 ? side*g*.9f : Mathf.Sign(lane)*g*.1f;
             anomalyAnchor=AnomalyArena.At(s,s.Phase==4 ? 0 : anomalySeamAlong[0],walk);
         }
         void LaySeams(ref AnomalyState s)
         {
-            s.Seams=(byte)AnomalyRules.SeamsIn(s.Phase);s.Shown=s.Torn=0;
+            s.Seams=(byte)AnomalyRules.SeamsIn(s.Phase);s.Shown=s.Torn=s.Lit=0;
             for(int i=0;i<s.Seams;i++)
             {
                 float v=anomalySeamLane[i],u=anomalySeamAlong[i];
@@ -397,7 +487,7 @@ namespace Astral
             SendWatcherAside(ref s,now);
         }
 
-        // The Watcher takes a free lane, away from the Bent and the coming charge.
+        // The Watcher takes a free lane, off to one end of it: from there its line can run across a seam.
         void SendWatcherAside(ref AnomalyState s,double now)
         {
             float best=-1;Vector3 spot=transform.position;
@@ -406,13 +496,64 @@ namespace Astral
                 float v=lane*s.Gap;bool used=false;
                 for(int i=0;i<s.Seams;i++) used|=Mathf.Abs(anomalySeamLane[i]-v)<1;
                 if(used) continue;
-                for(int u=-4;u<=4;u+=4)
+                for(int u=-9;u<=9;u+=3)
                 {
-                    Vector3 p=AnomalyArena.At(s,u,v);float d=Mathf.Min(FlatDistance(p,anomalyAnchor),9);
+                    if(Mathf.Abs(u)<6) continue;
+                    Vector3 p=AnomalyArena.At(s,u,v);
+                    float d=Mathf.Min(FlatDistance(p,anomalyAnchor),9)+Mathf.Min(FlatDistance(p,transform.position),5)+(float)anomalyRandom.NextDouble();
                     if(d>best) { best=d;spot=p; }
                 }
             }
             Sink(ref s,now,spot);
+        }
+
+        // ------------------------------------------------------------------ lighting the seams
+        void BeginIgnite(ref AnomalyState s,double now)
+        {
+            s.Mode=AnomalyMode.Ignite;s.ModeAt=now;s.Aim=0;s.AimAt=0;s.Volleys=(byte)AnomalyRules.Volleys(s.Phase);
+            anomalyNextStrike=now+.7;anomalyNextHunt=now+(s.Phase==1 ? 6 : 3);
+        }
+        void AnomalyIgnite(ref AnomalyState s,double now,AstralEnemy maw,AstralPlayer[] players)
+        {
+            var near=ClosestTo(transform.position,players);
+            if(!near) return;
+            bool dark=s.Dark;
+            MawProwls(s,now,maw,near);
+            if(s.Lines==0 && s.AimAt<=0)
+            {
+                TurnToward(near.transform.position-transform.position,140);
+                if(!dark || s.Volleys==0)
+                {
+                    if(s.Busy || now<anomalyNextStrike || now<s.LitAt+.6) return;
+                    if(dark) AnomalyEventClientRpc(AnomalyEvent.Dark,0,transform.position);
+                    BeginMark(ref s,now,players);return;
+                }
+            }
+            // The Maw does not wait for the line.
+            if(dark && s.Lunge==0 && now>=anomalyNextHunt)
+            {
+                var prey=players[anomalyRandom.Next(players.Length)];
+                if(FlatDistance(prey.transform.position,maw.transform.position)<4) BeginBite(ref s,now,maw,prey.transform.position);
+                else BeginLunge(ref s,now,maw,prey.transform.position);
+                anomalyNextHunt=now+(s.Phase==1 ? 5 : s.Phase==2 ? 3.6 : 2.8);
+            }
+            if(s.Lines>0) { anomalyNextStrike=now+.55;return; }
+            if(s.AimAt<=0)
+            {
+                if(now<anomalyNextStrike || now<s.SinkAt+AnomalyArena.SinkTime) return;
+                // From the third phase it aims from a new place every time.
+                if(anomalyShift && s.Phase>=3) { anomalyShift=false;SendWatcherAside(ref s,now);return; }
+                ulong last=s.Aim;var choices=players.Where(p=>p.NetworkObjectId!=last).ToArray();if(choices.Length==0) choices=players;
+                s.Aim=choices[anomalyRandom.Next(choices.Length)].NetworkObjectId;s.AimAt=now+AnomalyArena.AimTime;
+                return;
+            }
+            AstralPlayer hero=null;
+            foreach(var p in players) if(p.NetworkObjectId==s.Aim) hero=p;
+            if(!hero) { hero=near;s.Aim=near.NetworkObjectId; }
+            TurnToward(hero.transform.position-transform.position,400);
+            if(now<s.AimAt) return;
+            s.AimAt=0;s.Volleys--;anomalyShift=true;
+            BeginLine(ref s,now,hero,1);
         }
 
         void AnomalyCarve(ref AnomalyState s,double now,AstralEnemy bent,AstralEnemy maw,AstralPlayer[] players)
@@ -436,21 +577,18 @@ namespace Astral
             if(now<s.SlamAt) return;
             if(!s.IsShown(i))
             {
-                s.Shown|=(byte)(1<<i);s.ShownAt=now;
-                // The hand stays in the far end of the seam.
-                Vector3 b=bent.transform.position;
-                s.HandPoint=FlatDistance(b,s.A(i))>FlatDistance(b,s.B(i)) ? s.A(i) : s.B(i);s.Hand=1;
-                foreach(var p in players)
-                {
-                    if(KaraxArena.SegmentDistance(p.transform.position,s.A(i),s.B(i))>AnomalyArena.CarveHalfWidth+.3f || Clearance(p)>1.4f) continue;
-                    AnomalyHit(p,AnomalyArena.CarveDamage,b);
-                    anomalyStung[p.NetworkObjectId]=now+AnomalyArena.SeamRest;
-                }
+                s.Shown|=(byte)(1<<i);s.ShownAt=now;s.HandPoint=mid;s.Hand=1;
                 AnomalyEventClientRpc(AnomalyEvent.Seam,(byte)i,mid);
             }
-            if(now<s.SlamAt+AnomalyArena.CarveRest) return;
+            // The floor opens after the finger, from one end to the other.
+            float drawn=Mathf.Clamp01((float)(now-s.SlamAt)/AnomalyArena.CarveDraw);
+            if(now<s.SlamAt+AnomalyArena.CarveDraw+.1)
+                foreach(var p in players)
+                    if(KaraxArena.SegmentDistance(p.transform.position,s.A(i),Vector3.Lerp(s.A(i),s.B(i),drawn))<=AnomalyArena.CarveHalfWidth+.3f && Clearance(p)<=1.4f)
+                        AnomalyHit(p,AnomalyArena.CarveDamage,bent.transform.position);
+            if(now<s.SlamAt+AnomalyArena.CarveDraw+AnomalyArena.CarveRest) return;
             if(i+1<s.Seams) { s.Carving++;s.SlamAt=0;s.ModeAt=now;return; }
-            BeginMark(ref s,now,players);
+            BeginIgnite(ref s,now);
         }
 
         // The Maw waits at the end of the lane it will run.
@@ -464,10 +602,11 @@ namespace Astral
         // ------------------------------------------------------------------ the Watcher's mark
         void BeginMark(ref AnomalyState s,double now,AstralPlayer[] players)
         {
-            s.Mode=AnomalyMode.Mark;s.ModeAt=now;s.Locked=0;s.Strike=AnomalyStrike.None;
+            s.Mode=AnomalyMode.Mark;s.ModeAt=now;s.Locked=0;s.Aim=0;s.AimAt=0;
             s.LockAt=now+AnomalyArena.MarkTime+(s.Charge>0 ? .8 : 0);
             anomalySeam=0;
             for(int i=s.Seams-1;i>=0;i--) if(s.Whole(i)) anomalySeam=i;
+            for(int i=s.Seams-1;i>=0;i--) if(s.Whole(i) && s.IsLit(i)) anomalySeam=i;
             // The Maw reaches the end of its lane before the eyes go out, and the heroes see where it will run from.
             var maw=AnomalyOf(AnomalyKind.Maw);float run=anomalySeamLane[anomalySeam];
             if(maw) s.LockAt=Math.Max(s.LockAt,now+FlatDistance(maw.transform.position,AnomalyArena.At(s,anomalyEnd*AnomalyArena.LaneHalf(s,run),run))/MawWalk+1.5);
@@ -502,7 +641,7 @@ namespace Astral
             Vector3 to=from+d*(length+AnomalyArena.Overshoot);
             anomalyCross=0;
             for(int i=0;i<s.Seams;i++)
-                if(s.Whole(i) && AnomalyRules.Crosses(from.x,from.z,to.x,to.z,s.A(i).x,s.A(i).z,s.B(i).x,s.B(i).z,1)) anomalyCross|=1<<i;
+                if(s.Whole(i) && s.IsLit(i) && AnomalyRules.Crosses(from.x,from.z,to.x,to.z,s.A(i).x,s.A(i).z,s.B(i).x,s.B(i).z,1)) anomalyCross|=1<<i;
             // A torn seam carries it on toward the far end of the lane; the platform's edge stops it.
             if(anomalyCross!=0) to+=d*AnomalyArena.TearRun;
             if(FlatDistance(to,s.Center)>s.Radius)
@@ -546,6 +685,7 @@ namespace Astral
                     AnomalyEventClientRpc(AnomalyEvent.Finale,0,s.Center);
                     return;
                 }
+                anomalyNextStrike=now+1.1;
                 s.Mode=AnomalyMode.Open;s.Until=now+(s.Phase>=AnomalyRules.Phases ? AnomalyArena.LastOpenTime : AnomalyArena.OpenTime);
                 AnomalyEventClientRpc(AnomalyEvent.Open,0,maw.transform.position);
                 return;
@@ -564,12 +704,13 @@ namespace Astral
             {
                 // The second charge of the third phase runs the lane of the seam that still stands.
                 anomalyEnd=Vector3.Dot(maw.transform.position-s.Center,s.Axis)>0 ? 1 : -1;
-                BeginMark(ref s,now,players);return;
+                if(s.Dark) BeginIgnite(ref s,now);else BeginMark(ref s,now,players);
+                return;
             }
             s.Charge=0;
             if(s.Phase<=2) anomalyKeepSeams=true;
             else if(s.Phase==3) ClearSeams(ref s);
-            else { anomalyRestore=true;s.Shown=s.Torn=0;s.Hand=0;AnomalyEventClientRpc(AnomalyEvent.Restore,0,transform.position); }
+            else { anomalyRestore=true;s.Shown=s.Torn=s.Lit=0;s.Hand=0;AnomalyEventClientRpc(AnomalyEvent.Restore,0,transform.position); }
             BeginSkirmish(ref s,now);
         }
 

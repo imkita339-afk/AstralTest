@@ -77,6 +77,43 @@ namespace Astral
             }
             return last+S.Axis*side*3.4f;
         }
+        // Stands so that the Watcher's line runs through a dark seam (or, light=false, well away from it).
+        IEnumerator Light(bool light=true,string capture=null)
+        {
+            yield return Until(()=>S.Mode==AnomalyMode.Ignite,"lighting the seam",50);
+            float deadline=Time.realtimeSinceStartup+60;
+            while(S.Mode==AnomalyMode.Ignite)
+            {
+                if(Time.realtimeSinceStartup>deadline) { Check(false,"the Watcher keeps aiming");yield break; }
+                if(S.AimAt>0 && S.Dark)
+                {
+                    int i=0;while(i<S.Seams && (!S.Whole(i) || S.IsLit(i))) i++;
+                    Vector3 mid=(S.A(i)+S.B(i))*.5f,d=Flat(mid-lead.transform.position).normalized;
+                    Stand(light ? mid+d*1.8f : lead.transform.position-d*3);
+                    if(capture!=null) { yield return Hold(.9f);Overview();yield return Capture(capture+"-aim.png"); }
+                    yield return Until(()=>S.AimAt<=0 || S.Mode!=AnomalyMode.Ignite,"the line is loosed",8);
+                    yield return Hold(.3f);
+                    if(light) Stand(mid+d*1.8f+Vector3.Cross(Vector3.up,d)*3);
+                    if(capture!=null && light) { yield return Until(()=>S.Lit!=0 || S.Lines==0,"the line lands",4);yield return Hold(.15f);Look(mid-S.Axis*8+S.Side*3,4.5f,mid,.6f);yield return Capture(capture+"-lit.png");capture=null; }
+                }
+                Refill();yield return null;
+            }
+        }
+        // The common window: which attacks they answer with.
+        IEnumerator Fight(float seconds,string capture)
+        {
+            float until=Time.realtimeSinceStartup+seconds;int seen=0,pairs=0;
+            while(Time.realtimeSinceStartup<until && S.Mode==AnomalyMode.Open)
+            {
+                int now=(S.Lines>0 ? 1 : 0)|(S.Lunge!=0 ? 2 : 0)|(S.Bite!=0 ? 4 : 0)|(S.Slashes>0 ? 8 : 0);
+                int fresh=now&~seen;seen|=now;
+                if((now&(now-1))!=0) pairs++;
+                if(fresh!=0) { yield return Hold(.45f);Overview();yield return Capture(capture+"-"+now+".png"); }
+                Refill();yield return null;
+            }
+            attacks=seen;paired=pairs>0;
+        }
+        int attacks;bool paired;
         IEnumerator Bait(bool right=true)
         {
             yield return Until(()=>S.Mode==AnomalyMode.Mark,"the mark",40);
@@ -128,16 +165,21 @@ namespace Astral
             float cap=lead.HealthCap.Value;
             float covered=bent.TakeWeaponDamage(10,player);
             Check(covered>0 && covered<5,"a covered anomaly takes a small share ("+covered.ToString("0.0")+" of 10)");
-            yield return Until(()=>S.Strike==AnomalyStrike.Line,"the Watcher's line",20);
-            yield return Hold(.6f);Look(S.StrikeTo-Flat(S.StrikeTo-S.StrikeFrom)*.15f+S.Side*3,5,S.StrikeFrom,1.5f);yield return Capture("06-line.png");
-            yield return Until(()=>S.Strike==AnomalyStrike.Lunge,"the Maw's lunge",20);
-            yield return Hold(.7f);Look(S.StrikeTo+Flat(S.StrikeTo-S.StrikeFrom).normalized*5+S.Side*2,5,S.StrikeFrom,1.2f);yield return Capture("07-lunge.png");
+            yield return Until(()=>S.Lines>0,"the Watcher's line",20);
+            yield return Hold(.5f);Look(S.LineFrom+S.LineDir*14+S.Side*3,5,S.LineFrom,1.5f);yield return Capture("06-line.png");
+            yield return Until(()=>S.Lunge!=0,"the Maw's lunge",20);
+            yield return Hold(.55f);Look(S.LungeTo+Flat(S.LungeTo-S.LungeFrom).normalized*5+S.Side*2,5,S.LungeFrom,1.2f);yield return Capture("07-lunge.png");
 
             // I: the seam, the double, the charge, the window.
             yield return Until(()=>S.Mode==AnomalyMode.Carve && S.SlamAt>0,"the Bent cuts",25);
-            yield return Hold(.8f);Look(bent.transform.position+S.Axis*-11+S.Side*3,5,bent.transform.position,2.5f);yield return Capture("08-cut.png");
+            Portrait(bent,7,4,3.4f,35);yield return Hold(.8f);yield return Capture("08-finger.png");
             yield return Until(()=>S.Shown!=0,"the seam opens",5);
-            yield return Hold(.25f);Look((S.A0+S.B0)*.5f-S.Axis*10,4.5f,(S.A0+S.B0)*.5f,1.2f);yield return Capture("09-seam.png");
+            Look(S.HandPoint-S.Axis*2,3.4f,bent.transform.position,3.6f);yield return Hold(.5f);yield return Capture("09-drawing.png");
+            yield return Hold(.1f);Look((S.A0+S.B0)*.5f-S.Axis*11,5,(S.A0+S.B0)*.5f,1.6f);yield return Capture("09b-seam.png");
+            yield return Until(()=>S.Mode==AnomalyMode.Ignite,"the seam waits for a line",5);
+            Check(S.Dark && S.Lit==0,"the seam is dark until a line runs through it");
+            yield return Light(true,"09");
+            Check(S.Lit==1,"the Watcher's line sets the seam alight");
             yield return Until(()=>S.Mode==AnomalyMode.Mark,"the mark");
             yield return Hold(1.6f);Overview();yield return Capture("10-mark.png");
             yield return Until(()=>S.Mode==AnomalyMode.Charge,"the double stands",6);
@@ -150,8 +192,11 @@ namespace Astral
             Look(S.To+Flat(S.To-S.From).normalized*5+S.Side*4,4,S.From,1.5f);yield return Capture("13-rush.png");
             yield return Until(()=>S.Mode==AnomalyMode.Open,"all three open",6);
             Check(AnomalyArena.Bare(S)==7,"the common window bares everyone");
-            yield return Hold(1);Overview();yield return Capture("14-open.png");
+            yield return Hold(.6f);Overview();yield return Capture("14-open.png");
             Portrait(bent,7,2.4f,1.8f);yield return Capture("14b-bent-open.png");Portrait(maw,6.5f,2.2f,1,35);yield return Capture("14c-maw-open.png");Portrait(lead,7,2.4f,2.4f);yield return Capture("14d-watcher-open.png");
+            Stand(S.Center);yield return Fight(5,"14e-fight");
+            int kinds=0;for(int k=attacks;k!=0;k&=k-1) kinds++;
+            Check(kinds>=3,"all three fight back in the common window ("+kinds+" kinds of attacks"+(paired ? ", some at once)" : ")"));
             // The bars: the mark of the phase, the link, its release.
             lead.TakeDamage(1e5f,player);
             Check(Mathf.Abs(lead.Health.Value-cap*.75f)<.5f,"a bar stops at 75%");
@@ -164,25 +209,30 @@ namespace Astral
             yield return Hold(.1f);Check(S.Floors==7,"all three stand on the mark");
             yield return Until(()=>S.Phase==2 && S.Mode==AnomalyMode.Skirmish,"phase 2 begins after the window",20);
 
-            // II: a miss keeps the seam, the next charge tears it.
-            yield return Bait(false);
+            // II: a dark seam is not torn and stays; alight, it is.
+            yield return Light(false);
+            Check(S.Dark && S.Mode==AnomalyMode.Mark,"the lines run out and the Maw comes anyway");
+            yield return Bait();
             Vector3 seam=S.A0;
             yield return Until(()=>S.Mode==AnomalyMode.Rest || S.Mode==AnomalyMode.Open,"the charge ends",8);
-            Check(S.Mode==AnomalyMode.Rest && S.Torn==0,"a double off the lane leaves the seam whole");
+            Check(S.Mode==AnomalyMode.Rest && S.Torn==0,"the Maw runs through a dark seam and leaves it whole");
             yield return Hold(.8f);Look(maw.transform.position+S.Side*8,4,maw.transform.position,1);yield return Capture("16-rest.png");
             float throat=maw.TakeWeaponDamage(10,player,maw.transform.position+maw.transform.forward*2);
             Check(throat>8,"the resting Maw shows its throat");
+            yield return Light();
             yield return Bait();
             Check(S.A0==seam,"the same seam is tried again");
             yield return Until(()=>S.Mode==AnomalyMode.Open || S.Mode==AnomalyMode.Rest,"the second charge ends",8);
-            Check(S.Mode==AnomalyMode.Open,"a double behind the seam opens all three");
+            Check(S.Mode==AnomalyMode.Open,"a double behind a burning seam opens all three");
             CutAll(.5f);
             yield return Until(()=>S.Phase==3 && S.Mode==AnomalyMode.Skirmish,"phase 3 begins",20);
 
             // III: two seams, two charges.
-            yield return Until(()=>S.Mode==AnomalyMode.Mark,"two seams are cut",45);
+            yield return Until(()=>S.Mode==AnomalyMode.Ignite,"two seams are cut",45);
             Check(S.Seams==2 && S.Shown==3,"phase 3 cuts two seams");
             Overview();yield return Capture("17-two-seams.png");
+            yield return Light();
+            Check(S.Lit==3,"both seams are set alight");
             yield return Bait();
             yield return Until(()=>S.Mode!=AnomalyMode.Charge,"the first charge ends",8);
             Check(S.Torn!=0,"the first charge tears a seam");
@@ -197,13 +247,17 @@ namespace Astral
 
             // IV: both seams in one charge; on 5% it ends all three.
             yield return Hold(2.5f);Overview();yield return Capture("18-dim.png");
+            yield return Light();
             yield return Bait();
             Check(S.Seams==2,"phase 4 cuts two seams in one lane");
             yield return Hold(.4f);Overview();yield return Capture("19-both.png");
             yield return Until(()=>S.Mode!=AnomalyMode.Charge,"the charge through both ends",8);
             Check(S.Mode==AnomalyMode.Open,"one charge tears both");
+            Stand(S.Center);yield return Fight(4.5f,"19b-fight");
+            Check(paired,"in the last phase they strike together");
             foreach(var e in new[]{bent,lead,maw}) e.TakeDamage(1e6f,player);
             Check(new[]{bent,lead,maw}.All(e=>Mathf.Abs(e.Health.Value-cap*.05f)<.5f),"the last mark is 5%");
+            yield return Light();
             yield return Bait();
             yield return Until(()=>S.Mode!=AnomalyMode.Charge,"the last charge ends",8);
             Check(S.Mode==AnomalyMode.Finale,"the last charge breaks the bond");

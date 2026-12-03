@@ -19,17 +19,23 @@ namespace Astral
             switch(s.Mode)
             {
                 case AnomalyMode.Skirmish:
-                    if(s.Strike==AnomalyStrike.Line) { cue="Глаза вспыхнули · уйди с узкой линии";color=new Color(.72f,.74f,1f); }
-                    else if(s.Strike==AnomalyStrike.Lunge) { cue="Выпад Пасти · уйди с полосы";color=new Color(.55f,.88f,1f); }
+                    if(s.Lines>0) { cue="Глаза вспыхнули · уйди с узкой линии";color=new Color(.72f,.74f,1f); }
+                    else if(s.Lunge!=0) { cue="Выпад Пасти · уйди с полосы";color=new Color(.55f,.88f,1f); }
                     else cue="Они прикрывают друг друга";
                     break;
-                case AnomalyMode.Carve: cue=s.SlamAt>0 ? "Перекошенный режет настил · отойди от белой полосы" : "Перекошенный идёт к проходу";color=new Color(1,.96f,.88f);break;
+                case AnomalyMode.Carve: cue=s.SlamAt>0 ? "Перекошенный чертит шов · отойди от белой полосы" : "Перекошенный идёт к проходу";color=new Color(1,.96f,.88f);break;
+                case AnomalyMode.Ignite:
+                    bool hunted=s.AimAt>0 && s.Aim==hero;
+                    cue=!s.Dark ? "Шов горит" : s.Lines>0 ? "Линия выпущена · уйди с неё" : hunted ? "Смотрящий целится в тебя · проведи линию через тёмный шов" :
+                        s.AimAt>0 ? "Смотрящий целится в другого героя" : "Шов тёмный · его зажжёт линия Смотрящего";
+                    if(s.Dark) cue+=" · линий: "+(s.Volleys+(s.Lines>0 ? 1 : 0));
+                    color=hunted ? new Color(1,.8f,.5f) : new Color(.74f,.76f,1f);break;
                 case AnomalyMode.Mark:
                     cue=s.Phase==1 ? "Смотрящий ставит двойника за швом" : mine ? (s.Phase==4 ? "Кольцо на тебе · встань за оба шва от Пасти" : "Кольцо на тебе · встань за шов от Пасти") : "Кольцо ведёт другого героя";
                     color=mine && s.Phase>1 ? new Color(1,.8f,.5f) : new Color(.74f,.76f,1f);break;
                 case AnomalyMode.Charge: cue=now<s.RushAt ? "Двойник стоит · уйди с широкой полосы" : "РЫВОК";color=new Color(.55f,.9f,1f);break;
                 case AnomalyMode.Rest: cue="Пасть осела · открыты её горло и Смотрящий";color=new Color(1,.84f,.6f);break;
-                case AnomalyMode.Open: cue="ВСЕ ТРОЕ ОТКРЫТЫ · выравнивай шкалы";color=new Color(1,.86f,.5f);break;
+                case AnomalyMode.Open: cue="ВСЕ ТРОЕ ОТКРЫТЫ · они отбиваются";color=new Color(1,.86f,.5f);break;
                 case AnomalyMode.Turn: cue="Защита меняется";break;
                 case AnomalyMode.Finale: cue="Связь рвётся";color=new Color(1,.86f,.5f);break;
             }

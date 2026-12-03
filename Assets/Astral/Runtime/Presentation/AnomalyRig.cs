@@ -18,7 +18,7 @@ namespace Astral
         public readonly Transform Model;
         public readonly SkinnedMeshRenderer Skin;
         public readonly Material Body;
-        readonly Material throat;
+        readonly Material throat,shroud;
         public readonly float Height;
 
         public static AnomalyRig Create(Transform owner,int kind)
@@ -54,6 +54,16 @@ namespace Astral
                 mats[1]=throat;
             }
             Skin.sharedMaterials=mats;Skin.updateWhenOffscreen=true;
+            var smoke=kind==2 ? Resources.Load<Shader>("Anomalies/AnomalyShroud") : null;
+            if(smoke)
+            {
+                // The Maw's shroud: the same skin drawn again as smoke standing on it.
+                shroud=new Material(smoke);shroud.SetTexture("_MainTex",Load(kind,"BaseColor"));Body.SetFloat("_Void",1);
+                var go=new GameObject("Shroud"){layer=2};go.transform.SetParent(Skin.transform.parent,false);
+                go.transform.localPosition=Skin.transform.localPosition;go.transform.localRotation=Skin.transform.localRotation;go.transform.localScale=Skin.transform.localScale;
+                var r=go.AddComponent<SkinnedMeshRenderer>();r.sharedMesh=Skin.sharedMesh;r.bones=Skin.bones;r.rootBone=Skin.rootBone;r.localBounds=Skin.localBounds;
+                r.sharedMaterials=new[]{shroud};r.updateWhenOffscreen=true;r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;r.receiveShadows=false;
+            }
 
             // Face +Z: the line between the two sides of the body (or its nose) tells the way.
             Vector3 ahead;
@@ -148,6 +158,20 @@ namespace Astral
             l.T.position=elbow;Swing(l.T,w-e,wrist-elbow);
             h.T.position=wrist;Swing(h.T,t-w,target-wrist);
         }
+        // The long hand points: the first finger straight and turned about an axis, the others drawn into the palm.
+        public void PointFinger(float amount,Vector3 axis,float swing)
+        {
+            if(amount<.01f) return;
+            Vector3 palm=Point("Finger_3_A")-Point("Finger_0_A");
+            Curl(1,70*amount,80*amount,palm);Curl(2,60*amount,70*amount,palm);Curl(3,-25*amount,-35*amount,palm);Curl(0,-12*amount,-18*amount,palm);
+            Turn("Finger_0_A",axis,swing*amount);Turn("Finger_0_B",axis,swing*.4f*amount);
+        }
+        public void Curl(int finger,float root,float tip,Vector3 palm)
+        {
+            string a="Finger_"+finger+"_A",b="Finger_"+finger+"_B";
+            Turn(a,Vector3.Cross(Point(b)-Point(a),palm),root);
+            Turn(b,Vector3.Cross(Point("Finger_"+finger+"_Tip")-Point(b),palm),tip);
+        }
         static void Lengthen(Bone b,Vector3 along,float k)
         {
             if(k<1.001f) return;
@@ -160,8 +184,8 @@ namespace Astral
             b.T.localScale=scale;
         }
 
-        public void Set(string name,float value) { Body.SetFloat(name,value);if(throat) throat.SetFloat(name,value); }
-        public void Set(string name,Vector4 value) { Body.SetVector(name,value);if(throat) throat.SetVector(name,value); }
+        public void Set(string name,float value) { Body.SetFloat(name,value);if(throat && name!="_Void") throat.SetFloat(name,value);if(shroud) shroud.SetFloat(name,value); }
+        public void Set(string name,Vector4 value) { Body.SetVector(name,value);if(throat) throat.SetVector(name,value);if(shroud) shroud.SetVector(name,value); }
         public void Set(string name,Color value) { Body.SetColor(name,value);if(throat) throat.SetColor(name,value); }
 
         // The despawning enemy leaves its body to the remains that play its death.
@@ -169,7 +193,7 @@ namespace Astral
         public void Destroy()
         {
             if(Model) Object.Destroy(Model.gameObject);
-            Object.Destroy(Body);if(throat) Object.Destroy(throat);
+            Object.Destroy(Body);if(throat) Object.Destroy(throat);if(shroud) Object.Destroy(shroud);
         }
     }
 }

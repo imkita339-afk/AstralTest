@@ -26,5 +26,6 @@ static class AnomalyCases
         check(!AnomalyRules.Crosses(0,0,20,0,5,10,11,10,1.5f),"A charge past the seam leaves it whole");
         check(AnomalyRules.Crosses(0,0,0,20,-3,8,3,8,1.5f) && AnomalyRules.Crosses(0,0,0,20,-3,13,3,13,1.5f),"One charge can tear both seams of a lane");
         check(AnomalyRules.SeamsIn(2)==1 && AnomalyRules.SeamsIn(3)==2 && AnomalyRules.ChargesIn(3)==2 && AnomalyRules.ChargesIn(4)==1,"The third phase needs two charges, the last a single one");
+        check(AnomalyRules.Volleys(3)>AnomalyRules.Volleys(2) && AnomalyRules.Volleys(4)>=AnomalyRules.SeamsIn(4)*2,"There are lines to spare for every dark seam");
     }
 }
