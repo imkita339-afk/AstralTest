@@ -9,7 +9,7 @@ namespace Astral
     internal static class AnomalyAudio
     {
         const int Rate=44100;
-        static AudioClip slam,rip,eyes,howl,stroke,crack,thread,step;
+        static AudioClip slam,rip,eyes,howl,stroke,crack,thread,step,cut;
 
         public static AudioClip Slam => slam ? slam : slam=Make("Anomaly slam",1.3f,(t,i)=>
             (Mathf.Sin(2*Mathf.PI*(62*Mathf.Exp(-t*2.5f)+26)*t)*.9f+Noise(i)*.4f*Mathf.Exp(-t*18)+Clang(t,143)*.35f)*Mathf.Exp(-t*3.4f));
@@ -41,6 +41,10 @@ namespace Astral
             (Mathf.Sin(2*Mathf.PI*(196+30*t)*t+3*Mathf.Sin(2*Mathf.PI*6.5f*t))*.45f+Mathf.Sin(2*Mathf.PI*588*t)*.12f)*Mathf.Min(1,t*30)*Mathf.Exp(-t*2.4f));
         public static AudioClip Step => step ? step : step=Make("Anomaly step",.6f,(t,i)=>
             (Mathf.Sin(2*Mathf.PI*(54*Mathf.Exp(-t*4)+22)*t)*.9f+Noise(i)*.2f*Mathf.Exp(-t*40)+Clang(t,212)*.12f)*Mathf.Exp(-t*7));
+
+        // A blade through the air: a short bright sweep and the ring after it.
+        public static AudioClip Cut => cut ? cut : cut=Make("Anomaly cut",.55f,(t,i)=>
+            Noise(i)*.75f*Mathf.Exp(-Mathf.Pow((t-.05f)*26,2))+Mathf.Sin(2*Mathf.PI*(2600-2300*Mathf.Min(1,t*5))*t)*.2f*Mathf.Exp(-t*16)+Clang(t,880)*.28f*Mathf.Exp(-t*5));
 
         // Struck sheet metal.
         static float Clang(float t,float f) => (Mathf.Sin(2*Mathf.PI*f*t)+.7f*Mathf.Sin(2*Mathf.PI*f*1.47f*t)+.5f*Mathf.Sin(2*Mathf.PI*f*2.09f*t)+.4f*Mathf.Sin(2*Mathf.PI*f*2.56f*t))*.4f*Mathf.Exp(-t*5);

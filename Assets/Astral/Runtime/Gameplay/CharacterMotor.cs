@@ -48,6 +48,8 @@ namespace Astral
             if(seconds<=0 || velocity.sqrMagnitude<.0001f) return;
             surge=velocity;surgeFrom=clock+Mathf.Max(0,delay);surgeDuration=seconds;
         }
+        // Something outside the hero draws it along (metres a second); a dash breaks free.
+        public Vector3 Drift;
         public void CancelSurge() { surgeDuration=0; }
         Vector3 SurgeVelocity()
         {
@@ -131,7 +133,7 @@ namespace Astral
             if(Dashing) planar=dashDirection*dashSpeed;
             else planar=Vector3.MoveTowards(planar,target,acceleration*dt);
             wasDashing=Dashing;
-            Vector3 travel=planar+(Dashing ? Vector3.zero : SurgeVelocity());
+            Vector3 travel=planar+(Dashing ? Vector3.zero : SurgeVelocity()+Drift);
             if(Grounded && travel.sqrMagnitude>.001f) travel=Vector3.ProjectOnPlane(travel,GroundNormal).normalized*travel.magnitude;
             float gravity=Profile.Gravity;
             if(input.Hover) { if(vertical<0) { gravity*=.12f;vertical=Mathf.Max(vertical,-1.4f); } }

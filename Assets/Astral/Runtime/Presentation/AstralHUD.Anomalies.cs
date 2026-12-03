@@ -8,12 +8,42 @@ namespace Astral
     // happening now and the last line of the fight.
     public sealed partial class AstralHUD
     {
-        GUIStyle anomalyName,anomalyTag,anomalyCue,anomalyLine;
+        GUIStyle anomalyName,anomalyTag,anomalyCue,anomalyLine,anomalyOrder;
         readonly AstralEnemy[] anomalies=new AstralEnemy[3];
         float anomalyAlpha;
 
+        // Their own attacks, in the order they matter to the hero.
+        static bool ActCue(in AnomalyState s,double now,out string cue,out Color color)
+        {
+            color=new Color(.78f,.6f,1f);cue=null;
+            switch(s.WatcherAct.Kind)
+            {
+                case AnomalyAct.Still: cue="Глаза откроются · стой на месте";break;
+                case AnomalyAct.Run: cue="Глаза откроются · не останавливайся";color=new Color(1,.5f,.7f);break;
+                case AnomalyAct.Copies: cue="Тёмные копии бьют по очереди · уйди с линии";break;
+            }
+            if(cue!=null) return true;
+            color=new Color(.55f,.88f,1f);
+            switch(s.MawAct.Kind)
+            {
+                case AnomalyAct.Pull: cue="Vorat затягивает · беги от пасти";break;
+                case AnomalyAct.Dive: cue=now<s.MawAct.At ? "Vorat под полом · уйди от тени" : "Волна · перепрыгни";break;
+                case AnomalyAct.Breath: cue="Звёздный выдох · встань вплотную к Vorat или за спину";break;
+            }
+            if(cue!=null) return true;
+            color=new Color(1,.96f,.88f);
+            switch(s.BentAct.Kind)
+            {
+                case AnomalyAct.Wave: cue="Delin шлёт разрезы · уходи в сторону";break;
+                case AnomalyAct.Cage: cue="Клетка сжимается · выйди через просвет";break;
+                case AnomalyAct.Storm: cue="Буря разрезов · выйди из круга";break;
+            }
+            return cue!=null;
+        }
+
         static void AnomalyCue(in AnomalyState s,double now,ulong hero,out string cue,out Color color)
         {
+            if(ActCue(s,now,out cue,out color)) return;
             cue=null;color=new Color(.8f,.82f,1f);
             bool mine=s.Hero==hero;
             switch(s.Mode)
@@ -77,6 +107,18 @@ namespace Astral
                 var r=new Rect(width*.5f-400,y-68,800,26);
                 GUI.color=new Color(0,0,0,.6f*a);GUI.Label(new Rect(r.x+1,r.y+2,r.width,r.height),cue,anomalyCue);
                 color.a=a;GUI.color=color;GUI.Label(r,cue,anomalyCue);GUI.color=old;
+            }
+            // The two looks are a word each: there is no time to read more.
+            var look=s.WatcherAct;
+            if(look.Kind==AnomalyAct.Still || look.Kind==AnomalyAct.Run)
+            {
+                bool run=look.Kind==AnomalyAct.Run;float f=Mathf.Clamp01(AnomalyActs.Warned(look,now)*5)*a,beat=1+(Gentle ? 0 : .06f*Mathf.Sin(Time.unscaledTime*(run ? 18 : 5)));
+                anomalyOrder??=new GUIStyle(anomalyCue){fontSize=58};
+                var r=new Rect(width*.5f-300,height*.24f-45,600,90);var matrix=GUI.matrix;
+                GUI.matrix=matrix*Matrix4x4.TRS(r.center,Quaternion.identity,new Vector3(beat,beat,1))*Matrix4x4.Translate(-r.center);
+                GUI.color=new Color(0,0,0,.7f*f);GUI.Label(new Rect(r.x+2,r.y+3,r.width,r.height),run ? "БЕГИ" : "ЗАМРИ",anomalyOrder);
+                GUI.color=run ? new Color(1,.5f,.7f,f) : new Color(.8f,.68f,1f,f);GUI.Label(r,run ? "БЕГИ" : "ЗАМРИ",anomalyOrder);
+                GUI.matrix=matrix;GUI.color=old;
             }
             float age=Time.unscaledTime-AnomalyFeed.At;
             if(AnomalyFeed.Line!=null && age<4.2f)

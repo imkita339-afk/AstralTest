@@ -9,7 +9,7 @@ namespace Astral
     // light standing over them, the ring after a hero and the double it leaves, the Maw's wide strip, the Watcher's
     // narrow line, the cut the Bent is about to make, the shadow that leaves his flank for the double, the thread
     // between the bars, and the lamps that grow dim in the last phase. Presentation only.
-    public sealed class AnomalyArenaVisual
+    public sealed partial class AnomalyArenaVisual
     {
         static Shader ground;
         static readonly int TintId=Shader.PropertyToID("_Tint"),KindId=Shader.PropertyToID("_Kind"),FillId=Shader.PropertyToID("_Fill"),
@@ -55,6 +55,7 @@ namespace Astral
             thread=Line("Anomaly thread",threadMaterial,.5f);flow=Line("Anomaly shadow flow",flowMaterial,1.1f);
             fingerMaterial=Ground(7,White);finger=Line("Anomaly finger thread",fingerMaterial,.22f);
             sparks=Particles("Anomaly sparks",500,1.2f);smoke=Particles("Anomaly dust",300,.1f);
+            PrepareActs();
         }
 
         internal static Material Ground(int kind,Color tint)
@@ -159,6 +160,7 @@ namespace Astral
             if(!root || s.Phase==0) return;
             bool live=s.Mode!=AnomalyMode.Finale && s.Mode!=AnomalyMode.Turn;
             DrawAttacks(s,now,live);
+            DrawActs(s,now,live,bodies);TickFlashes(dt);
             DrawFinger(s,now,bodies[0],live);
             // Seams: white until torn; a torn one gutters out.
             for(int i=0;i<2;i++)
@@ -386,7 +388,7 @@ namespace Astral
             foreach(var m in new[]{seams[0],seams[1],curtains[0],curtains[1]}) m.Renderer.enabled&=fade>.05f;
             foreach(var m in Marks) if(m!=seams[0] && m!=seams[1] && m!=curtains[0] && m!=curtains[1]) m.Renderer.enabled=false;
             thread.enabled=flow.enabled=finger.enabled=false;
-            DropDouble();
+            DropDouble();DropCopies();
             for(int i=0;i<lamps.Count;i++) if(lamps[i]) lamps[i].intensity=Mathf.Lerp(lampLevels[i],lampLevels[i]*dim,fade);
         }
 
@@ -394,9 +396,9 @@ namespace Astral
         {
             if(!root) return;
             for(int i=0;i<lamps.Count;i++) if(lamps[i]) lamps[i].intensity=lampLevels[i];
-            DropDouble();
+            DropDouble();DropCopies();
             foreach(var m in Marks) { Object.Destroy(m.Mesh);Object.Destroy(m.Material); }
-            Object.Destroy(threadMaterial);Object.Destroy(flowMaterial);Object.Destroy(fingerMaterial);if(doubleMaterial) Object.Destroy(doubleMaterial);
+            Object.Destroy(threadMaterial);Object.Destroy(flowMaterial);Object.Destroy(fingerMaterial);foreach(var m in particleMaterials) Object.Destroy(m);if(copyMaterial) Object.Destroy(copyMaterial);if(doubleMaterial) Object.Destroy(doubleMaterial);
             Object.Destroy(root);
         }
     }

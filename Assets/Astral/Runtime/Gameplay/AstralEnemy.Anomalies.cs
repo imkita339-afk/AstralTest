@@ -30,7 +30,7 @@ namespace Astral
         Vector3 anomalySinkTo,anomalyAnchor;
         int anomalyStrikes,anomalyBeat,anomalySeam,anomalyEnd=1,anomalyCross;
         // A miss leaves the same seam (I, II) or has the same pair cut again (IV).
-        bool anomalyKeepSeams,anomalyRestore,anomalyFalling,anomalyShift;
+        bool anomalyKeepSeams,anomalyRestore,anomalyFalling,anomalyShift,anomalyOwn;
         ulong anomalyLastHero=ulong.MaxValue;
         readonly HashSet<ulong> anomalyStruck=new HashSet<ulong>(),anomalyBitten=new HashSet<ulong>();
         readonly Dictionary<ulong,double> anomalyStung=new Dictionary<ulong,double>();
@@ -101,6 +101,7 @@ namespace Astral
                     if(AnomalyArena.Sunk(s,Now)>.6f) return false;
                     center=p+up*(index==0 ? 2.4f : 1f);radius=index==0 ? 1.15f : 1;return index<2;
                 default:
+                    if(AnomalyActs.Under(s.MawAct,Now)>.5f) return false;
                     float low=s.Mode==AnomalyMode.Rest ? .9f : s.Mode==AnomalyMode.Open ? 1.25f : 1.75f;
                     center=p+up*low+fwd*(index==0 ? 1.9f : index==1 ? 0 : -1.8f);radius=index==2 ? .95f : 1.4f;return true;
             }
@@ -130,7 +131,7 @@ namespace Astral
                 // Nobody is held by a body that rushes past or sinks away.
                 var view=lead.Anomaly.Value;
                 bool solid=Spec.Archetype==EnemyArchetype.AnomalyMaw ?
-                    view.Lunge==0 && (view.Mode==AnomalyMode.Open || view.Mode==AnomalyMode.Rest || view.Mode==AnomalyMode.Skirmish || view.Mode==AnomalyMode.Ignite) :
+                    view.Lunge==0 && view.MawAct.Kind!=AnomalyAct.Dive && (view.Mode==AnomalyMode.Open || view.Mode==AnomalyMode.Rest || view.Mode==AnomalyMode.Skirmish || view.Mode==AnomalyMode.Ignite) :
                     !LeadsAnomalies || AnomalyArena.Sunk(view,Now)<.05f;
                 if(controller.enabled!=solid) controller.enabled=solid;
             }
@@ -148,6 +149,7 @@ namespace Astral
             TickSink(now);
             StingSeams(s,now,players);
             TickAttacks(ref s,now,maw,players);
+            TickActs(ref s,now,bent,maw,players);
             switch(s.Mode)
             {
                 case AnomalyMode.Intro: AnomalyIntro(ref s,now,bent,maw,players);break;
@@ -255,7 +257,7 @@ namespace Astral
                 return;
             }
             s.Mode=AnomalyMode.Skirmish;s.ModeAt=now;
-            anomalyStrikes=anomalyKeepSeams || anomalyRestore ? 1 : s.Phase>=3 ? 3 : 2;
+            anomalyStrikes=anomalyKeepSeams || anomalyRestore ? 1 : 4;
             anomalyNextStrike=now+.85;
         }
 
@@ -266,7 +268,7 @@ namespace Astral
             Vector3 at=hero.transform.position;
             if(s.Lines==0) TurnToward(at-transform.position,140);
             MawProwls(s,now,maw,hero);
-            if(s.Hand==0 && s.Slashes==0)
+            if(s.Hand==0 && s.Slashes==0 && !s.BentAct.On)
             {
                 var prey=ClosestTo(bent.transform.position,players);
                 Vector3 off=Flat(bent.transform.position-prey.transform.position);
@@ -279,9 +281,10 @@ namespace Astral
             if(now<anomalyNextStrike) return;
             if(anomalyStrikes>0)
             {
+                // The Watcher's line, one of their own attacks, the Maw's lunge, another one of their own.
                 // From the third phase they strike two at a time.
-                bool line=anomalyStrikes%2==0,pair=s.Phase>=3;
-                anomalyStrikes--;
+                bool line=anomalyStrikes==4,pair=s.Phase>=3;
+                if(anomalyStrikes--%2==1) { BeginAct(ref s,now,NextAct(false),bent,maw,players);return; }
                 if(line) BeginLine(ref s,now,players[anomalyRandom.Next(players.Length)],s.Phase>=2 ? 3 : 1);
                 if(!line || pair) BeginLunge(ref s,now,maw,hero.transform.position);
             }
@@ -291,7 +294,7 @@ namespace Astral
         // The Maw keeps itself between the Watcher and the nearest hero.
         void MawProwls(in AnomalyState s,double now,AstralEnemy maw,AstralPlayer hero)
         {
-            if(s.Lunge!=0 || s.Bite!=0) return;
+            if(s.Lunge!=0 || s.Bite!=0 || s.MawAct.On) return;
             Vector3 at=hero.transform.position,to=Flat(at-transform.position);float far=to.magnitude;to=far>.1f ? to/far : transform.forward;
             Vector3 sway=Vector3.Cross(Vector3.up,to)*Mathf.Sin((float)(now%1000)*1.1f)*3;
             maw.AnomalyStep(transform.position+to*Mathf.Clamp(far-4.5f,2.6f,7)+sway,6.2f,at-maw.transform.position,170);
@@ -400,13 +403,22 @@ namespace Astral
             if(players.Length==0) return;
             var close=ClosestTo(maw.transform.position,players);
             if(s.Lines==0) TurnToward(ClosestTo(transform.position,players).transform.position-transform.position,90);
-            if(s.Lunge==0 && s.Bite==0) maw.TurnToward(close.transform.position-maw.transform.position,100);
-            bent.TurnToward(ClosestTo(bent.transform.position,players).transform.position-bent.transform.position,70);
+            if(s.Lunge==0 && s.Bite==0 && !s.MawAct.On) maw.TurnToward(close.transform.position-maw.transform.position,100);
+            if(!s.BentAct.On) bent.TurnToward(ClosestTo(bent.transform.position,players).transform.position-bent.transform.position,70);
             if(s.Busy) { anomalyNextStrike=now+(s.Phase>=3 ? .2 : .4);return; }
             if(now<anomalyNextStrike || now>s.Until-1.1) return;
-            int beat=anomalyBeat++%4;
             var hero=players[anomalyRandom.Next(players.Length)];
-            bool pair=beat==3 || s.Phase>=3 && beat==1;
+            // Every second beat is one of their own attacks; from the third phase somebody else strikes into it.
+            if((anomalyOwn=!anomalyOwn) && now<s.Until-2.6)
+            {
+                var act=NextAct(true);BeginAct(ref s,now,act,bent,maw,players);
+                if(s.Phase<3) return;
+                if(act==AnomalyAct.Wave || act==AnomalyAct.Copies) BeginBite(ref s,now,maw,close.transform.position);
+                else if(act==AnomalyAct.Storm || act==AnomalyAct.Breath) BeginLine(ref s,now,hero,3);
+                return;
+            }
+            int beat=anomalyBeat++%4;
+            bool pair=beat==3 || s.Phase>=3 && beat==1 || s.Phase>=4;
             if(pair && anomalyBeat%8<4)
             {
                 // A fan with the hero on its middle line, and the Maw leaps into one of the gaps beside it.
@@ -416,7 +428,7 @@ namespace Astral
                 return;
             }
             if(beat==1 || pair) BeginSlashes(ref s,now,players);
-            if(beat==2) BeginLine(ref s,now,hero,s.Phase>=3 ? 5 : 3);
+            if(beat==2 && !pair) BeginLine(ref s,now,hero,s.Phase>=3 ? 5 : 3);
             if(beat==0 || pair)
             {
                 if(FlatDistance(close.transform.position,maw.transform.position)<4.5f) BeginBite(ref s,now,maw,close.transform.position);

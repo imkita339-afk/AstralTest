@@ -284,6 +284,7 @@ namespace Astral
             }
 
             if(!IsOwner || !orbitCamera) return;
+            Motor.Drift=Health.Value>0 ? AstralEnemy.AnomalyDrift(transform.position) : Vector3.zero;
             if(Health.Value<=0 || RunDirector.Ended(RunDirector.Instance.Phase.Value) || AstralHUD.CapturesInput)
             { SuppressHammerInput();SuppressSwordInput();SuppressFirearmInput();ApplyGravity();return; }
             orbitCamera.AimFov=0;

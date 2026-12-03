@@ -29,10 +29,11 @@ namespace Astral
         Vector3 lastPosition,velocity,tip;bool hasLast,hasTip;
         float lastHealth=-1,flash,yaw,turnRate;
         // Smoothed pose values.
-        float bare,guard,shade,eyes=1,jaw,drop,lean,armUp,armOut,coil,sag,twist,rise=1,rim=.5f,point,sweep;
+        float bare,guard,shade,eyes=1,jaw,drop,lean,armUp,armOut,coil,sag,twist,rise=1,rim=.5f,point,sweep,armWide;
         // Death.
         bool dying;float deathTime;Vector3 deathBlow;bool fell;
 
+        internal SkinnedMeshRenderer Skin => rig?.Skin;
         internal Vector3 Weak => rig==null ? transform.position+Vector3.up*2 : rig.Point(kind==0 ? "Flank" : kind==1 ? "Core" : "Throat");
         internal Vector3 Fingertip => rig==null ? transform.position+Vector3.up*3 : rig.Point("Finger_0_Tip");
         internal Vector3 Chest => rig==null ? transform.position+Vector3.up*2 : rig.Point(kind==2 ? "Body" : "Chest");
@@ -96,7 +97,7 @@ namespace Astral
                     default: PoseMaw(s,now,dt);break;
                 }
             Shade(s,now,dt);
-            abyss?.Tick(velocity,Mathf.Max(coil,s.Mode==AnomalyMode.Charge && now>=s.RushAt ? 1 : 0),1,dt);
+            abyss?.Tick(velocity,Mathf.Max(coil,s.Mode==AnomalyMode.Charge && now>=s.RushAt || s.MawAct.Kind==AnomalyAct.Pull ? 1 : 0),AnomalyActs.Under(s.MawAct,now)>.6f ? 0 : 1,dt);
             if(kind!=1 || s.Phase==0) return;
             if(arena==null && SectorWorld.Instance) arena=new AnomalyArenaVisual();
             for(int i=0;i<3;i++)
@@ -147,11 +148,13 @@ namespace Astral
             // The Watcher holds together, with a bright contour, only while it keeps the double.
             To(ref rim,kind==1 ? .3f+.75f*bare : kind==0 ? .18f+.12f*bare : .3f+.25f*bare,6,dt);
             rig.Set("_Rim",rim);rig.Set("_RimPower",kind==1 ? 3.6f : 3.2f);
-            bool dark=kind==1 && s.Mode==AnomalyMode.Charge;
+            // Shut before the look, then wide open.
+            bool look=kind==1 && (s.WatcherAct.Kind==AnomalyAct.Still || s.WatcherAct.Kind==AnomalyAct.Run),opened=look && now>=s.WatcherAct.At;
+            bool dark=kind==1 && s.Mode==AnomalyMode.Charge || look && !opened;
             float flare=kind==1 && s.Lines>0 ? 4.5f*Mathf.Clamp01((float)(s.LineAt-now)/AnomalyArena.LineWindup+.15f) : kind==1 && s.AimAt>0 ? .8f : 0;
-            float target=dark ? 0 : kind==1 ? 1.5f+flare+(s.Mode==AnomalyMode.Mark ? 2+Mathf.Sin(Time.time*14) : 0) :
+            float target=dark ? 0 : opened ? 8 : kind==1 ? 1.5f+flare+(s.Mode==AnomalyMode.Mark ? 2+Mathf.Sin(Time.time*14) : 0) :
                 kind==2 ? 1.3f+(s.Mode==AnomalyMode.Charge ? 2.2f : 0)+.25f*Mathf.Sin(Time.time*2.2f) : 1;
-            To(ref eyes,target,dark ? 30 : 12,dt);rig.Set("_Glow",eyes);
+            To(ref eyes,target,dark || opened ? 30 : 12,dt);rig.Set("_Glow",eyes);
             glow.color=kind==0 ? Warm : kind==1 ? Dusk : Ice;
             glow.transform.position=weak+transform.forward*.8f;
             glow.intensity=(kind==2 ? .5f : kind==1 ? .35f : 0)+bare*.8f+flare*.4f;
@@ -167,9 +170,13 @@ namespace Astral
             float unbend=intro ? Ease((float)(now-s.ModeAt-.3)/2) : 1;
             // He draws with one finger: the arm only holds it up, the fingertip runs from one side to the other.
             bool drawing=s.Mode==AnomalyMode.Carve && s.SlamAt>0,slash=s.Slashes>0,hold=s.Hand!=0 && !open;
-            bool windup=drawing && now<s.SlamAt,pointing=drawing || slash || hold;
+            // His own attacks: the open hand thrown across for every flying cut, the finger round the cage, a frenzy in the circle.
+            var act=s.BentAct;bool wave=act.Kind==AnomalyAct.Wave,storm=act.Kind==AnomalyAct.Storm,cage=act.Kind==AnomalyAct.Cage,throwing=wave || storm;
+            bool windup=drawing && now<s.SlamAt || storm && now<act.At,pointing=drawing || slash || hold || cage;
             int i=Mathf.Clamp(s.Carving,0,1);
-            Vector3 aimA=slash ? s.SlashA0 : s.A(i),aimB=slash ? s.SlashB0 : s.B(i),aim=(aimA+aimB)*.5f,way=Flat(aim-transform.position);
+            Vector3 aimA=slash ? s.SlashA0 : s.A(i),aimB=slash ? s.SlashB0 : s.B(i);
+            if(cage) { Vector3 off=Quaternion.AngleAxis(AnomalyActs.Warned(act,now)*360+90,up)*right*3;aimA=act.From+off;aimB=act.From-off; }
+            Vector3 aim=(aimA+aimB)*.5f,way=Flat(aim-transform.position);
             way=way.sqrMagnitude>.1f ? way.normalized : fwd;Vector3 across=Vector3.Cross(up,way);
             float side=Vector3.Dot(aimA-aim,across)>0 ? 1 : -1;
             float done=slash ? Ease(1-(float)(s.SlashAt-now)/.24f) : drawing ? Ease((float)(now-s.SlamAt)/AnomalyArena.CarveDraw) : .5f;
@@ -200,15 +207,27 @@ namespace Astral
                 goal=transform.position+up*(4.5f+(drawing ? Mathf.Sin(done*Mathf.PI)*.3f : 0)+Mathf.Sin(t*1.7f)*.05f)+way*3.7f+across*(.25f+sweep*.6f);
                 rate=drawing || slash ? 14 : 7;press=0;
             }
+            else if(wave)
+            {
+                int k=Mathf.Clamp(Mathf.FloorToInt((float)(now-act.At+AnomalyActs.WaveStep*.75f)/AnomalyActs.WaveStep),0,2);
+                float since=(float)(now-AnomalyActs.WaveAt(act,k)),cast=Ease((since+.13f)/.2f),hand=k%2==0 ? 1 : -1;
+                goal=transform.position+up*(4.3f-1.5f*cast+Mathf.Sin(cast*Mathf.PI)*.7f)+fwd*(1.6f+2.9f*Mathf.Sin(cast*Mathf.PI)+.8f*cast)+right*hand*Mathf.Lerp(3.4f,-3,cast);
+                rate=34;press=0;
+            }
+            else if(storm)
+            {
+                float f=now<act.At ? 0 : t*27;
+                goal=transform.position+(now<act.At ? up*7.2f+fwd*.6f : up*(3.6f+1.8f*Mathf.Sin(f*.71f))+fwd*3+right*3.4f*Mathf.Sin(f));rate=now<act.At ? 7 : 40;press=0;
+            }
             else if(open) { goal=OnFloor(transform.position+fwd*2.6f+right*1.1f,.1f);rate=4; }
             else if(turn) { goal=transform.position+up*(6.5f+Mathf.Sin(t*17)*.4f)+right*2.5f;rate=5;press=0; }
             if(!hasTip || (tip-transform.position).sqrMagnitude>500) { tip=idle;hasTip=true; }
             tip=Vector3.Lerp(tip,goal,1-Mathf.Exp(-rate*dt));
             rig.StretchArm(tip,right*.8f+up*(.7f-1.3f*point)-fwd*.2f,press);
             // Fingers never rest.
-            if(point<.5f) for(int k=0;k<4;k++) rig.Curl(k,Mathf.Sin(t*2.1f+k*.9f)*7,Mathf.Sin(t*2.1f+k*.9f-.6f)*11,rig.Point("Finger_3_A")-rig.Point("Finger_0_A"));
+            if(point<.5f && !throwing) for(int k=0;k<4;k++) rig.Curl(k,Mathf.Sin(t*2.1f+k*.9f)*7,Mathf.Sin(t*2.1f+k*.9f-.6f)*11,rig.Point("Finger_3_A")-rig.Point("Finger_0_A"));
             rig.PointFinger(point,up,sweep*34+(hold && !drawing ? Mathf.Sin(t*11)*2 : 0));
-            if(glyph) { glyph.transform.position=Fingertip;glyph.emitting=drawing && now>s.SlamAt-.05 && now<s.SlamAt+AnomalyArena.CarveDraw || slash && now>s.SlashAt-.26; }
+            if(glyph) { glyph.transform.position=Fingertip;glyph.emitting=drawing && now>s.SlamAt-.05 && now<s.SlamAt+AnomalyArena.CarveDraw || slash && now>s.SlashAt-.26 || throwing && now>act.At-.2 || cage && now<act.At; }
         }
 
         // ------------------------------------------------------------------ the Watcher: stands, points, sinks
@@ -219,6 +238,9 @@ namespace Astral
             rig.Model.localPosition=-up*sunk*(rig.Height+.4f);
             bool open=s.Mode==AnomalyMode.Open,hold=s.Mode==AnomalyMode.Charge,mark=s.Mode==AnomalyMode.Mark;
             bool stroke=s.Lines>0,look=s.AimAt>0;
+            // Its own attacks: it gathers itself before the look and throws its arms wide; it lifts them for the copies.
+            var act=s.WatcherAct;bool gaze=act.Kind==AnomalyAct.Still || act.Kind==AnomalyAct.Run,lift=act.Kind==AnomalyAct.Copies,flung=gaze && now>=act.At-.04;
+            To(ref armWide,lift || flung ? 1 : gaze ? -.6f : 0,flung ? 26 : 6,dt);
             float wind=stroke ? Ease(1-(float)(s.LineAt-now)/AnomalyArena.LineWindup) : 0;
             float thrust=stroke ? Ease((float)(now-s.LineAt+.1)/.12f) : 0;
             Vector3 focus=s.Mark;
@@ -237,7 +259,13 @@ namespace Astral
                 Vector3 to=transform.position+(s.Mode==AnomalyMode.Turn ? up*9+right*0 : up*Mathf.Lerp(8,2.2f,thrust)+fwd*Mathf.Lerp(1,7,thrust));
                 rig.Aim("Arm_R_Upper","Tip_R",to+right*1.6f,armUp*.9f);rig.Aim("Arm_L_Upper","Tip_L",to-right*1.6f,armUp*.9f);
             }
-            float hang=1-Mathf.Max(armOut,armUp);
+            if(Mathf.Abs(armWide)>.02f && !stroke)
+            {
+                Vector3 to=transform.position+(armWide>0 ? up*(lift ? 6.4f : 4.6f)+fwd*1.5f : up*3.6f+fwd*2.2f);float w=Mathf.Abs(armWide)*.9f,wide=armWide>0 ? 5.5f : .1f;
+                rig.Aim("Arm_R_Upper","Tip_R",to+right*wide,w);rig.Aim("Arm_L_Upper","Tip_L",to-right*wide,w);
+                rig.Turn("Chest",right,armWide*-9);
+            }
+            float hang=1-Mathf.Max(Mathf.Max(armOut,armUp),Mathf.Abs(armWide));
             rig.Turn("Arm_R_Upper",right,Mathf.Sin(t*.9f)*5*hang+(open ? -18 : 0));rig.Turn("Arm_L_Upper",right,Mathf.Sin(t*.9f+2)*5*hang+(open ? -18 : 0));
             rig.Turn("Hand_R",right,Mathf.Sin(t*3.1f)*8);rig.Turn("Hand_L",right,Mathf.Sin(t*2.7f+1)*8);
             rig.Turn("Hem_R",fwd,Mathf.Sin(t*1.7f)*6+turnRate*.05f);rig.Turn("Hem_L",fwd,Mathf.Sin(t*1.5f+2)*6+turnRate*.05f);
@@ -254,15 +282,20 @@ namespace Astral
             bool lunge=s.Lunge!=0,bite=s.Bite!=0;float snap=s.BiteAt>0 ? (float)(now-s.BiteAt) : 9;bool snapping=snap>=-.05f && snap<.28f;
             bool coiling=warn || bite && !snapping || lunge && now<s.LungeAt,leaping=rush || lunge && now>=s.LungeAt;
             float k=warn ? Ease(1-(float)(s.RushAt-now)/AnomalyArena.ChargeWarn) : coiling && lunge ? Ease(1-(float)(s.LungeAt-now)/AnomalyArena.LungeWindup) : coiling ? Ease(1-(float)(s.BiteAt-now)/AnomalyArena.BiteWindup) : 0;
+            // Its own attacks: it gapes and draws everyone in, sinks and bursts out, breathes fire as it turns.
+            var act=s.MawAct;bool pull=act.Kind==AnomalyAct.Pull && now<act.At,shut=act.Kind==AnomalyAct.Pull && !pull,dive=act.Kind==AnomalyAct.Dive,breath=act.Kind==AnomalyAct.Breath,fire=breath && now>=act.At;
+            if(pull || breath && !fire) { coiling=true;k=Ease(AnomalyActs.Warned(act,now)); }
+            snapping|=shut;leaping|=dive && now>=act.At;
+            float under=AnomalyActs.Under(act,now),burst=dive && now>=act.At ? (float)(now-act.At)/AnomalyActs.Lasts(act.Kind) : 0;
             To(ref rise,rest ? -.1f : open ? .4f+.3f*k : leaping ? AnomalyArena.MawHover*.55f : AnomalyArena.MawHover+.3f*k,rest ? 5 : 7,dt);
             To(ref coil,coiling ? k : snapping ? -1.6f : 0,leaping || snapping ? 24 : 8,dt);
-            To(ref jaw,snapping ? 0 : leaping ? 44 : coiling ? 14+30*k : open ? 28+Mathf.Sin(t*3)*4 : rest ? 27+Mathf.Sin(t*4)*5 : s.Mode==AnomalyMode.Turn ? 46 : 5+Mathf.Max(0,Mathf.Sin(t*1.1f))*7,leaping || snapping ? 30 : 8,dt);
+            To(ref jaw,snapping ? 0 : leaping ? 44 : pull ? 34+16*k+Mathf.Sin(t*19)*3 : fire ? 46+Mathf.Sin(t*31)*3 : coiling ? 14+30*k : open ? 28+Mathf.Sin(t*3)*4 : rest ? 27+Mathf.Sin(t*4)*5 : s.Mode==AnomalyMode.Turn ? 46 : 5+Mathf.Max(0,Mathf.Sin(t*1.1f))*7,leaping || snapping ? 30 : 8,dt);
             To(ref sag,rest ? 1 : open ? .25f : 0,5,dt);
             To(ref lean,leaping ? 7 : coiling ? -16*k : s.Mode==AnomalyMode.Turn ? -30 : -speed*.5f,9,dt);
             float bob=Mathf.Sin(t*1.6f)*.16f*(1-sag);
-            rig.Model.localPosition=up*(rise+bob)-fwdLocal*coil*1.1f;
+            rig.Model.localPosition=up*(rise+bob-under*5.5f+Mathf.Sin(Mathf.Clamp01(burst*1.15f)*Mathf.PI)*3.4f)-fwdLocal*coil*(pull ? -.4f : 1.1f);
             float tremble=coiling ? Mathf.Sin(t*47)*k*1.6f : 0;
-            rig.Turn("Body",right,lean+tremble);rig.Turn("Body",fwd,Mathf.Clamp(-turnRate*.11f,-22,22)+sag*13);
+            rig.Turn("Body",right,lean+tremble+(dive ? burst>0 ? Mathf.Lerp(-64,24,Ease(burst*1.2f)) : under*55 : 0));rig.Turn("Body",fwd,Mathf.Clamp(-turnRate*.11f,-22,22)+sag*13);
             rig.Turn("Head",up,Mathf.Clamp(turnRate*.07f,-14,14)+(warn ? Mathf.Sin(t*5)*5*(1-k) : Mathf.Sin(t*.9f)*4));
             rig.Turn("Head",right,-jaw*.22f+sag*5);
             rig.Turn("Jaw",right,jaw);
@@ -333,6 +366,11 @@ namespace Astral
                     PlayAt(AnomalyAudio.Break,point,1,.6f);PlayAt(AnomalyAudio.Howl,point,1,.5f);Shake(.3f,1.4f,point,60);
                     AnomalyFeed.Post("Связь оборвана",Warm);
                     break;
+                case AnomalyEvent.Act:
+                    var act=(AnomalyAct)value;
+                    PlayAt(act<=AnomalyAct.Storm ? AnomalyAudio.Thread : act<=AnomalyAct.Copies ? AnomalyAudio.Eyes : AnomalyAudio.Howl,point,.8f,act==AnomalyAct.Run ? 1.45f : act==AnomalyAct.Pull ? .55f : act==AnomalyAct.Breath ? .85f : 1);
+                    break;
+                case AnomalyEvent.Judged: arena?.Judge(point,value==(byte)AnomalyAct.Run);break;
                 case AnomalyEvent.Sting: PlayAt(AnomalyAudio.Rip,point,.4f,1.8f);arena?.Burst(point+Vector3.up*.4f,Bone,8,3);break;
             }
         }
@@ -343,14 +381,14 @@ namespace Astral
             return "Здоровые";
         }
         void Play(AudioClip clip,float pitch,float gain) { if(voice && clip) { voice.pitch=pitch;voice.PlayOneShot(clip,gain); } }
-        static void PlayAt(AudioClip clip,Vector3 at,float gain,float pitch)
+        internal static void PlayAt(AudioClip clip,Vector3 at,float gain,float pitch)
         {
             if(!clip) return;
             var go=new GameObject("Anomaly sound");go.transform.position=at;
             var a=go.AddComponent<AudioSource>();a.spatialBlend=.65f;a.minDistance=8;a.maxDistance=75;a.rolloffMode=AudioRolloffMode.Linear;a.dopplerLevel=0;
             a.pitch=pitch;a.PlayOneShot(clip,gain);Destroy(go,clip.length/Mathf.Max(.2f,pitch)+.2f);
         }
-        static void Shake(float strength,float time,Vector3 from,float range)
+        internal static void Shake(float strength,float time,Vector3 from,float range)
         {
             var local=AstralPlayer.Local;var view=Camera.main ? Camera.main.GetComponent<OrbitCamera>() : null;
             if(local && view && view.Target==local.transform && Vector3.Distance(local.transform.position,from)<range) view.Shake(strength,time,local.transform.position-from);

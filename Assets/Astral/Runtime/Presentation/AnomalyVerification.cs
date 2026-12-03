@@ -80,7 +80,7 @@ namespace Astral
         // Stands so that the Watcher's line runs through a dark seam (or, light=false, well away from it).
         IEnumerator Light(bool light=true,string capture=null)
         {
-            yield return Until(()=>S.Mode==AnomalyMode.Ignite,"lighting the seam",50);
+            yield return Until(()=>S.Mode==AnomalyMode.Ignite,"lighting the seam",90);
             float deadline=Time.realtimeSinceStartup+60;
             while(S.Mode==AnomalyMode.Ignite)
             {
@@ -105,7 +105,7 @@ namespace Astral
             float until=Time.realtimeSinceStartup+seconds;int seen=0,pairs=0;
             while(Time.realtimeSinceStartup<until && S.Mode==AnomalyMode.Open)
             {
-                int now=(S.Lines>0 ? 1 : 0)|(S.Lunge!=0 ? 2 : 0)|(S.Bite!=0 ? 4 : 0)|(S.Slashes>0 ? 8 : 0);
+                int now=(S.Lines>0 ? 1 : 0)|(S.Lunge!=0 ? 2 : 0)|(S.Bite!=0 ? 4 : 0)|(S.Slashes>0 ? 8 : 0)|(S.BentAct.On ? 16 : 0)|(S.WatcherAct.On ? 32 : 0)|(S.MawAct.On ? 64 : 0);
                 int fresh=now&~seen;seen|=now;
                 if((now&(now-1))!=0) pairs++;
                 if(fresh!=0) { yield return Hold(.45f);Overview();yield return Capture(capture+"-"+now+".png"); }
@@ -114,9 +114,67 @@ namespace Astral
             attacks=seen;paired=pairs>0;
         }
         int attacks;bool paired;
+        // Each of their own attacks, once as it should be answered and once not.
+        int hurt;
+        Vector3 InCage(float ahead,float aside=0)
+        {
+            var m=S.BentAct;Vector3 f=AnomalyActs.Ahead(m.Turn+m.Side*90);return m.From+f*ahead+Vector3.Cross(Vector3.up,f)*aside;
+        }
+        IEnumerator Act(AnomalyAct act,string name,bool safe,Action<AnomalyMove,double> dodge,float shot=-.12f,float shot2=.3f)
+        {
+            yield return Until(()=>!S.Busy && S.Mode==AnomalyMode.Skirmish,"between attacks",25);
+            Vector3 stand=S.Center+S.Axis*(act==AnomalyAct.Breath ? -1 : 1)*3;Stand(stand);yield return Hold(.15f);
+            yield return Until(()=>!S.Busy && S.Mode==AnomalyMode.Skirmish,"a free moment",25);
+            lead.ReviewAct(act);int before=hurt;bool one=false,two=false;
+            AnomalyMove Move() => act<=AnomalyAct.Storm ? S.BentAct : act<=AnomalyAct.Copies ? S.WatcherAct : S.MawAct;
+            yield return null;
+            while(Move().Kind==act)
+            {
+                var m=Move();dodge?.Invoke(m,Now);Refill();
+                if(!safe && !one && Now>m.At+shot) { one=true;Frame(act,m);yield return Capture("a-"+name+"-1.png"); }
+                else if(!safe && !two && Now>m.At+shot2) { two=true;Frame(act,m);yield return Capture("a-"+name+"-2.png"); }
+                else yield return null;
+            }
+            int hits=hurt-before;
+            Check(safe ? hits==0 : hits>0,name+(safe ? ": answered, nobody is hurt ("+hits+")" : ": ignored, it strikes ("+hits+")"));
+        }
+        void Frame(AnomalyAct act,AnomalyMove m)
+        {
+            Vector3 at=act<=AnomalyAct.Storm && act!=AnomalyAct.Cage ? (bent.transform.position+player.transform.position)*.5f : act==AnomalyAct.Cage ? m.From : act==AnomalyAct.Copies ? S.Center : act<=AnomalyAct.Run ? (lead.transform.position+player.transform.position)*.5f : m.From;
+            float far=act==AnomalyAct.Copies ? 21 : act==AnomalyAct.Pull || act==AnomalyAct.Breath ? 15 : 12;
+            Look(at-S.Axis*far+S.Side*4,far*.55f,at,.8f);
+        }
+        IEnumerator Acts()
+        {
+            player.Health.OnValueChanged+=Hurt;
+            yield return Act(AnomalyAct.Wave,"wave",false,null,-.1f,.3f);
+            yield return Act(AnomalyAct.Wave,"wave",true,(m,now)=>{ for(int k=0;k<3;k++) if(m.Yaw[k]!=AnomalyActs.Unset && now<AnomalyActs.WaveAt(m,k) && now>AnomalyActs.WaveAt(m,k)-.1) { Vector3 d=AnomalyActs.Ahead(m.Yaw[k]);Stand(m.From+d*6+Vector3.Cross(Vector3.up,d)*(k%2==0 ? 3 : -3)); } });
+            yield return Act(AnomalyAct.Cage,"cage",false,null,-.1f,1.1f);
+            yield return Act(AnomalyAct.Cage,"cage",true,(m,now)=>{ if(now>m.At+.3 && now<m.At+.6) Stand(InCage(AnomalyActs.CageWide+3)); });
+            yield return Act(AnomalyAct.Storm,"storm",false,(m,now)=>{ if(now<m.At-.5) Stand(m.From+S.Axis*4); },-.1f,.7f);
+            yield return Act(AnomalyAct.Storm,"storm",true,(m,now)=>{ if(now<m.At) Stand(m.From+(S.Center-m.From).normalized*(AnomalyActs.StormRadius+2.5f)); });
+            yield return Act(AnomalyAct.Still,"still",false,(m,now)=>{ if(now>m.At) Stand(S.Center+S.Axis*(3+(float)(now-m.At)*6)); },-.5f,.12f);
+            yield return Act(AnomalyAct.Still,"still",true,null);
+            yield return Act(AnomalyAct.Run,"run",false,null,-.5f,.12f);
+            yield return Act(AnomalyAct.Run,"run",true,(m,now)=>{ if(now>m.At-.2) Stand(S.Center+S.Axis*(3+(float)(now-m.At)*7)); });
+            yield return Act(AnomalyAct.Copies,"copies",false,null,-.1f,.1f);
+            yield return Act(AnomalyAct.Copies,"copies",true,(m,now)=>{ for(int k=0;k<3;k++) if(m.Yaw[k]!=AnomalyActs.Unset && now<AnomalyActs.CopyAt(m,k) && now>AnomalyActs.CopyAt(m,k)-.2) { Vector3 a=AnomalyActs.Copy(S,m,k),d=AnomalyActs.Ahead(m.Yaw[k]);Stand(a+d*9+Vector3.Cross(Vector3.up,d)*2.5f); } });
+            Vector3 pulled=Vector3.zero;
+            yield return Act(AnomalyAct.Pull,"pull",false,(m,now)=>{ if(now<m.At) { pulled=AnomalyActs.Pull(m,m.From+S.Axis*8,now);Stand(m.From+S.Axis*3); } },-.4f,.12f);
+            Check(Vector3.Dot(pulled,S.Axis)<-4 && pulled.magnitude<7,"the pull is weaker than a hero's run ("+pulled.magnitude.ToString("0.0")+")");
+            yield return Act(AnomalyAct.Pull,"pull",true,(m,now)=>{ if(now<m.At) Stand(m.From+(S.Center-m.From).normalized*7); });
+            float under=1;
+            yield return Act(AnomalyAct.Dive,"dive",false,(m,now)=>{ if(AnomalyActs.Under(m,now)>=1) under=maw.TakeWeaponDamage(1,player); },-.3f,.3f);
+            Check(under==0,"nothing reaches Vorat under the floor");
+            yield return Act(AnomalyAct.Dive,"dive",true,(m,now)=>{ if(now>m.At-.4) Stand(m.From+(S.Center+S.Axis*5-m.From).normalized*(AnomalyActs.WaveRun+3)); });
+            yield return Act(AnomalyAct.Breath,"breath",false,(m,now)=>{ if(now<m.At) Stand(m.From+AnomalyActs.Ahead(m.Turn)*7); },-.1f,.6f);
+            yield return Act(AnomalyAct.Breath,"breath",true,(m,now)=>{ Stand(m.From-AnomalyActs.Ahead(m.Turn)*4); });
+            player.Health.OnValueChanged-=Hurt;
+        }
+        void Hurt(float a,float b) { if(b<a-.01f) hurt++; }
         IEnumerator Bait(bool right=true)
         {
-            yield return Until(()=>S.Mode==AnomalyMode.Mark,"the mark",40);
+            yield return Until(()=>S.Mode==AnomalyMode.Mark,"the mark",90);
             yield return Until(()=>Now>S.LockAt-1.4,"the ring closes",12);
             Stand(right ? Behind() : S.Center+S.Side*(S.Radius-3)+S.Axis*0);
             yield return Until(()=>S.Mode==AnomalyMode.Charge,"the eyes go out",8);
@@ -165,13 +223,16 @@ namespace Astral
             float cap=lead.HealthCap.Value;
             float covered=bent.TakeWeaponDamage(10,player);
             Check(covered>0 && covered<5,"a covered anomaly takes a small share ("+covered.ToString("0.0")+" of 10)");
-            yield return Until(()=>S.Lines>0,"the Watcher's line",20);
+            yield return Acts();
+            if(Environment.GetCommandLineArgs().Contains("-astral-anomaly-acts"))
+            { Check(errors==0,"no errors or exceptions in the log / "+firstError);Log("DONE "+checks+" checks");Application.Quit(0);yield break; }
+            yield return Until(()=>S.Lines>0,"the Watcher's line",60);
             yield return Hold(.5f);Look(S.LineFrom+S.LineDir*14+S.Side*3,5,S.LineFrom,1.5f);yield return Capture("06-line.png");
-            yield return Until(()=>S.Lunge!=0,"the Maw's lunge",20);
+            yield return Until(()=>S.Lunge!=0,"the Maw's lunge",60);
             yield return Hold(.55f);Look(S.LungeTo+Flat(S.LungeTo-S.LungeFrom).normalized*5+S.Side*2,5,S.LungeFrom,1.2f);yield return Capture("07-lunge.png");
 
             // I: the seam, the double, the charge, the window.
-            yield return Until(()=>S.Mode==AnomalyMode.Carve && S.SlamAt>0,"the Bent cuts",25);
+            yield return Until(()=>S.Mode==AnomalyMode.Carve && S.SlamAt>0,"the Bent cuts",60);
             Portrait(bent,7,4,3.4f,35);yield return Hold(.8f);yield return Capture("08-finger.png");
             yield return Until(()=>S.Shown!=0,"the seam opens",5);
             Look(S.HandPoint-S.Axis*2,3.4f,bent.transform.position,3.6f);yield return Hold(.5f);yield return Capture("09-drawing.png");
@@ -207,7 +268,7 @@ namespace Astral
             Check(S.Linked==0,"the guard returns at a spread of 10 points");
             bent.TakeDamage(1e5f,player);maw.TakeDamage(1e5f,player);
             yield return Hold(.1f);Check(S.Floors==7,"all three stand on the mark");
-            yield return Until(()=>S.Phase==2 && S.Mode==AnomalyMode.Skirmish,"phase 2 begins after the window",20);
+            yield return Until(()=>S.Phase==2 && S.Mode==AnomalyMode.Skirmish,"phase 2 begins after the window",30);
 
             // II: a dark seam is not torn and stays; alight, it is.
             yield return Light(false);
@@ -228,7 +289,7 @@ namespace Astral
             yield return Until(()=>S.Phase==3 && S.Mode==AnomalyMode.Skirmish,"phase 3 begins",20);
 
             // III: two seams, two charges.
-            yield return Until(()=>S.Mode==AnomalyMode.Ignite,"two seams are cut",45);
+            yield return Until(()=>S.Mode==AnomalyMode.Ignite,"two seams are cut",90);
             Check(S.Seams==2 && S.Shown==3,"phase 3 cuts two seams");
             Overview();yield return Capture("17-two-seams.png");
             yield return Light();
@@ -253,7 +314,7 @@ namespace Astral
             yield return Hold(.4f);Overview();yield return Capture("19-both.png");
             yield return Until(()=>S.Mode!=AnomalyMode.Charge,"the charge through both ends",8);
             Check(S.Mode==AnomalyMode.Open,"one charge tears both");
-            Stand(S.Center);yield return Fight(4.5f,"19b-fight");
+            Stand(S.Center);yield return Fight(7,"19b-fight");
             Check(paired,"in the last phase they strike together");
             foreach(var e in new[]{bent,lead,maw}) e.TakeDamage(1e6f,player);
             Check(new[]{bent,lead,maw}.All(e=>Mathf.Abs(e.Health.Value-cap*.05f)<.5f),"the last mark is 5%");

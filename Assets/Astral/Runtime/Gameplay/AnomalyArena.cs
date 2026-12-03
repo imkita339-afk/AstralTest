@@ -24,7 +24,7 @@ namespace Astral
     // three on 5% the next charge through both seams breaks the bond and kills them together. When the bars drift apart
     // the healthiest lend their guard to the most wounded (AnomalyRules.Balance).
     public enum AnomalyMode : byte { Intro, Skirmish, Carve, Ignite, Mark, Charge, Rest, Open, Turn, Finale }
-    public enum AnomalyEvent : byte { Seam, Eyes, Rush, Tear, Miss, Open, Link, Release, Phase, Floor, Restore, Finale, Line, Lunge, Sting, Lit, Dark, Slash, Bite }
+    public enum AnomalyEvent : byte { Seam, Eyes, Rush, Tear, Miss, Open, Link, Release, Phase, Floor, Restore, Finale, Line, Lunge, Sting, Lit, Dark, Slash, Bite, Act, Judged }
 
     public struct AnomalyState : INetworkSerializeByMemcpy
     {
@@ -71,6 +71,8 @@ namespace Astral
         public Vector3 SlashA0,SlashB0,SlashA1,SlashB1;
         public double SlashAt;
         public byte Slashes;
+        // Their own attacks, one of each at a time (AnomalyActs).
+        public AnomalyMove BentAct,WatcherAct,MawAct;
         // The Watcher sinks into the floor and rises elsewhere.
         public double SinkAt;
         // The bars: linked, the healthiest, the most wounded, those standing on the phase's mark (a bit per anomaly).
@@ -85,7 +87,7 @@ namespace Astral
         public bool IsLit(int i) => (Lit&(1<<i))!=0;
         // A seam still stands that no line has set alight.
         public bool Dark { get { for(int i=0;i<Seams;i++) if(Whole(i) && !IsLit(i)) return true;return false; } }
-        public bool Busy => Lines!=0 || Lunge!=0 || Bite!=0 || Slashes!=0;
+        public bool Busy => Lines!=0 || Lunge!=0 || Bite!=0 || Slashes!=0 || BentAct.On || WatcherAct.On || MawAct.On;
     }
 
     public static class AnomalyArena
@@ -164,6 +166,7 @@ namespace Astral
         public static float Share(in AnomalyState s,int kind,Vector3 body,Vector3 watcher,Vector3 maw,Vector3? from,double now)
         {
             if(s.Mode==AnomalyMode.Intro || s.Mode==AnomalyMode.Turn || s.Mode==AnomalyMode.Finale) return 0;
+            if(kind==(int)AnomalyKind.Maw && AnomalyActs.Under(s.MawAct,now)>.5f) return 0;
             float share=Covered;
             if(s.Mode==AnomalyMode.Open || s.Linked!=0 && (s.OpenMask&(1<<kind))!=0) share=1;
             else switch((AnomalyKind)kind)
