@@ -9,7 +9,7 @@ namespace Astral
     internal static class AnomalyAudio
     {
         const int Rate=44100;
-        static AudioClip slam,rip,eyes,howl,stroke,crack,thread,step,cut;
+        static AudioClip slam,rip,eyes,howl,stroke,crack,thread,step,cut,toll,star,bond,sweep;
 
         public static AudioClip Slam => slam ? slam : slam=Make("Anomaly slam",1.3f,(t,i)=>
             (Mathf.Sin(2*Mathf.PI*(62*Mathf.Exp(-t*2.5f)+26)*t)*.9f+Noise(i)*.4f*Mathf.Exp(-t*18)+Clang(t,143)*.35f)*Mathf.Exp(-t*3.4f));
@@ -45,6 +45,23 @@ namespace Astral
         // A blade through the air: a short bright sweep and the ring after it.
         public static AudioClip Cut => cut ? cut : cut=Make("Anomaly cut",.55f,(t,i)=>
             Noise(i)*.75f*Mathf.Exp(-Mathf.Pow((t-.05f)*26,2))+Mathf.Sin(2*Mathf.PI*(2600-2300*Mathf.Min(1,t*5))*t)*.2f*Mathf.Exp(-t*16)+Clang(t,880)*.28f*Mathf.Exp(-t*5));
+
+        // A great dark bell that swells before it sounds: the light is about to come.
+        public static AudioClip Toll => toll ? toll : toll=Make("Anomaly toll",2.8f,(t,i)=>
+        {
+            float v=0;float[] f={73.4f,110,146.8f,174.6f,233.1f};
+            for(int k=0;k<5;k++) v+=Mathf.Sin(2*Mathf.PI*f[k]*(1+.002f*Mathf.Sin(t*5+k))*t)*Mathf.Exp(-t*(.9f+k*.35f))*.24f;
+            return v*(1+.5f*Mathf.Sin(t*31)*Mathf.Exp(-t*2))*Mathf.Min(1,t*14)+Noise(i)*.12f*Mathf.Exp(-t*12);
+        });
+        // A star coming down: a thin falling whistle and a sparkle.
+        public static AudioClip Star => star ? star : star=Make("Anomaly star",1f,(t,i)=>
+            t<.82f ? Mathf.Sin(2*Mathf.PI*(1750-780*t)*t)*.16f*Mathf.Min(1,t*6)*(.7f+.3f*Mathf.Sin(t*90)) : Noise(i)*.3f*Mathf.Exp(-(t-.82f)*30));
+        // Two strings pulled against each other.
+        public static AudioClip Bond => bond ? bond : bond=Make("Anomaly bond",1.8f,(t,i)=>
+            (Saw((147+26*t*t)*t)*.16f+Saw((220.5f+14*t*t)*t)*.13f+Mathf.Sin(2*Mathf.PI*440*t)*.14f*Mathf.Exp(-t*5))*Mathf.Min(1,t*25)*Mathf.Exp(-t*1.1f)*(.75f+.25f*Mathf.Sin(t*44)));
+        // The long hand dragged over the floor.
+        public static AudioClip Sweep => sweep ? sweep : sweep=Make("Anomaly sweep",1.1f,(t,i)=>
+            Noise(i)*.4f*Mathf.Abs(Mathf.Sin(t*(260-60*t)))*Mathf.Sin(Mathf.PI*Mathf.Min(1,t/1.05f))+Clang(t,196)*.2f);
 
         // Struck sheet metal.
         static float Clang(float t,float f) => (Mathf.Sin(2*Mathf.PI*f*t)+.7f*Mathf.Sin(2*Mathf.PI*f*1.47f*t)+.5f*Mathf.Sin(2*Mathf.PI*f*2.09f*t)+.4f*Mathf.Sin(2*Mathf.PI*f*2.56f*t))*.4f*Mathf.Exp(-t*5);

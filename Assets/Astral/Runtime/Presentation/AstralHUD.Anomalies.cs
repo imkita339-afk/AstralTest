@@ -13,13 +13,15 @@ namespace Astral
         float anomalyAlpha;
 
         // Their own attacks, in the order they matter to the hero.
-        static bool ActCue(in AnomalyState s,double now,out string cue,out Color color)
+        static bool ActCue(in AnomalyState s,double now,ulong hero,out string cue,out Color color)
         {
             color=new Color(.78f,.6f,1f);cue=null;
-            switch(s.WatcherAct.Kind)
+            switch(AnomalyActs.Order(s.WatcherAct,hero))
             {
                 case AnomalyAct.Still: cue="Глаза откроются · стой на месте";break;
                 case AnomalyAct.Run: cue="Глаза откроются · не останавливайся";color=new Color(1,.5f,.7f);break;
+                case AnomalyAct.Away: cue="Глаза откроются · повернись к Intuetur спиной";color=new Color(.84f,.95f,1f);break;
+                case AnomalyAct.Eclipse: cue="Затмение · спрячься в тени Delin или Vorat";color=new Color(1,.8f,.5f);break;
                 case AnomalyAct.Copies: cue="Тёмные копии бьют по очереди · уйди с линии";break;
             }
             if(cue!=null) return true;
@@ -28,6 +30,12 @@ namespace Astral
             {
                 case AnomalyAct.Pull: cue="Vorat затягивает · беги от пасти";break;
                 case AnomalyAct.Dive: cue=now<s.MawAct.At ? "Vorat под полом · уйди от тени" : "Волна · перепрыгни";break;
+                case AnomalyAct.Shower: cue="Звёзды падают под ноги · не останавливайся и не возвращайся";break;
+                case AnomalyAct.Bond:
+                    var bond=s.MawAct;bool tied=bond.Prey==hero || bond.Other==hero;
+                    if(now<bond.At) cue=bond.Other!=0 ? tied ? "Звёздная нить · бегите друг к другу" : "Звёздная нить связала двоих" : tied ? "Звёздная нить · добеги до звезды" : "Звёздная нить на другом герое";
+                    if(tied) color=new Color(1,.8f,.5f);
+                    break;
                 case AnomalyAct.Breath: cue="Звёздный выдох · встань вплотную к Vorat или за спину";break;
             }
             if(cue!=null) return true;
@@ -36,6 +44,8 @@ namespace Astral
             {
                 case AnomalyAct.Wave: cue="Delin шлёт разрезы · уходи в сторону";break;
                 case AnomalyAct.Cage: cue="Клетка сжимается · выйди через просвет";break;
+                case AnomalyAct.Halves: cue=now<s.BentAct.At ? "Delin рассекает площадку · уйди с закрашенной половины" : "Теперь другая половина · перейди черту";break;
+                case AnomalyAct.Dial: cue="Черта идёт по кругу · перепрыгни";break;
                 case AnomalyAct.Storm: cue="Буря разрезов · выйди из круга";break;
             }
             return cue!=null;
@@ -43,9 +53,9 @@ namespace Astral
 
         static void AnomalyCue(in AnomalyState s,double now,ulong hero,out string cue,out Color color)
         {
-            if(ActCue(s,now,out cue,out color)) return;
+            if(ActCue(s,now,hero,out cue,out color)) return;
             cue=null;color=new Color(.8f,.82f,1f);
-            bool mine=s.Hero==hero;
+            bool mine=s.Hero==hero || s.Hero2==hero,pair=s.Hero2!=0;
             switch(s.Mode)
             {
                 case AnomalyMode.Skirmish:
@@ -55,15 +65,15 @@ namespace Astral
                     break;
                 case AnomalyMode.Carve: cue=s.SlamAt>0 ? "Delin чертит шов · отойди от белой полосы" : "Delin идёт к проходу";color=new Color(1,.96f,.88f);break;
                 case AnomalyMode.Ignite:
-                    bool hunted=s.AimAt>0 && s.Aim==hero;
-                    cue=!s.Dark ? "Шов горит" : s.Lines>0 ? "Линия выпущена · уйди с неё" : hunted ? "Intuetur целится в тебя · проведи линию через тёмный шов" :
+                    bool hunted=s.AimAt>0 && (s.Aim==hero || s.Aim2==hero),both=s.Aim2!=0;
+                    cue=!s.Dark ? "Шов горит" : s.Lines>0 ? "Линия выпущена · уйди с неё" : hunted ? both ? s.Seams==1 ? "Intuetur целится в двоих · проведите обе линии через тёмный шов" : "Intuetur целится в двоих · каждому свой шов" : "Intuetur целится в тебя · проведи линию через тёмный шов" :
                         s.AimAt>0 ? "Intuetur целится в другого героя" : "Шов тёмный · его зажжёт линия Intuetur";
-                    if(s.Dark) cue+=" · линий: "+(s.Volleys+(s.Lines>0 ? 1 : 0));
+                    if(s.Dark) cue+=" · залпов: "+(s.Volleys+(s.Lines>0 ? 1 : 0))+(s.CoolAt>0 ? " · горящий гаснет через "+Mathf.Max(0,Mathf.CeilToInt((float)(s.CoolAt-now))) : "");
                     color=hunted ? new Color(1,.8f,.5f) : new Color(.74f,.76f,1f);break;
                 case AnomalyMode.Mark:
-                    cue=s.Phase==1 ? "Intuetur ставит двойника за швом" : mine ? (s.Phase==4 ? "Кольцо на тебе · встань за оба шва от Vorat" : "Кольцо на тебе · встань за шов от Vorat") : "Кольцо ведёт другого героя";
+                    cue=s.Phase==1 ? "Intuetur ставит двойника за швом" : mine && pair ? (s.Phase==4 ? "Кольцо между вами · заведите его за оба шва от Vorat" : "Кольцо между вами · заведите его за шов от Vorat") : mine ? (s.Phase==4 ? "Кольцо на тебе · встань за оба шва от Vorat" : "Кольцо на тебе · встань за шов от Vorat") : pair ? "Кольцо ведут двое других" : "Кольцо ведёт другого героя";
                     color=mine && s.Phase>1 ? new Color(1,.8f,.5f) : new Color(.74f,.76f,1f);break;
-                case AnomalyMode.Charge: cue=now<s.RushAt ? "Двойник стоит · уйди с широкой полосы" : "РЫВОК";color=new Color(.55f,.9f,1f);break;
+                case AnomalyMode.Charge: cue=now>=s.RushAt ? "РЫВОК" : s.Turned!=0 ? "Vorat бежит обратно · уйди с широкой полосы" : "Двойник стоит · уйди с широкой полосы";color=new Color(.55f,.9f,1f);break;
                 case AnomalyMode.Rest: cue="Vorat без сил · открыты горло Vorat и Intuetur";color=new Color(1,.84f,.6f);break;
                 case AnomalyMode.Open: cue="ВСЕ ТРОЕ ОТКРЫТЫ · они отбиваются";color=new Color(1,.86f,.5f);break;
                 case AnomalyMode.Turn: cue="Защита меняется";break;
@@ -108,16 +118,18 @@ namespace Astral
                 GUI.color=new Color(0,0,0,.6f*a);GUI.Label(new Rect(r.x+1,r.y+2,r.width,r.height),cue,anomalyCue);
                 color.a=a;GUI.color=color;GUI.Label(r,cue,anomalyCue);GUI.color=old;
             }
-            // The two looks are a word each: there is no time to read more.
-            var look=s.WatcherAct;
-            if(look.Kind==AnomalyAct.Still || look.Kind==AnomalyAct.Run)
+            // The looks and the eclipse are a word each: there is no time to read more.
+            var look=s.WatcherAct;var order=AnomalyActs.Order(look,Player.NetworkObjectId);
+            if(AnomalyActs.Looks(order) || order==AnomalyAct.Eclipse)
             {
-                bool run=look.Kind==AnomalyAct.Run;float f=Mathf.Clamp01(AnomalyActs.Warned(look,now)*5)*a,beat=1+(Gentle ? 0 : .06f*Mathf.Sin(Time.unscaledTime*(run ? 18 : 5)));
+                bool run=order==AnomalyAct.Run;float f=Mathf.Clamp01(AnomalyActs.Warned(look,now)*5)*a,beat=1+(Gentle ? 0 : .06f*Mathf.Sin(Time.unscaledTime*(run ? 18 : 5)));
+                string word=run ? "БЕГИ" : order==AnomalyAct.Still ? "ЗАМРИ" : order==AnomalyAct.Away ? "ОТВЕРНИСЬ" : "В ТЕНЬ";
+                Color tone=run ? new Color(1,.5f,.7f,f) : order==AnomalyAct.Still ? new Color(.8f,.68f,1f,f) : order==AnomalyAct.Away ? new Color(.84f,.95f,1f,f) : new Color(1,.8f,.5f,f);
                 anomalyOrder??=new GUIStyle(anomalyCue){fontSize=58};
-                var r=new Rect(width*.5f-300,height*.24f-45,600,90);var matrix=GUI.matrix;
+                var r=new Rect(width*.5f-300,Mathf.Max(height*.24f,294)-45,600,90);var matrix=GUI.matrix;
                 GUI.matrix=matrix*Matrix4x4.TRS(r.center,Quaternion.identity,new Vector3(beat,beat,1))*Matrix4x4.Translate(-r.center);
-                GUI.color=new Color(0,0,0,.7f*f);GUI.Label(new Rect(r.x+2,r.y+3,r.width,r.height),run ? "БЕГИ" : "ЗАМРИ",anomalyOrder);
-                GUI.color=run ? new Color(1,.5f,.7f,f) : new Color(.8f,.68f,1f,f);GUI.Label(r,run ? "БЕГИ" : "ЗАМРИ",anomalyOrder);
+                GUI.color=new Color(0,0,0,.7f*f);GUI.Label(new Rect(r.x+2,r.y+3,r.width,r.height),word,anomalyOrder);
+                GUI.color=tone;GUI.Label(r,word,anomalyOrder);
                 GUI.matrix=matrix;GUI.color=old;
             }
             float age=Time.unscaledTime-AnomalyFeed.At;

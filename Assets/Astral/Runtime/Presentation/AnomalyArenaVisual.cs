@@ -28,8 +28,8 @@ namespace Astral
         readonly List<Mark> Marks=new List<Mark>();
         readonly Mark[] seams=new Mark[2],curtains=new Mark[2];
         readonly Mark[] lines=new Mark[5],cuts=new Mark[2],scars=new Mark[2];
-        readonly Mark cut,strip,aim,bite,ring,pool;
-        readonly LineRenderer thread,flow,finger;readonly Material threadMaterial,flowMaterial,fingerMaterial;
+        readonly Mark cut,strip,aim,aim2,bite,ring,pool;
+        readonly LineRenderer thread,flow,finger,hold;readonly Material threadMaterial,flowMaterial,fingerMaterial,holdMaterial;
         readonly ParticleSystem sparks,smoke;
         GameObject doubled;readonly List<Mesh> doubleMeshes=new List<Mesh>();Material doubleMaterial;double doubledAt=-1;
         readonly List<Light> lamps=new List<Light>();readonly List<float> lampLevels=new List<float>();
@@ -46,7 +46,7 @@ namespace Astral
                 seams[i]=Make("Anomaly seam "+i,0,White);seams[i].Material.SetFloat(SeedId,i*7+3);
                 curtains[i]=Make("Anomaly seam light "+i,6,White);curtains[i].Material.SetFloat(SeedId,i*5+1);
             }
-            cut=Make("Anomaly cut",5,White);strip=Make("Anomaly strip",1,Ice);aim=Make("Anomaly aim",8,Dusk);bite=Make("Anomaly bite",9,Ice);Disc(bite.Mesh);
+            cut=Make("Anomaly cut",5,White);strip=Make("Anomaly strip",1,Ice);aim=Make("Anomaly aim",8,Dusk);aim2=Make("Anomaly aim 2",8,Dusk);bite=Make("Anomaly bite",9,Ice);Disc(bite.Mesh);
             for(int i=0;i<5;i++) lines[i]=Make("Anomaly line "+i,2,Dusk);
             for(int i=0;i<2;i++) { cuts[i]=Make("Anomaly slash "+i,5,White);scars[i]=Make("Anomaly scar "+i,0,White);scars[i].Material.SetFloat(SeedId,i*3+11); }
             ring=Make("Anomaly ring",3,Dusk);pool=Make("Anomaly pool",4,Dusk);
@@ -54,6 +54,7 @@ namespace Astral
             threadMaterial=Ground(7,Amber);flowMaterial=Ground(7,new Color(.12f,.1f,.3f));
             thread=Line("Anomaly thread",threadMaterial,.5f);flow=Line("Anomaly shadow flow",flowMaterial,1.1f);
             fingerMaterial=Ground(7,White);finger=Line("Anomaly finger thread",fingerMaterial,.22f);
+            holdMaterial=Ground(7,Dusk);hold=Line("Anomaly ring thread",holdMaterial,.3f);
             sparks=Particles("Anomaly sparks",500,1.2f);smoke=Particles("Anomaly dust",300,.1f);
             PrepareActs();
         }
@@ -112,6 +113,17 @@ namespace Astral
         static void Lay(Mark m,Vector3 at,float radius,float lift)
         {
             for(int y=0;y<=8;y++) for(int x=0;x<=8;x++) discPoints[y*9+x]=OnFloor(at+new Vector3(x/4f-1,0,y/4f-1)*radius,lift);
+            m.Mesh.vertices=discPoints;m.Mesh.RecalculateBounds();
+        }
+        // A disc over the whole platform: past its edge the mark keeps the edge's height. Laid once for a place.
+        static void Cover(Mark m,Vector3 at,float radius,float lift)
+        {
+            if(m.From==at && Mathf.Abs(m.Width-radius)<.001f) return;
+            m.From=at;m.Width=radius;
+            for(int y=0;y<=8;y++) for(int x=0;x<=8;x++)
+            {
+                Vector3 o=new Vector3(x/4f-1,0,y/4f-1)*radius,p=at+o;p.y=OnFloor(at+Vector3.ClampMagnitude(o,radius*.8f),lift).y;discPoints[y*9+x]=p;
+            }
             m.Mesh.vertices=discPoints;m.Mesh.RecalculateBounds();
         }
         // A ribbon draped on the floor; rebuilt only when it moves.
@@ -175,10 +187,12 @@ namespace Astral
                     Curtain(curtains[i],s.A(i),s.B(i),s.Mode==AnomalyMode.Rest ? 2.3f : 1.1f);
                 }
                 lit[i]=Mathf.MoveTowards(lit[i],shown && s.IsLit(i) ? 1 : 0,dt*(shown ? 2.6f : 8));
-                seams[i].Material.SetFloat(LitId,lit[i]);
+                // Burning alone it gutters before it goes dark.
+                float left=s.CoolAt>0 ? (float)(s.CoolAt-now) : 99,gutter=left<6 && s.IsLit(i) ? Mathf.Lerp(.35f,1,Mathf.PingPong(Time.time*Mathf.Lerp(7,2,left/6),1)) : 1;
+                seams[i].Material.SetFloat(LitId,lit[i]*gutter);
                 seams[i].Material.SetFloat(RevealId,shown && i==s.Carving && s.Mode==AnomalyMode.Carve ? Mathf.Clamp01((float)(now-s.ShownAt)/AnomalyArena.CarveDraw) : 1);
                 Show(seams[i],torn[i]>0,White,torn[i]);
-                Show(curtains[i],torn[i]>0 && lit[i]>0,White,torn[i]*lit[i]*(s.Mode==AnomalyMode.Rest ? .8f : .5f));
+                Show(curtains[i],torn[i]>0 && lit[i]>0,White,torn[i]*lit[i]*gutter*(s.Mode==AnomalyMode.Rest ? .8f : .5f));
             }
             // What the Bent is about to cut.
             bool carving=s.Mode==AnomalyMode.Carve && s.SlamAt>0 && now<s.SlamAt+.05 && !s.IsShown(s.Carving);
@@ -188,13 +202,22 @@ namespace Astral
             bool charge=s.Mode==AnomalyMode.Charge,lunge=live && s.Lunge!=0;
             if(charge) Ribbon(strip,s.From,s.To,AnomalyArena.ChargeHalf*2,.11f);
             else if(lunge) Ribbon(strip,s.LungeFrom,s.LungeTo,AnomalyArena.LungeHalf*2,.11f);
-            float warn=charge ? 1-(float)(s.RushAt-now)/AnomalyArena.ChargeWarn : 1-(float)(s.LungeAt-now)/AnomalyArena.LungeWindup;
+            float warn=charge ? 1-(float)(s.RushAt-now)/AnomalyArena.RushWarn(s) : 1-(float)(s.LungeAt-now)/AnomalyArena.LungeWindup;
             Show(strip,charge || lunge,Ice,Mathf.Clamp01(warn*5),Mathf.Clamp01(warn));
             // The ring.
             bool marking=s.Mode==AnomalyMode.Mark;
             float mark=marking ? Mathf.Clamp01(1-(float)(s.LockAt-now)/AnomalyArena.MarkTime) : 1;
-            if(marking || charge) Lay(ring,s.Mark,AnomalyArena.MarkRadius*1.25f,.15f);
-            Show(ring,marking || charge,Dusk,charge ? .55f : 1,mark);
+            bool ringed=marking || charge && s.Turned==0;
+            if(ringed) Lay(ring,s.Mark,AnomalyArena.MarkRadius*1.25f,.15f);
+            Show(ring,ringed,Dusk,charge ? .55f : 1,mark);
+            // Two heroes hold it between them.
+            AstralPlayer one=marking && s.Hero2!=0 ? Find(s.Hero) : null,two=one ? Find(s.Hero2) : null;
+            hold.enabled=one && two && fade>.05f;
+            if(hold.enabled)
+            {
+                hold.positionCount=17;Vector3 a=one.transform.position+Vector3.up*1.1f,b=two.transform.position+Vector3.up*1.1f,m=s.Mark+Vector3.up*.3f;
+                for(int i=0;i<17;i++) { float t=i/16f;hold.SetPosition(i,Vector3.Lerp(Vector3.Lerp(a,m,t),Vector3.Lerp(m,b,t),t)); }
+            }
             DrawDouble(s,now,charge);
             // The pool the Watcher sinks into.
             float sunk=AnomalyArena.Sunk(s,now);
@@ -229,6 +252,20 @@ namespace Astral
             Dim(s,s.Phase>=AnomalyRules.Phases && s.Mode!=AnomalyMode.Finale ? .3f : s.Mode==AnomalyMode.Open ? 1.15f : 1,dt);
         }
 
+        static AstralPlayer Find(ulong id) { if(id!=0) foreach(var p in RunDirector.Players) if(p && p.NetworkObjectId==id) return p;return null; }
+        void Follow(in AnomalyState s,Mark mark,AstralPlayer hero,AstralEnemy watcher,double now)
+        {
+            bool good=false;
+            if(hero && watcher)
+            {
+                Vector3 from=watcher.transform.position,d=hero.transform.position-from;d.y=0;
+                Vector3 to=AnomalyArena.Along(s,from,d.sqrMagnitude>.01f ? d.normalized : watcher.transform.forward);
+                for(int i=0;i<s.Seams;i++) good|=s.Whole(i) && !s.IsLit(i) && AnomalyArena.Lights(s,i,from,to);
+                Ribbon(mark,from,to,good ? .75f : .5f,.15f);
+            }
+            Show(mark,hero && watcher,good ? Amber : Dusk,good ? 1 : .75f,Mathf.Clamp01(1-(float)(s.AimAt-now)/AnomalyArena.AimTime));
+        }
+
         // The Watcher's lines and where it is looking, the Maw's bite, the cuts under the heroes' feet.
         void DrawAttacks(in AnomalyState s,double now,bool live)
         {
@@ -242,17 +279,8 @@ namespace Astral
                 Show(lines[k],on,struck ? White : Dusk,struck ? 1-Mathf.Max(0,after)/.28f : 1,struck ? 1 : Mathf.Clamp01(1+after/AnomalyArena.LineWindup));
             }
             // The look that follows a hero: amber as soon as it runs through a dark seam.
-            AstralPlayer hero=null;var watcher=AstralEnemy.AnomalyLead;
-            if(live && s.AimAt>0) foreach(var p in RunDirector.Players) if(p && p.NetworkObjectId==s.Aim) hero=p;
-            bool good=false;
-            if(hero && watcher)
-            {
-                Vector3 from=watcher.transform.position,d=hero.transform.position-from;d.y=0;
-                Vector3 to=AnomalyArena.Along(s,from,d.sqrMagnitude>.01f ? d.normalized : watcher.transform.forward);
-                for(int i=0;i<s.Seams;i++) good|=s.Whole(i) && !s.IsLit(i) && AnomalyArena.Lights(s,i,from,to);
-                Ribbon(aim,from,to,good ? .75f : .5f,.15f);
-            }
-            Show(aim,hero && watcher,good ? Amber : Dusk,good ? 1 : .75f,Mathf.Clamp01(1-(float)(s.AimAt-now)/AnomalyArena.AimTime));
+            var watcher=AstralEnemy.AnomalyLead;bool aiming=live && s.AimAt>0;
+            Follow(s,aim,aiming ? Find(s.Aim) : null,watcher,now);Follow(s,aim2,aiming ? Find(s.Aim2) : null,watcher,now);
             bool biting=live && s.Bite!=0;
             if(biting) Lay(bite,s.BitePoint,AnomalyArena.BiteRadius*1.04f,.16f);
             Show(bite,biting,Ice,1,Mathf.Clamp01(1-(float)(s.BiteAt-now)/AnomalyArena.BiteWindup));
@@ -387,7 +415,7 @@ namespace Astral
             fade=Mathf.Clamp01(left);
             foreach(var m in new[]{seams[0],seams[1],curtains[0],curtains[1]}) m.Renderer.enabled&=fade>.05f;
             foreach(var m in Marks) if(m!=seams[0] && m!=seams[1] && m!=curtains[0] && m!=curtains[1]) m.Renderer.enabled=false;
-            thread.enabled=flow.enabled=finger.enabled=false;
+            thread.enabled=flow.enabled=finger.enabled=hold.enabled=tether.enabled=false;
             DropDouble();DropCopies();
             for(int i=0;i<lamps.Count;i++) if(lamps[i]) lamps[i].intensity=Mathf.Lerp(lampLevels[i],lampLevels[i]*dim,fade);
         }
@@ -398,7 +426,7 @@ namespace Astral
             for(int i=0;i<lamps.Count;i++) if(lamps[i]) lamps[i].intensity=lampLevels[i];
             DropDouble();DropCopies();
             foreach(var m in Marks) { Object.Destroy(m.Mesh);Object.Destroy(m.Material); }
-            Object.Destroy(threadMaterial);Object.Destroy(flowMaterial);Object.Destroy(fingerMaterial);foreach(var m in particleMaterials) Object.Destroy(m);if(copyMaterial) Object.Destroy(copyMaterial);if(doubleMaterial) Object.Destroy(doubleMaterial);
+            Object.Destroy(threadMaterial);Object.Destroy(flowMaterial);Object.Destroy(fingerMaterial);Object.Destroy(holdMaterial);Object.Destroy(tetherMaterial);foreach(var m in particleMaterials) Object.Destroy(m);if(copyMaterial) Object.Destroy(copyMaterial);if(doubleMaterial) Object.Destroy(doubleMaterial);
             Object.Destroy(root);
         }
     }

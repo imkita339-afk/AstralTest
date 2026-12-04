@@ -17,11 +17,15 @@ Shader "Astral/Anomaly/Ground"
     //   14 shrine the circle he fills with cuts   15 splat       (uv -1..1)   16 shard (a stretched particle)
     // Intuetur in black shadow with a violet edge:
     //   17 wall   shadow standing over a line                    (as 6)
-    //   18 eye    stand still, _Lit 1: run                       (uv -1..1)
+    //   18 eye    stand still, _Lit 1: run, 2: turn away                       (uv -1..1)
     // Vorat in stars, ice and the abyss:
     //   19 rift   the sky left where it ran                      (as 0)
     //   20 ice    a crystal (uv.x its facet, uv.y up)
     //   21 whirl  what it draws in   22 wave  a running crest   23 deep  its shadow under the floor   24 cone (uv -1..1)
+    // Their later attacks:
+    //   25 half   half of the floor under ink, _Lit 1: struck    26 glare  the light that leaves only shadows (uv -1..1)
+    //   27 shade  a shadow to hide in                            (as 0)
+    //   28 haven  a place to be in   29 fall  where a star lands (uv -1..1)
     // _Dir: the cone's way (xy), its half angle (z) and the part of the radius near it that is safe (w).
     // _Lit: a seam is dark until the Watcher's line sets it alight. _Reveal: 0..1 how far it has been drawn.
     // _Fill: 0..1 how far a warning has run. _Length: metres.
@@ -248,7 +252,10 @@ Shader "Astral/Anomaly/Ground"
                     float run=step(.5,frac((ang/6.28318)*9-time*2.2+r*1.4))*smoothstep(.78,.81,r)*smoothstep(.9,.87,r);
                     float still=smoothstep(.02,.005,abs(r-.82))+smoothstep(.02,.005,abs(r-lerp(.9,.72,_Fill)));
                     float count=step(ang/6.28318+.5,_Fill)*smoothstep(.05,.015,abs(r-.94));
-                    float l=rim*.7+count*1.1+brow*1.5+iris*1.3+slit*1.6+lerp(still,run*1.7,_Lit)+white_*.1;
+                    // _Lit 2: turn away. Arrows lead away from it, and the eye is struck out.
+                    float away=step(1.5,_Lit),arrow=abs(frac((uv.y+abs(uv.x)*.8)*4.5-time*2)-.5);
+                    float turn=smoothstep(.2,.1,arrow)*step(abs(uv.x),.3)*smoothstep(.34,.4,uv.y+abs(uv.x)*.8)*smoothstep(.9,.8,r)+smoothstep(.035,.012,abs(uv.x*.75+uv.y))*smoothstep(.86,.8,r)*1.4;
+                    float l=rim*.7+count*1.1+brow*1.5+iris*1.3+slit*1.6+lerp(lerp(still,run*1.7,saturate(_Lit)),turn,away)+white_*.1;
                     return mix(t*l,max(dark,saturate(l)),a);
                 }
                 if(_Kind<19.5)
@@ -298,6 +305,68 @@ Shader "Astral/Anomaly/Ground"
                     float star=step(.7,h)*smoothstep(.2,0,length(frac(q)-.5))*(1+.6*sin(time*7+h*40));
                     float close_=smoothstep(.04,.01,abs(length(uv)-lerp(.98,.1,_Fill)))*step(.001,_Fill);
                     return mix(t*(rim*(.7+_Fill)+star*in_*1.6+close_*1.5)+float3(.08,.02,.22)*in_,max(in_*.95,max(rim*.6,close_)),a);
+                }
+                if(_Kind>24.5 && _Kind<25.5)
+                {
+                    // _Dir.xy points into the half, _Dir.z is how far the dividing line lies from the middle.
+                    float r=length(uv);if(r>1) discard;
+                    float in_=dot(uv,_Dir.xy)-_Dir.z,along=dot(uv,float2(_Dir.y,-_Dir.x));
+                    if(in_<0) discard;
+                    float brush=n2(float2(along*7,in_*34))*.65+n2(float2(along*31,in_*60))*.35;
+                    float spread=_Lit>.5 ? 1 : step(in_,_Fill*2);
+                    float stripe=smoothstep(.2,.3,abs(frac((in_+along*.35)*9-time*.3)-.5));
+                    float hatch=stripe*smoothstep(.12,.4,brush)*(.55+.45*_Fill);
+                    float front=exp(-abs(in_-_Fill*2)*26)*(1-_Lit);
+                    float lip=exp(-in_*42),rim=smoothstep(.03,.005,abs(r-.985));
+                    // _Dir.w: 1 for the half struck first, less for the one after it.
+                    float warn=(hatch*.5*spread+front*.7+rim*.8)*_Dir.w+lip*1.4;
+                    // Struck: black ink thrown across, white only along the edges of the strokes; it dries in patches.
+                    float pull=n2(float2(along*5+3,in_*19+along*2)),ink=smoothstep(_Fill*1.05-.1,_Fill*1.05+.08,brush*.75+.3);
+                    float streak=smoothstep(.09,.02,abs(frac(pull*3.2)-.5))*ink;
+                    return mix(t*lerp(warn,streak*.95+lip*.7,_Lit),lerp(max((hatch*.5+.22)*spread*_Dir.w,saturate(lip)),ink*.88,_Lit),a*smoothstep(1,.97,r));
+                }
+                if(_Kind>25.5 && _Kind<26.5)
+                {
+                    // Light closing on the platform from its edge; the Watcher is at _Dir.xy.
+                    float r=length(uv);if(r>1) discard;
+                    float2 q=uv-_Dir.xy;float d=length(q),ang=atan2(q.y,q.x);
+                    float rays=n1(ang*5.1+30+time*.35)*.55+n1(ang*13+60-time*.6)*.45;
+                    float ray=smoothstep(.45,.8,rays)*smoothstep(0,.25,d);
+                    float ring=smoothstep(.02,.004,abs(d-lerp(1.6,.12,_Fill)));
+                    float2 p=uv*15;float2 cell=abs(frac(p)-.5);float grain=smoothstep(.1,.03,length(cell))*step(.5,n2(floor(p)));
+                    float wash=.1+.2*_Fill;
+                    return mix(t*(ray*(.16+.5*_Fill*_Fill)+ring*1.4+grain*.35*_Fill+wash*.6)*(1+_Lit*.35),saturate(wash+ray*.2+_Lit*.25),a*smoothstep(1,.96,r));
+                }
+                if(_Kind>26.5 && _Kind<27.5)
+                {
+                    float start=smoothstep(0,.6,uv.x),end_=smoothstep(0,1.2,_Length-uv.x);
+                    float wave=(n1(uv.x*1.3-time*.8)-.5)*.16;
+                    float in_=smoothstep(1,.86,abs(y)+abs(wave));
+                    float edge=smoothstep(.1,.02,abs(abs(y)+wave*.5-.9));
+                    float dash=step(.35,frac(uv.x*.55-time*.5));
+                    return mix(t*edge*(1.1+.9*dash)*start+float3(.05,.02,.12)*in_,max(in_*.93*start,edge*.8*start),a*end_);
+                }
+                if(_Kind>27.5 && _Kind<28.5)
+                {
+                    float r=length(uv);if(r>1) discard;
+                    float ang=atan2(uv.y,uv.x)/6.28318;
+                    float rim=smoothstep(.05,.015,abs(r-.93));
+                    float way=frac(r*3.2+time*1.3);
+                    float point_=abs(frac(ang*8)-.5)*2;
+                    float arrows=smoothstep(.16,.05,abs(way-.25-point_*.45))*step(.28,r)*step(r,.86)*smoothstep(.75,.2,point_);
+                    float clock=step(ang+.5,1-_Fill)*smoothstep(.05,.02,abs(r-.8));
+                    float heart=exp(-r*r*26);
+                    float l=rim*1.4+arrows*.95+clock*1.1+heart*1.5;
+                    return mix(t*l,max(.2*smoothstep(1,.3,r),saturate(l)*.8),a);
+                }
+                if(_Kind>28.5)
+                {
+                    float r=length(uv);if(r>1) discard;
+                    float ang=atan2(uv.y,uv.x);
+                    float rim=smoothstep(.07,.02,abs(r-.92)),close_=smoothstep(.07,.01,abs(r-lerp(.9,.06,_Fill)));
+                    float spikes=exp(-abs(sin(ang*2+.8*time))*9)*smoothstep(.9,.1,r);
+                    float dark=smoothstep(1,.5,r)*.6;
+                    return mix(t*(rim*1.2+close_*1.5+spikes*(.3+_Fill)+exp(-r*r*30)*_Fill*2),max(dark,max(rim*.8,close_)),a);
                 }
                 {
                     float r=length(uv);if(r>1 || r<_Dir.w) discard;

@@ -26,6 +26,46 @@ static class AnomalyCases
         check(!AnomalyRules.Crosses(0,0,20,0,5,10,11,10,1.5f),"A charge past the seam leaves it whole");
         check(AnomalyRules.Crosses(0,0,0,20,-3,8,3,8,1.5f) && AnomalyRules.Crosses(0,0,0,20,-3,13,3,13,1.5f),"One charge can tear both seams of a lane");
         check(AnomalyRules.SeamsIn(2)==1 && AnomalyRules.SeamsIn(3)==2 && AnomalyRules.ChargesIn(3)==2 && AnomalyRules.ChargesIn(4)==1,"The third phase needs two charges, the last a single one");
-        check(AnomalyRules.Volleys(3)>AnomalyRules.Volleys(2) && AnomalyRules.Volleys(4)>=AnomalyRules.SeamsIn(4)*2,"There are lines to spare for every dark seam");
+        for(int phase=1;phase<=AnomalyRules.Phases;phase++)
+            check(AnomalyRules.Volleys(phase,false)>=AnomalyRules.SeamsIn(phase)*2 && AnomalyRules.Volleys(phase,true)*2>=AnomalyRules.SeamsIn(phase)*2,"There are lines to spare for every dark seam, phase "+phase);
+
+        // Harder with every phase.
+        for(int phase=2;phase<=AnomalyRules.Phases;phase++)
+        {
+            int was=phase-1;
+            check(AnomalyRules.Might(phase)>AnomalyRules.Might(was) && AnomalyRules.Pause(phase)<AnomalyRules.Pause(was) && AnomalyRules.LinkAt(phase)<AnomalyRules.LinkAt(was) &&
+                AnomalyRules.ChargeWarn(phase)<AnomalyRules.ChargeWarn(was) && AnomalyRules.Chain(phase,false)>=AnomalyRules.Chain(was,false) && AnomalyRules.Hunt(phase)<AnomalyRules.Hunt(was),"Phase "+phase+" is harder than the one before it");
+        }
+        for(int phase=1;phase<=AnomalyRules.Phases;phase++)
+            check(AnomalyRules.ReleaseAt(phase)<AnomalyRules.LinkAt(phase) && AnomalyRules.Gap(phase)>AnomalyRules.Mercy && AnomalyRules.ChargeWarn(phase)>=.9f,"Phase "+phase+" keeps its warnings");
+        check(AnomalyRules.Balance(false,62,50,55,4).Linked && !AnomalyRules.Balance(false,62,50,55,1).Linked,"The last phase forgives a smaller spread");
+        // No blow kills a fresh hero (60 health) at once, and blows that land together do not add up.
+        check(34*AnomalyRules.Might(4)<60,"The heaviest blow leaves a fresh hero standing");
+        check(AnomalyRules.Blow(0,20)==20 && AnomalyRules.Blow(20,34)==14 && AnomalyRules.Blow(34,20)==0,"Only the heaviest of the blows that land together counts");
+
+        // Their own attacks: every one belongs to one of them, overlaps are mutual and never of one body with itself.
+        var own=new int[3];
+        for(int a=1;a<=AnomalyRules.Acts;a++)
+        {
+            own[AnomalyRules.Owner((AnomalyAct)a)]++;int partners=0;
+            for(int b=1;b<=AnomalyRules.Acts;b++)
+            {
+                bool with=AnomalyRules.Together((AnomalyAct)a,(AnomalyAct)b);
+                if(with) partners++;
+                check(with==AnomalyRules.Together((AnomalyAct)b,(AnomalyAct)a) && !(with && AnomalyRules.Owner((AnomalyAct)a)==AnomalyRules.Owner((AnomalyAct)b)),"Overlap of "+(AnomalyAct)a+" and "+(AnomalyAct)b);
+            }
+            check((partners==0)==((AnomalyAct)a==AnomalyAct.Still),(AnomalyAct)a+" has company unless it asks to stand still");
+        }
+        check(own[0]==5 && own[1]==5 && own[2]==5,"Each of the three has five attacks of their own");
+        check(!AnomalyRules.Together(AnomalyAct.Eclipse,AnomalyAct.Storm) && !AnomalyRules.Together(AnomalyAct.Breath,AnomalyAct.Pull) && !AnomalyRules.Together(AnomalyAct.Cage,AnomalyAct.Copies),"Attacks that would leave no way out never overlap");
+        check(!AnomalyRules.Fits(AnomalyAct.Dive,4,true) && !AnomalyRules.Fits(AnomalyAct.Eclipse,4,true) && AnomalyRules.Fits(AnomalyAct.Dive,1,false) && !AnomalyRules.Fits(AnomalyAct.Bond,1,false),"The common window hides nobody, the first phase is the simplest");
+
+        // Alone and together.
+        for(int phase=1;phase<=AnomalyRules.Phases;phase++)
+            check(!AnomalyRules.Pairs(phase,1) && !AnomalyRules.Pairs(phase,0) && AnomalyRules.Pairs(phase,2)==(phase>1),"A lone hero is never asked for two, phase "+phase);
+        check(AnomalyRules.LinesToLight(1,1)==1 && AnomalyRules.LinesToLight(1,2)==1 && AnomalyRules.LinesToLight(2,1)==2 && AnomalyRules.LinesToLight(2,2)==1,"A lone seam wants both lines of a double volley, two seams one each");
+        check(AnomalyRules.Cool(2,false)==0 && AnomalyRules.Cool(3,false)>AnomalyRules.Cool(4,false) && AnomalyRules.Cool(3,true)<AnomalyRules.Cool(3,false),"A burning seam waits for a lone hero longer");
+        // A lone hero needs one more volley for the second seam: the eyes follow, stroke, sink and rise again.
+        check(AnomalyRules.Cool(4,false)>2*(1.7f+.9f+.55f+1.3f),"Two tries fit before a lone hero's seam goes dark");
     }
 }

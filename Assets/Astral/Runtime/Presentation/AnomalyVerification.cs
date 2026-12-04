@@ -11,7 +11,8 @@ namespace Astral
     // Development review of the three anomalies: a host walks into the end site of the second waste chute floor through
     // RunDirector's own entry and plays all four phases: the entrance, single attacks, a seam, the double, the charge,
     // the common window, a miss that keeps the seam, two seams with two charges, two seams with one, the balance of the
-    // bars and the end of all three. Run a Development player with -astral-anomaly-review <dir>.
+    // bars and the end of all three. Run a Development player with -astral-anomaly-review <dir>. With -astral-anomaly-acts
+    // only their own attacks are played; AnomalyPairVerification plays the fight of two.
     internal sealed class AnomalyVerification : MonoBehaviour
     {
         string output;int checks,errors;string firstError;
@@ -20,7 +21,7 @@ namespace Astral
         static void Initialize()
         {
             var args=Environment.GetCommandLineArgs();int option=Array.IndexOf(args,"-astral-anomaly-review");
-            if(option<0 || option+1>=args.Length) return;
+            if(option<0 || option+1>=args.Length || args.Contains("-astral-anomaly-pair")) return;
             new GameObject("Anomaly verification").AddComponent<AnomalyVerification>().output=args[option+1];
         }
         string FileAt(string name) => Path.Combine(output,name);
@@ -52,6 +53,7 @@ namespace Astral
         AnomalyState S => lead.Anomaly.Value;
         double Now => lead.NetworkManager.ServerTime.Time;
         void Refill() { if(player && player.Health.Value>0 && player.Health.Value<player.MaxHealth) player.Health.Value=player.MaxHealth; }
+        void Face(Vector3 way) { way.y=0;if(way.sqrMagnitude>.01f) player.transform.rotation=Quaternion.LookRotation(way); }
         void Stand(Vector3 point) { player.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(point,.15f)); }
         static Vector3 Flat(Vector3 v) { v.y=0;return v; }
         void Look(Vector3 from,float height,Vector3 at,float lift=1.6f)
@@ -126,7 +128,8 @@ namespace Astral
             Vector3 stand=S.Center+S.Axis*(act==AnomalyAct.Breath ? -1 : 1)*3;Stand(stand);yield return Hold(.15f);
             yield return Until(()=>!S.Busy && S.Mode==AnomalyMode.Skirmish,"a free moment",25);
             lead.ReviewAct(act);int before=hurt;bool one=false,two=false;
-            AnomalyMove Move() => act<=AnomalyAct.Storm ? S.BentAct : act<=AnomalyAct.Copies ? S.WatcherAct : S.MawAct;
+            int who=AnomalyRules.Owner(act);
+            AnomalyMove Move() => who==0 ? S.BentAct : who==1 ? S.WatcherAct : S.MawAct;
             yield return null;
             while(Move().Kind==act)
             {
@@ -140,6 +143,12 @@ namespace Astral
         }
         void Frame(AnomalyAct act,AnomalyMove m)
         {
+            if(act>=AnomalyAct.Halves)
+            {
+                if(act==AnomalyAct.Halves || act==AnomalyAct.Eclipse || act==AnomalyAct.Bond) { Overview();return; }
+                Vector3 mid=act==AnomalyAct.Dial ? m.From : act==AnomalyAct.Away ? (lead.transform.position+player.transform.position)*.5f : player.transform.position;
+                Look(mid-S.Axis*14+S.Side*3,act==AnomalyAct.Dial ? 9 : 7,mid,.8f);return;
+            }
             Vector3 at=act<=AnomalyAct.Storm && act!=AnomalyAct.Cage ? (bent.transform.position+player.transform.position)*.5f : act==AnomalyAct.Cage ? m.From : act==AnomalyAct.Copies ? S.Center : act<=AnomalyAct.Run ? (lead.transform.position+player.transform.position)*.5f : m.From;
             float far=act==AnomalyAct.Copies ? 21 : act==AnomalyAct.Pull || act==AnomalyAct.Breath ? 15 : 12;
             Look(at-S.Axis*far+S.Side*4,far*.55f,at,.8f);
@@ -169,7 +178,58 @@ namespace Astral
             yield return Act(AnomalyAct.Dive,"dive",true,(m,now)=>{ if(now>m.At-.4) Stand(m.From+(S.Center+S.Axis*5-m.From).normalized*(AnomalyActs.WaveRun+3)); });
             yield return Act(AnomalyAct.Breath,"breath",false,(m,now)=>{ if(now<m.At) Stand(m.From+AnomalyActs.Ahead(m.Turn)*7); },-.1f,.6f);
             yield return Act(AnomalyAct.Breath,"breath",true,(m,now)=>{ Stand(m.From-AnomalyActs.Ahead(m.Turn)*4); });
+            yield return NewActs();
             player.Health.OnValueChanged-=Hurt;
+        }
+        IEnumerator NewActs()
+        {
+            Vector3 Beside(AnomalyMove m,int side,float far) => m.From+AnomalyActs.Ahead(m.Turn)*side*far;
+            yield return Act(AnomalyAct.Halves,"halves",false,(m,now)=>{ if(now<m.At) Stand(Beside(m,m.Side,2)); },-.15f,.16f);
+            yield return Act(AnomalyAct.Halves,"halves",true,(m,now)=>Stand(Beside(m,now<m.At+.2 ? -m.Side : m.Side,2)));
+            // A hop is enough: the hand is low.
+            yield return Act(AnomalyAct.Dial,"dial",false,(m,now)=>{ if(now<m.At) Stand(m.From+(S.Center-m.From).normalized*6); },-.25f,1.1f);
+            yield return Act(AnomalyAct.Dial,"dial",true,(m,now)=>
+            {
+                Vector3 o=Flat(player.transform.position-m.From);bool close=false;
+                for(int k=0;k<2;k++) close|=Vector3.Angle(o,AnomalyActs.Ahead(AnomalyActs.DialYaw(m,now)+k*180))<24;
+                Vector3 spot=SectorWorld.Instance.SurfacePoint(m.From+(S.Center-m.From+S.Axis*.1f).normalized*6);
+                player.TeleportOwnerClientRpc(spot+Vector3.up*(close ? 1.2f : .1f));
+            });
+            yield return Act(AnomalyAct.Away,"away",false,(m,now)=>Face(lead.transform.position-player.transform.position),-.5f,.14f);
+            yield return Act(AnomalyAct.Away,"away",true,(m,now)=>Face(player.transform.position-lead.transform.position));
+            Vector3 Shadow(AnomalyMove m)
+            {
+                Vector3 best=m.From;float room=-1;
+                for(int i=0;i<2;i++)
+                {
+                    Vector3 from=AnomalyActs.Shade(m,i),d=AnomalyActs.ShadeWay(m,i);float far=Vector3.Distance(from,AnomalyArena.Along(S,from,d));
+                    if(far>room) { room=far;best=from+d*Mathf.Min(2.4f,far*.6f); }
+                }
+                return best;
+            }
+            yield return Act(AnomalyAct.Eclipse,"eclipse",false,(m,now)=>{ if(now<m.At) Stand(m.From+(S.Center-m.From+S.Axis*.1f).normalized*2); },-.25f,.14f);
+            yield return Act(AnomalyAct.Eclipse,"eclipse",true,(m,now)=>{ if(now<m.At+.3) Stand(Shadow(m)); });
+            yield return Act(AnomalyAct.Shower,"shower",false,null,.55f,1.2f);
+            yield return Act(AnomalyAct.Shower,"shower",true,(m,now)=>{ float a=(float)(now-m.At)*55;Stand(S.Center+AnomalyActs.Ahead(a)*Mathf.Min(8,S.Radius-3)); });
+            yield return Act(AnomalyAct.Bond,"bond",false,null,-.7f,.12f);
+            yield return Act(AnomalyAct.Bond,"bond",true,(m,now)=>{ if(now<m.At+.1 && now>m.At-.5) Stand(m.From); });
+            Check(S.MawAct.Other==0 && S.WatcherAct.Other==0,"a lone hero is tied to a star and gets one order");
+        }
+        // How many of their own attacks run at once, over the skirmish of a phase.
+        IEnumerator Chains(int phase,string capture)
+        {
+            int most=0,kinds=0;float until=Time.realtimeSinceStartup+30;
+            while(Time.realtimeSinceStartup<until && S.Mode==AnomalyMode.Skirmish)
+            {
+                int n=(S.BentAct.On ? 1 : 0)+(S.WatcherAct.On ? 1 : 0)+(S.MawAct.On ? 1 : 0);
+                if(S.BentAct.On && S.WatcherAct.On) Check(AnomalyRules.Together(S.BentAct.Kind,S.WatcherAct.Kind),"Delin's "+S.BentAct.Kind+" goes with Intuetur's "+S.WatcherAct.Kind);
+                if(S.BentAct.On && S.MawAct.On) Check(AnomalyRules.Together(S.BentAct.Kind,S.MawAct.Kind),"Delin's "+S.BentAct.Kind+" goes with Vorat's "+S.MawAct.Kind);
+                if(S.WatcherAct.On && S.MawAct.On) Check(AnomalyRules.Together(S.WatcherAct.Kind,S.MawAct.Kind),"Intuetur's "+S.WatcherAct.Kind+" goes with Vorat's "+S.MawAct.Kind);
+                if(n>most) { most=n;if(n>1) { yield return Hold(.3f);Overview();yield return Capture(capture+"-chain"+n+".png"); } }
+                kinds=Mathf.Max(kinds,n);
+                float wait=Time.realtimeSinceStartup+.2f;while(Time.realtimeSinceStartup<wait) { Refill();yield return null; }
+            }
+            Check(most>=2,"phase "+phase+": their own attacks overlap (up to "+most+")");
         }
         void Hurt(float a,float b) { if(b<a-.01f) hurt++; }
         IEnumerator Bait(bool right=true)
@@ -181,7 +241,17 @@ namespace Astral
             Vector3 off=Vector3.Cross(Vector3.up,Flat(S.To-S.From).normalized)*(AnomalyArena.ChargeHalf+2.2f);
             if(Vector3.Dot(S.Mark+off-S.Center,S.Center-S.Mark)<0 && (S.Mark+off-S.Center).magnitude>S.Radius-1) off=-off;
             yield return Hold(.25f);Stand(S.Mark+off);
+            returned=false;
+            if(!AnomalyRules.Returns(S.Phase)) yield break;
+            float until=Time.realtimeSinceStartup+6;
+            while(S.Mode==AnomalyMode.Charge && S.Turned==0 && Time.realtimeSinceStartup<until) { Refill();yield return null; }
+            if(S.Mode!=AnomalyMode.Charge) yield break;   // the last charge does not come back
+            returned=true;
+            if(!shownReturn) { shownReturn=true;yield return Hold(.5f);Overview();yield return Capture("17b-return.png"); }
+            Vector3 way=Flat(S.To-S.From).normalized,side=Vector3.Cross(Vector3.up,way)*4;Vector3 spot=S.From+way*6;
+            Stand((spot+side-S.Center).magnitude<(spot-side-S.Center).magnitude ? spot+side : spot-side);
         }
+        bool returned,shownReturn;
         void Cut(AstralEnemy e,float percent) { e.Health.Value=e.HealthCap.Value*percent; }
         void CutAll(float percent) { Cut(bent,percent);Cut(lead,percent);Cut(maw,percent); }
 
@@ -257,7 +327,7 @@ namespace Astral
             Portrait(bent,7,2.4f,1.8f);yield return Capture("14b-bent-open.png");Portrait(maw,6.5f,2.2f,1,35);yield return Capture("14c-maw-open.png");Portrait(lead,7,2.4f,2.4f);yield return Capture("14d-watcher-open.png");
             Stand(S.Center);yield return Fight(5,"14e-fight");
             int kinds=0;for(int k=attacks;k!=0;k&=k-1) kinds++;
-            Check(kinds>=3,"all three fight back in the common window ("+kinds+" kinds of attacks"+(paired ? ", some at once)" : ")"));
+            Check(kinds>=2,"they fight back in the common window ("+kinds+" kinds of attacks"+(paired ? ", some at once)" : ")"));
             // The bars: the mark of the phase, the link, its release.
             lead.TakeDamage(1e5f,player);
             Check(Mathf.Abs(lead.Health.Value-cap*.75f)<.5f,"a bar stops at 75%");
@@ -266,11 +336,13 @@ namespace Astral
             Overview();yield return Hold(.5f);yield return Capture("15-link.png");
             Cut(bent,.8f);Cut(maw,.82f);yield return Hold(.2f);
             Check(S.Linked==0,"the guard returns at a spread of 10 points");
+            Check(S.Hero2==0 && S.Aim2==0 && S.Twin==0,"a lone hero is never paired with anyone");
             bent.TakeDamage(1e5f,player);maw.TakeDamage(1e5f,player);
             yield return Hold(.1f);Check(S.Floors==7,"all three stand on the mark");
             yield return Until(()=>S.Phase==2 && S.Mode==AnomalyMode.Skirmish,"phase 2 begins after the window",30);
 
-            // II: a dark seam is not torn and stays; alight, it is.
+            // II: a dark seam is not torn and stays; alight, it is. Their own attacks run into one another.
+            yield return Chains(2,"16a");
             yield return Light(false);
             Check(S.Dark && S.Mode==AnomalyMode.Mark,"the lines run out and the Maw comes anyway");
             yield return Bait();
@@ -288,7 +360,10 @@ namespace Astral
             CutAll(.5f);
             yield return Until(()=>S.Phase==3 && S.Mode==AnomalyMode.Skirmish,"phase 3 begins",20);
 
-            // III: two seams, two charges.
+            // III: two seams, two charges; the bars have to stay closer and the wounded mends.
+            Cut(bent,.5f);Cut(lead,.5f);Cut(maw,.38f);yield return Hold(1.6f);
+            Check(S.Linked!=0 && maw.Health.Value>maw.HealthCap.Value*.383f,"the third phase links at 12 points and closes the wounds of the guarded");
+            CutAll(.5f);yield return Hold(.2f);
             yield return Until(()=>S.Mode==AnomalyMode.Ignite,"two seams are cut",90);
             Check(S.Seams==2 && S.Shown==3,"phase 3 cuts two seams");
             Overview();yield return Capture("17-two-seams.png");
@@ -297,6 +372,7 @@ namespace Astral
             yield return Bait();
             yield return Until(()=>S.Mode!=AnomalyMode.Charge,"the first charge ends",8);
             Check(S.Torn!=0,"the first charge tears a seam");
+            Check(returned,"the Maw turned round and ran back");
             if(S.Mode==AnomalyMode.Rest)
             {
                 yield return Bait();
@@ -308,6 +384,7 @@ namespace Astral
 
             // IV: both seams in one charge; on 5% it ends all three.
             yield return Hold(2.5f);Overview();yield return Capture("18-dim.png");
+            yield return Chains(4,"18b");
             yield return Light();
             yield return Bait();
             Check(S.Seams==2,"phase 4 cuts two seams in one lane");
