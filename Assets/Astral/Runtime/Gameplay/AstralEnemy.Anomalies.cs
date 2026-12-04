@@ -381,6 +381,8 @@ namespace Astral
             {
                 anomalyBitten.Clear();
                 int through0=0,through1=0;
+                // A line loosed while the seam was still being drawn only keeps the heroes busy.
+                bool lights=s.Mode!=AnomalyMode.Carve && (s.Mode!=AnomalyMode.Ignite || s.LineAt-AnomalyArena.LineWindup>=s.ModeAt-.01);
                 for(int k=0;k<s.Lines;k++)
                 {
                     Vector3 to=AnomalyArena.LineEnd(s,k,s.Lines);
@@ -388,7 +390,7 @@ namespace Astral
                         if(KaraxArena.SegmentDistance(p.transform.position,s.LineFrom,to)<=AnomalyArena.LineHalf+.35f && Clearance(p)<2.2f && anomalyBitten.Add(p.NetworkObjectId))
                             Wound(p,AnomalyArena.LineDamage,s.LineFrom);
                     for(int i=0;i<s.Seams;i++)
-                        if(s.Whole(i) && !s.IsLit(i) && AnomalyArena.Lights(s,i,s.LineFrom,to)) { if(i==0) through0++;else through1++; }
+                        if(lights && s.Whole(i) && !s.IsLit(i) && AnomalyArena.Lights(s,i,s.LineFrom,to)) { if(i==0) through0++;else through1++; }
                 }
                 // A dark seam the line runs through catches fire; a lone one asks for both lines of a double volley.
                 int wanted=AnomalyRules.LinesToLight(s.Twin!=0 ? 2 : 1,s.Seams),caught=0;
