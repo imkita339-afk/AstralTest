@@ -30,7 +30,8 @@ namespace Astral.Editor
         {
             if(state!=PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Key,false)) return;
             deadline=EditorApplication.timeSinceStartup+240;steps.Clear();steps.Push(Exercise());
-            Application.logMessageReceived+=(message,trace,type)=>{ if(type==LogType.Exception || type==LogType.Error) errors++; };
+            // The editor's own search index may fail on a fresh Library; that says nothing about the game.
+            Application.logMessageReceived+=(message,trace,type)=>{ if((type==LogType.Exception || type==LogType.Error) && !trace.Contains("UnityEditor.Search.")) errors++; };
             EditorApplication.update+=Tick;
         }
         static void Tick()
@@ -81,8 +82,7 @@ namespace Astral.Editor
             while(EditorApplication.timeSinceStartup<fightUntil)
             {
                 player.Health.Value=player.MaxHealth;
-                var s=boss.Cibarius.Value;
-                special|=s.Cast!=0;walked|=Vector3.Distance(boss.transform.position,start)>1;
+                for(int i=0;i<CibariusMoves.Slots;i++) { var act=boss.CibariusActing.Value[i].Kind;special|=act!=CibariusAct.None && act!=CibariusAct.Stomp; }walked|=Vector3.Distance(boss.transform.position,start)>1;
                 // Stay at middle range so the mortar and the roots come out too.
                 Vector3 away=player.transform.position-boss.transform.position;away.y=0;
                 if(away.magnitude<7 || away.magnitude>12) player.TeleportOwnerClientRpc(world.SurfacePoint(boss.transform.position+(away.sqrMagnitude>.1f ? away.normalized : Vector3.back)*9.5f,.2f));
@@ -96,11 +96,11 @@ namespace Astral.Editor
                 Home=boss.transform.position,HomeYaw=boss.transform.eulerAngles.y,First=CibariusState.NoSector,Second=CibariusState.NoSector,PathSector=CibariusState.NoSector};
             boss.TakeDamage(1e7f);
             yield return Until(()=>!boss || !boss.IsSpawned,5);
-            Check(Object.FindObjectsByType<CibariusVisual>(FindObjectsSortMode.None).Length==1,"his remains play the death");
+            Check(GameObject.Find("Cibarius remains"),"his remains play the death");
             yield return Wait(4);
-            Check(GameObject.Find("Cibarius death bloom"),"the mycelium bloom grows");
+            Check(GameObject.Find("Death mycelium"),"the mycelium runs out of him");
             yield return Wait(7);
-            Check(Object.FindObjectsByType<CibariusVisual>(FindObjectsSortMode.None).Length==0,"the remains crumble away");
+            Check(!GameObject.Find("Cibarius remains"),"the remains crumble away");
             player.Health.Value=player.MaxHealth;
         }
     }
