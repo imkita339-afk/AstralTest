@@ -28,7 +28,8 @@ namespace Astral
                     _ => null
                 };
                 if(line==null) continue;
-                cue=line;soon=k.At;ready=k.Warned(now);if(k.Kind==KaraxAct.Devour) color=new Color(.55f,.88f,1f);
+                // Two planets drunk at once: both are named.
+                cue=k.Kind==KaraxAct.Devour && cue!=null && soon==k.At ? cue+" и "+KaraxArena.PlanetNames[k.A] : line;soon=k.At;ready=k.Warned(now);if(k.Kind==KaraxAct.Devour) color=new Color(.55f,.88f,1f);
             }
             return cue!=null;
         }
