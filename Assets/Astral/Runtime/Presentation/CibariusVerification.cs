@@ -16,7 +16,7 @@ namespace Astral
     // death. Run a Development player with -astral-cibarius-review <dir>. The fight of two: CibariusCoopVerification.
     internal sealed class CibariusVerification : MonoBehaviour
     {
-        string output;int checks,errors;string firstError;
+        string output;int checks,failed,errors;string firstError;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Initialize()
@@ -29,12 +29,12 @@ namespace Astral
         void Check(bool value,string message)
         {
             File.AppendAllText(FileAt("Cibarius.txt"),(value ? "PASS " : "FAIL ")+message+"\n");
-            if(!value) { Application.Quit(1);throw new Exception(message); }checks++;
+            if(value) checks++;else failed++;
         }
         IEnumerator Until(Func<bool> predicate,string label,float seconds=45,Func<string> detail=null)
         {
             float deadline=Time.realtimeSinceStartup+seconds;
-            while(!predicate()) { if(Time.realtimeSinceStartup>deadline) { Check(false,label+" timeout / "+detail?.Invoke());yield break; }yield return null; }
+            while(!predicate()) { if(Time.realtimeSinceStartup>deadline) { Check(false,label+" timeout / "+detail?.Invoke());Application.Quit(1);throw new Exception(label); }yield return null; }
         }
         IEnumerator Capture(string name)
         {
@@ -68,16 +68,21 @@ namespace Astral
         bool Shown(int kind) => boss.GetComponent<CibariusVisual>().Floor.Shown(kind)>0;
 
         // What the hero lost since the last reset; he is healed so that a long review never ends in his death.
-        CibariusPilot pilot;float lost,seenHealth;int hits;
+        CibariusPilot pilot;float lost,seenHealth;int hits;string struck="";
         void Update()
         {
             if(!player || !player.IsSpawned) return;
             float h=player.Health.Value;
-            if(h<seenHealth-.01f) { lost+=seenHealth-h;hits++; }
+            if(h<seenHealth-.01f)
+            {
+                lost+=seenHealth-h;hits++;string by="";
+                if(boss) for(int i=0;i<CibariusMoves.Slots;i++) { var m=boss.CibariusActing.Value[i];if(m.On) by+=" "+m.Kind+(Now-m.At).ToString("+0.0;-0.0"); }
+                struck+=" ["+(seenHealth-h).ToString("0")+by+(player.Motor.Grounded ? "" : " air")+"]";
+            }
             if(h>0 && h<player.MaxHealth*.6f) player.Health.Value=h=player.MaxHealth;
             seenHealth=h;
         }
-        void Forget() { lost=0;hits=0; }
+        void Forget() { lost=0;hits=0;struck=""; }
         void Clear() { foreach(var e in AstralEnemy.Snapshot) if(e && e!=boss && e.IsSpawned && e.Health.Value>0 && e.HomeZone.Value==boss.HomeZone.Value) e.TakeDamage(1e6f); }
         IEnumerator Calm() { yield return Until(()=>{ for(int i=0;i<CibariusMoves.Slots;i++) if(boss.CibariusActing.Value[i].On) return false;return true; },"his attacks end",20); }
 
@@ -92,7 +97,7 @@ namespace Astral
             Forget();boss.ReviewCibariusAct(act);
             yield return null;var m=boss.CibariusActing.Value[0];for(int i=1;i<CibariusMoves.Slots;i++) if(boss.CibariusActing.Value[i].Kind==act) m=boss.CibariusActing.Value[i];
             Check(m.Kind==act,act+" begins");
-            bool warned=false;yield return Until(()=>{ warned|=Shown(mark);return Now>=m.At-.12; },act+" warning",8);
+            bool warned=false;yield return Until(()=>{ warned|=Shown(mark);return Now>=m.At+(act==CibariusAct.Mortar ? .9 : -.12); },act+" warning",8);
             Check(warned,act+" is marked on the floor before it lands");
             FrameLow(player.transform.position,6.5f,5.5f);yield return Capture("act-"+(int)act+"-"+act+"-a.png");
             yield return Until(()=>Now>=m.At+(act==CibariusAct.Mortar ? 1.3 : .12),act+" strike",5);FrameLow(player.transform.position,6.5f,5.5f);yield return Capture("act-"+(int)act+"-"+act+"-b.png");
@@ -120,9 +125,9 @@ namespace Astral
                 int on=0;for(int i=0;i<CibariusMoves.Slots;i++) { var m=boss.CibariusActing.Value[i];if(m.On) { met.Add(m.Kind);if(Now<CibariusActs.Busy(m)) on++; } }
                 together=Mathf.Max(together,on);yield return null;
             }
-            File.AppendAllText(FileAt("Cibarius.txt"),"note phase "+phase+": "+met.Count+" kinds of attack, "+together+" at once, "+hits+" hits for "+lost.ToString("0")+" in "+seconds+" s ("+pilot.Jumps+" jumps, "+pilot.Dashes+" dashes)\n");
+            File.AppendAllText(FileAt("Cibarius.txt"),"note phase "+phase+": "+met.Count+" kinds of attack, "+together+" at once, "+hits+" hits for "+lost.ToString("0")+" in "+seconds+" s ("+pilot.Jumps+" jumps, "+pilot.Dashes+" dashes)"+struck+"\n");
             Check(met.Count>=3,"phase "+phase+" chains his attacks");
-            Check(phase<3 || together>1,"phase "+phase+" overlaps attacks");
+            Check(phase<2 || together>1,"phase "+phase+" overlaps attacks");
             Check(lost<=most,"phase "+phase+" chains leave a way out ("+lost.ToString("0")+" of at most "+most+" damage)");
             boss.ReviewCibariusHold(600);yield return Calm();
         }
@@ -187,17 +192,17 @@ namespace Astral
             float cap=boss.HealthCap.Value;
             pilot=gameObject.AddComponent<CibariusPilot>();pilot.Hero=player;pilot.Boss=boss;pilot.Idle=true;seenHealth=player.Health.Value;
             Check(CibariusRules.HopTime(1,1)>CibariusRules.HopRun(1)/CibariusRules.HeroRun && CibariusRules.Threads(1)==1 && CibariusRules.Shelters(1)==2,"the rules of a lone hero apply");
-            yield return Until(()=>S.Phase==1 && S.Mode==CibariusMode.Roam,"he starts on foot");
+            yield return Until(()=>S.Phase==1 && S.Mode==CibariusMode.Roam,"he starts on foot");yield return new WaitForSeconds(5);
 
             // ---- The nine attacks ----
             yield return Attack(CibariusAct.Stomp,CibariusArenaVisual.Print,"stepping out of the circles is enough");
-            yield return Attack(CibariusAct.Mortar,CibariusArenaVisual.Splat,"a hero who keeps moving is not hit");
+            yield return Attack(CibariusAct.Mortar,CibariusArenaVisual.Print,"a hero who keeps moving is not hit");
             yield return Attack(CibariusAct.Roots,CibariusArenaVisual.Roots,"a step aside is enough");
             yield return Attack(CibariusAct.Toll,CibariusArenaVisual.Ripple,"the ring is jumped");
             yield return Attack(CibariusAct.Swing,CibariusArenaVisual.Sweep,"under the cap or far away is safe");
             yield return Attack(CibariusAct.Gills,CibariusArenaVisual.Gills,"changing gills on the beat is safe");
             yield return Attack(CibariusAct.Shade,CibariusArenaVisual.Shelter,"a mushroom covers him");
-            yield return Attack(CibariusAct.Bond,CibariusArenaVisual.Thread,"running snaps the thread");
+            yield return Attack(CibariusAct.Bond,CibariusArenaVisual.Knot,"running snaps the thread");
             yield return Attack(CibariusAct.Leap,CibariusArenaVisual.Shadow,"leaving the shadow and a jump are enough");
             yield return Fight(1,20,25);
 
@@ -265,10 +270,10 @@ namespace Astral
             yield return new WaitForSeconds(2.2f);FrameLow(at+Vector3.back*8,6,3);yield return Capture("10-collapse.png");
             yield return Until(()=>!GameObject.Find("Cibarius remains") && !GameObject.Find("Cibarius arena"),"remains and arena clean up",12);
             Check(errors==0,"no errors or exceptions in the log / "+firstError);
-            File.AppendAllText(FileAt("Cibarius.txt"),"DONE "+checks+" checks\n");
+            File.AppendAllText(FileAt("Cibarius.txt"),"DONE "+checks+" checks, "+failed+" failed\n");
             Application.logMessageReceived-=OnLog;
             session.Manager.Shutdown();
-            yield return new WaitForSeconds(1);Application.Quit(0);
+            yield return new WaitForSeconds(1);Application.Quit(failed>0 ? 1 : 0);
         }
 
         // The relay, run by a hero at a hero's speed, until the bell comes down.
@@ -277,7 +282,7 @@ namespace Astral
             pilot.Idle=false;int serial=-1,tries=0,sent=0;byte hop=0;bool shot=false,third=false;float until=Time.realtimeSinceStartup+90;
             while(S.Mode!=CibariusMode.Sag && S.Mode!=CibariusMode.Window)
             {
-                if(Time.realtimeSinceStartup>until) { Check(false,"puzzle "+phase+" is solvable alone / "+pilot.Why);yield break; }
+                if(Time.realtimeSinceStartup>until) { Check(false,"puzzle "+phase+" is solvable alone / "+pilot.Why);Application.Quit(1);throw new Exception("puzzle"); }
                 var s=S;
                 if(s.Mode==CibariusMode.Ring)
                 {

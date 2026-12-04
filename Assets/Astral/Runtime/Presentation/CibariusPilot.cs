@@ -17,16 +17,19 @@ namespace Astral
         internal int Jumps,Dashes;internal string Why="";
         const float Run=7,Sprint=9.8f;
         float reactAt,jumpUntil;Vector3 goal;
+        // It takes him a moment to see and to decide.
+        const float Reaction=.24f;readonly System.Collections.Generic.Queue<(float at,Vector3 goal)> decided=new System.Collections.Generic.Queue<(float,Vector3)>();
 
         void Update()
         {
             if(!Hero || !Hero.IsSpawned || !Boss || !Boss.IsSpawned || Hero.Health.Value<=0 || !SectorWorld.Instance) return;
             var catalog=AstralSession.Instance.Catalog;var input=new MotorInput();
-            if(!Idle)
+            if(Idle) { decided.Clear();goal=Hero.transform.position; }
+            else
             {
                 var s=Boss.Cibarius.Value;var acts=Boss.CibariusActing.Value;double now=Boss.ServerNow;
-                // He looks again eight times a second: no better than a person.
-                if(Time.time>=reactAt) { reactAt=Time.time+.12f;goal=Choose(s,acts,now); }
+                if(Time.time>=reactAt) { reactAt=Time.time+.1f;decided.Enqueue((Time.time+Reaction,Choose(s,acts,now))); }
+                while(decided.Count>0 && Time.time>=decided.Peek().at) goal=decided.Dequeue().goal;
                 Vector3 way=goal-Hero.transform.position;way.y=0;
                 if(way.magnitude>.25f) input.Move=way.normalized*Mathf.Clamp01(way.magnitude/.8f);
                 input.Sprint=way.magnitude>2.5f;

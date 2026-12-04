@@ -60,7 +60,7 @@ namespace Astral
             {
                 nextSprout=t+Mathf.Lerp(.07f,.018f,k);rig.Skin(random,random.NextDouble()<.45,out var at,out var up);
                 var go=new GameObject("Death growth"){layer=2};go.transform.SetParent(transform,true);go.transform.SetPositionAndRotation(at-up*.06f,Quaternion.FromToRotation(Vector3.up,(up+Vector3.up*.3f).normalized));
-                go.transform.localScale=Vector3.zero;go.AddComponent<MeshFilter>().sharedMesh=CibariusFungi.Shape(CibariusFungi.Kind.Patch,sprouts.Count);var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=CibariusFungi.Material;
+                go.transform.localScale=Vector3.zero;go.AddComponent<MeshFilter>().sharedMesh=CibariusFungi.Shape(CibariusFungi.Kind.Tuft,sprouts.Count);var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=CibariusFungi.Material;
                 sprouts.Add(new Sprout{T=go.transform,R=r,Born=t,Size=R(.4f,1.05f)});arena?.Cloud(at,1,1.6f,new Color(.4f,.5f,.14f,.4f),1.1f);arena?.Motes(at,3,2,CibariusArenaVisual.Spore,.2f);
                 if(sprouts.Count%9==0) CibariusAudio.At(CibariusAudio.Burst,at,.35f,R(1.1f,1.6f));
             }
@@ -95,7 +95,7 @@ namespace Astral
 
         void Burst()
         {
-            burst=true;Vector3 p=transform.position,bell=rig.BellCenter;flash.intensity=13;
+            burst=true;Vector3 p=transform.position,bell=rig.BellCenter;flash.intensity=5.5f;
             rig.Model.gameObject.SetActive(false);foreach(var s in sprouts) s.T.gameObject.SetActive(false);
             CibariusAudio.At(CibariusAudio.Crash,bell,1.2f,.8f);CibariusAudio.At(CibariusAudio.Burst,p+Vector3.up*4,1.2f,.4f);CibariusAudio.At(CibariusAudio.Bell,p+Vector3.up*4,1.1f,.4f);CibariusAudio.Shake(.32f,1,p,36);
             if(arena!=null)

@@ -38,12 +38,25 @@ namespace Astral
             if(!framing || !boss || !Camera.main) return;
             at=Vector3.Lerp(at,boss.transform.position,1-Mathf.Exp(-Time.deltaTime*6));var cam=Camera.main;
             Vector3 eye=at+offset;eye.y=Mathf.Max(eye.y,SectorWorld.Instance.HeightAt(eye)+1);cam.transform.position=eye;cam.transform.LookAt(at+Vector3.up*up);
+            Uncover(eye,at+Vector3.up*up);
             var visual=boss.GetComponent<CibariusVisual>();if(!visual || visual.Gait==null) return;
             for(int i=0;i<3;i++)
             {
                 Vector3 f=visual.Gait.Foot[i];bool down=visual.Gait.Planted[i];
                 if(down && planted[i]) { Vector3 d=f-feet[i];d.y=0;slide=Mathf.Max(slide,d.magnitude); }
                 feet[i]=f;planted[i]=down;
+            }
+        }
+        // Scenery in the way of the camera is left out of the film.
+        float nextLook;
+        void Uncover(Vector3 eye,Vector3 to)
+        {
+            if(Time.time<nextLook) return;
+            nextLook=Time.time+.4f;
+            foreach(var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+            {
+                float size=r.bounds.size.magnitude;if(!r.enabled || size<2.5f || size>34 || r.gameObject.layer==2 || r.transform.IsChildOf(boss.transform) || r.transform.IsChildOf(player.transform)) continue;
+                var b=r.bounds;b.Expand(1);if(b.Contains(eye) || b.IntersectRay(new Ray(eye,to-eye),out float far) && far<(to-eye).magnitude-2) r.enabled=false;
             }
         }
         IEnumerator Sequence(string name,int frames,float interval)

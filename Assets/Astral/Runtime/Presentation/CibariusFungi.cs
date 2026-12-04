@@ -7,9 +7,9 @@ namespace Astral
     // built once in a few shapes and shared; its colour is in the vertices (alpha: its own light).
     internal static class CibariusFungi
     {
-        public enum Kind { Ring, Burst, Thorns, Shelter, Patch, Pod, Crown }
+        public enum Kind { Ring, Burst, Thorns, Shelter, Patch, Pod, Crown, Tuft }
         const int Shapes=3;
-        static readonly Mesh[,] meshes=new Mesh[7,Shapes];
+        static readonly Mesh[,] meshes=new Mesh[8,Shapes];
         static Material material;
         public static Material Material
         {
@@ -21,7 +21,7 @@ namespace Astral
             }
         }
         static readonly Color Stalk=new Color(.78f,.73f,.6f,.02f),Violet=new Color(.42f,.2f,.5f,.22f),Green=new Color(.42f,.52f,.14f,.35f),
-            Pale=new Color(.86f,.8f,.95f,.3f),Root=new Color(.24f,.15f,.11f,.02f),Tip=new Color(.72f,.6f,.5f,.12f),Gill=new Color(.62f,.8f,.3f,.7f),Spot=new Color(.95f,.95f,.8f,.5f);
+            Pale=new Color(.7f,.62f,.82f,.14f),Root=new Color(.24f,.15f,.11f,.02f),Tip=new Color(.72f,.6f,.5f,.12f),Gill=new Color(.62f,.8f,.3f,.7f),Spot=new Color(.95f,.95f,.8f,.5f);
 
         sealed class Build
         {
@@ -104,7 +104,7 @@ namespace Astral
                 case Kind.Burst:
                     // Thorns thrown outward with mushrooms between them.
                     for(int i=0;i<13;i++) { Vector3 d=Around((i+b.Next(0,.7f))*Mathf.PI*2/13);Thorn(b,d*b.Next(.3f,.85f),d*b.Next(.15f,.5f),b.Next(.5f,1),b.Next(.06f,.12f)); }
-                    for(int i=0;i<6;i++) { Vector3 d=Around(b.Next(0,6.28f));Mushroom(b,d*b.Next(.1f,.8f),d*.2f,b.Next(.2f,.5f),b.Next(.1f,.2f),Cap(),7); }
+                    for(int i=0;i<6;i++) { Vector3 d=Around(b.Next(0,6.28f));Mushroom(b,d*b.Next(.1f,.8f),d*.2f,b.Next(.2f,.5f),b.Next(.1f,.2f),Cap(),11); }
                     break;
                 case Kind.Thorns:
                     // A stretch of a root line: 2 long, half-width 1 across.
@@ -121,13 +121,17 @@ namespace Astral
                     for(int i=0;i<5;i++) { Vector3 d=Around(i*1.256f+b.Next(0,.6f));Mushroom(b,d*b.Next(.25f,.4f),d*.3f,b.Next(.15f,.3f),b.Next(.06f,.12f),Pale,7); }
                     break;
                 case Kind.Patch:
-                    for(int i=0;i<6;i++) { Vector3 d=Around(i*1.05f+b.Next(0,.6f));Mushroom(b,d*b.Next(0,1f),d*b.Next(0,.4f),b.Next(.3f,.9f),b.Next(.15f,.42f),Cap(),8); }
+                    for(int i=0;i<6;i++) { Vector3 d=Around(i*1.05f+b.Next(0,.6f));Mushroom(b,d*b.Next(0,1f),d*b.Next(0,.4f),b.Next(.3f,.9f),b.Next(.15f,.42f),Cap(),11); }
+                    break;
+                case Kind.Tuft:
+                    // Grows on him: close together, so that it never hangs over an edge.
+                    for(int i=0;i<4;i++) { Vector3 d=Around(i*1.57f+b.Next(0,.8f));Mushroom(b,d*b.Next(.05f,.3f),d*b.Next(.1f,.5f),b.Next(.3f,.95f),b.Next(.16f,.38f),Cap(),11); }
                     break;
                 case Kind.Pod:
                     // A puffball: a wrinkled ball of radius 1 with warts.
                     var at=new Vector3[7];var up=new Vector3[7];var r=new float[7];var c=new Color[7];
-                    for(int i=0;i<7;i++) { float a=i/6f*Mathf.PI;at[i]=-Vector3.up*Mathf.Cos(a);up[i]=Vector3.up;r[i]=Mathf.Max(.001f,Mathf.Sin(a));c[i]=Color.Lerp(Green,new Color(.75f,.9f,.3f,1.2f),i/6f); }
-                    b.Tube(at,up,r,c,10);
+                    for(int i=0;i<7;i++) { float a=i/6f*Mathf.PI;at[i]=-Vector3.up*Mathf.Cos(a);up[i]=Vector3.up;r[i]=Mathf.Max(.001f,Mathf.Sin(a));c[i]=Color.Lerp(Green,new Color(.56f,.68f,.2f,.3f),i/6f); }
+                    b.Tube(at,up,r,c,18);
                     for(int i=0;i<14;i++) { Vector3 d=new Vector3(b.Next(-1,1),b.Next(-1,1),b.Next(-1,1)).normalized;b.Tube(new[]{d*.9f,d*1.15f,d*1.3f},new[]{d,d,d},new[]{.18f,.12f,.001f},new[]{Green,Spot,Spot},5); }
                     break;
                 default:
@@ -136,12 +140,12 @@ namespace Astral
                     {
                         Vector3 d=Around((i+b.Next(0,.7f))*Mathf.PI*2/22);
                         Thorn(b,d*b.Next(.82f,1.02f),d*b.Next(.25f,.75f),b.Next(.25f,.55f),b.Next(.03f,.07f));
-                        if(i%3==0) Mushroom(b,d*b.Next(.6f,1.05f),d*.3f,b.Next(.12f,.3f),b.Next(.06f,.13f),Cap(),7);
+                        if(i%3==0) Mushroom(b,d*b.Next(.6f,1.05f),d*.3f,b.Next(.12f,.3f),b.Next(.06f,.13f),Cap(),16);
                     }
                     break;
             }
             return meshes[k,variant]=b.Done("Cibarius "+kind+" "+variant);
         }
-        public static void Warm() { for(int k=0;k<7;k++) for(int i=0;i<Shapes;i++) Shape((Kind)k,i); }
+        public static void Warm() { for(int k=0;k<8;k++) for(int i=0;i<Shapes;i++) Shape((Kind)k,i); }
     }
 }

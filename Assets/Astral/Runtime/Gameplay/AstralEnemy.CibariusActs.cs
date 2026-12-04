@@ -91,7 +91,7 @@ namespace Astral
                     if(s.Mode==CibariusMode.Window) { m.From=SurfaceAt(CibariusLowBell(s));m.Warn=.95f;m.At=now+m.Warn;m.Hurt=.6f; }
                     break;
                 case CibariusAct.Swing: m.Count=(byte)CibariusRules.Swings(phase,raging);m.Side=(sbyte)(cibariusRandom.Next(2)*2-1);break;
-                case CibariusAct.Gills: m.Count=(byte)CibariusRules.Beats(phase,raging);m.Side=(sbyte)cibariusRandom.Next(2);m.Step*=pace;break;
+                case CibariusAct.Gills: m.Count=(byte)CibariusRules.Beats(phase,raging);m.Side=(sbyte)cibariusRandom.Next(2);m.Step*=pace;m.Turn-=180f/CibariusActs.Gills;break;   // the hero is in the middle of a gill, not on a line
                 case CibariusAct.Shade: m.Count=(byte)CibariusRules.Shelters(alive);m.From=s.Home;m.Turn=(float)cibariusRandom.NextDouble()*360;break;
                 case CibariusAct.Bond:
                     m.Count=(byte)CibariusRules.Threads(alive);
@@ -153,7 +153,7 @@ namespace Astral
                     Vector3 aim=PredictedFooting(p.transform.position,Forecast(p,.35f));
                     m.SetPoint(k,SurfaceAt(m.From+Vector3.ClampMagnitude(Flat(aim-m.From),CibariusActs.StompReach+1)));
                 }
-                if(now<at) { CibariusFace(m.Point(k)-transform.position,70);break; }
+                if(now<at) { if(actDone[slot]==k) CibariusFace(m.Point(k)-transform.position,70);continue; }
                 if(actDone[slot]!=k) continue;
                 actDone[slot]++;
                 foreach(var p in heroes) if(FlatDistance(p.transform.position,m.Point(k))<=CibariusActs.StompRadius && Above(p)<2.5f) Catch(slot,p,CibariusActs.StompDamage,m,k);
@@ -191,7 +191,7 @@ namespace Astral
             {
                 if(heroes.Length==0) return;
                 CibariusFace(heroes[0].transform.position-transform.position,90);
-                if(now<m.At-.8*Mathf.Min(1,m.Warn)) return;
+                if(now<m.At-CibariusActs.RootLock(m)) return;
                 for(int i=0;i<m.Count;i++)
                 {
                     var p=heroes[i%heroes.Length];

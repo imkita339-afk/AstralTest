@@ -41,7 +41,7 @@ namespace Astral
     public static class CibariusActs
     {
         public const float Unset=-1000;
-        public const float StompRadius=2.6f,StompDamage=19,StompReach=7.5f;
+        public const float StompRadius=2.45f,StompDamage=19,StompReach=7.5f;
         public const float BombStep=.09f,BombFlight=1.25f,BombRadius=1.9f,BombDamage=14,CloudRadius=2,CloudTime=3.2f,CloudTick=.55f,CloudDamage=3,BombHeight=6;
         public const float RootLength=15,RootSpeed=24,RootHalf=.95f,RootDamage=18,ThornTime=2,ThornHalf=.7f,ThornDamage=8,ThornTop=.9f;
         public const float RingSpeed=11,RingReach=13,RingHalf=.55f,RingDamage=15,RingTop=.5f;
@@ -60,7 +60,7 @@ namespace Astral
         };
         public static float Step(CibariusAct act) => act switch
         {
-            CibariusAct.Stomp => .74f,CibariusAct.Toll => .95f,CibariusAct.Gills => 1.02f,CibariusAct.Mortar => BombStep,CibariusAct.Swing => SwingTime+SwingPause,_ => 0
+            CibariusAct.Stomp => .86f,CibariusAct.Toll => .95f,CibariusAct.Gills => 1.02f,CibariusAct.Mortar => BombStep,CibariusAct.Swing => SwingTime+SwingPause,_ => 0
         };
         public static float Rests(CibariusAct act) => act switch
         {
@@ -82,9 +82,11 @@ namespace Astral
         // 0..1 of the warning of strike k.
         public static float Warned(in CibariusMove m,int k,double now) => Mathf.Clamp01(1-(float)(StrikeAt(m,k)-now)/Lead(m,k));
         // How long strike k is marked on the floor before it lands.
-        public static float Lead(in CibariusMove m,int k) => k==0 ? Mathf.Max(.05f,Mathf.Min(m.Warn,m.Kind==CibariusAct.Stomp ? .78f : 9)) : m.Kind==CibariusAct.Stomp ? .72f : Mathf.Max(.05f,m.Step);
+        public static float Lead(in CibariusMove m,int k) => k==0 ? Mathf.Max(.05f,Mathf.Min(m.Warn,m.Kind==CibariusAct.Stomp ? .9f : 9)) : m.Kind==CibariusAct.Stomp ? .84f : Mathf.Max(.05f,m.Step);
 
         public static Vector3 Ahead(float yaw) => Quaternion.AngleAxis(yaw,Vector3.up)*Vector3.forward;
+        // The root lines stop following their targets this long before they strike.
+        public static float RootLock(in CibariusMove m) => Mathf.Min(.88f,m.Warn-.02f);
         static Vector3 Flat(Vector3 v) { v.y=0;return v; }
 
         // ------------------------------------------------------------------ shapes

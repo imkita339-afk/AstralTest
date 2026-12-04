@@ -32,7 +32,7 @@ namespace Astral.Core
         static readonly CibariusAct[][][] chains=
         {
             new[]{ new[]{Stomp},new[]{Mortar,Stomp},new[]{Toll,Roots},new[]{Swing},new[]{Gills},new[]{Leap} },
-            new[]{ new[]{Stomp,Swing},new[]{Mortar,Toll|With},new[]{Roots,Leap},new[]{Gills,Stomp},new[]{Bond,Toll},new[]{Shade,Leap} },
+            new[]{ new[]{Stomp,Toll|With,Swing},new[]{Mortar,Stomp|With,Toll},new[]{Roots,Toll|With,Leap},new[]{Gills,Stomp},new[]{Bond,Mortar|With,Toll},new[]{Shade,Leap} },
             new[]{ new[]{Stomp,Toll|With,Swing},new[]{Mortar,Stomp|With,Leap},new[]{Roots,Toll|With,Stomp},new[]{Gills,Toll|With,Roots},new[]{Bond,Mortar|With,Swing},new[]{Shade,Leap,Toll} },
             new[]{ new[]{Stomp,Toll|With,Roots,Swing},new[]{Mortar,Stomp|With,Leap,Toll},new[]{Gills,Toll|With,Bond,Stomp},new[]{Bond,Mortar|With,Swing,Roots},new[]{Shade,Leap,Gills},new[]{Roots,Toll|With,Leap,Swing} }
         };
@@ -53,8 +53,8 @@ namespace Astral.Core
         public const float ShortestPace=.74f;
         public static float Pace(int phase,bool rage) => Math.Max(ShortestPace,(1-.05f*Slot(phase))*(rage ? .86f : 1));
         // Between the attacks of a chain, and between chains.
-        public static float Gap(int phase,bool rage) => (.5f-.1f*Slot(phase))*(rage ? .5f : 1);
-        public static float Rest(int phase,bool rage) => (1.9f-.3f*Slot(phase))*(rage ? .5f : 1);
+        public static float Gap(int phase,bool rage) => (.4f-.08f*Slot(phase))*(rage ? .5f : 1);
+        public static float Rest(int phase,bool rage) => (1.6f-.28f*Slot(phase))*(rage ? .5f : 1);
         public const float RageHurt=1.2f;
 
         public static int Stomps(int phase,bool rage) => Math.Min(4,2+(phase>=3 ? 1 : 0)+(rage ? 1 : 0));

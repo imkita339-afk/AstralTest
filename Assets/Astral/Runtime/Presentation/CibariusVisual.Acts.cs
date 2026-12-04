@@ -102,7 +102,7 @@ namespace Astral
                         break;
                     case CibariusAct.Roots:
                         // One foot is driven into the floor.
-                        if(m.Aimed(0) && now<m.At+.6) { Vector3 line=CibariusActs.Line(m,0);Stamp(LegFor(i,0,m.At,m.From+line*3),m.From+line*3.4f,now,m.At-.8*Mathf.Min(1,m.Warn),m.At,3.2f,.6f); }
+                        if(m.Aimed(0) && now<m.At+.6) { Vector3 line=CibariusActs.Line(m,0);Stamp(LegFor(i,0,m.At,m.From+line*3),m.From+line*3.4f,now,m.At-CibariusActs.RootLock(m),m.At,3.2f,.6f); }
                         else if(before) { shift.y-=.5f*Ease(u*2);trunk.x+=14*Mathf.Sin(Time.time*21)*u;lean-=d*4; }
                         if(Hit(i,0,m.At,now)) Jolt(1.7f,d);
                         if(!before) { shift.y-=.4f*left;trunk.x+=10*Mathf.Sin(after*34)*left; }
@@ -234,10 +234,11 @@ namespace Astral
             }
             else { lowTilt=Quaternion.identity;lowTop=center+Vector3.up*(rig.BellLength*.5f); }
             lower=down;
-            // Down on his knees, breathing hard.
+            // He has sat down away from it, cap thrown back, breathing hard: the bell lies open.
             float breath=Mathf.Sin(t*3.1f);
-            lean+=toward*(15+2*breath)*down;skew+=toward*8*down;shift+=toward*.4f*down;shift.y-=(.95f+.1f*breath)*down;rim+=Vector3.one*(14+3*breath)*down;trunk.y+=(30+8*breath)*down;cap.x-=10*down;
-            glow[4]=1.6f+.6f*Mathf.Sin(t*5)+hitFlash*3;if(s.Cracked!=0) glow[4]*=.55f+.45f*Mathf.PerlinNoise(t*9,1);
+            lean-=toward*(13+2*breath)*down;skew-=toward*13*down;shift-=toward*.7f*down;shift.y-=(.85f+.1f*breath)*down;
+            for(int i=0;i<3;i++) rim[i]+=(i==sector^s.Cracked!=0 ? 16+3*breath : -15+2*breath)*down;trunk.y+=(30+8*breath)*down;cap.x-=10*down;
+            glow[4]=2.6f+.6f*Mathf.Sin(t*5)+hitFlash*3;if(s.Cracked!=0) glow[4]*=.55f+.45f*Mathf.PerlinNoise(t*9,1);
             if(hitFlash>0) rattle=Mathf.Max(rattle,hitFlash*8);
         }
     }

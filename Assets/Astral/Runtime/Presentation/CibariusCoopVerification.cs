@@ -14,7 +14,7 @@ namespace Astral
     // leaves), the peer that it sees the same fight.
     internal sealed class CibariusCoopVerification : MonoBehaviour
     {
-        string output;bool peer;int checks,errors;string firstError;float deadline;
+        string output;bool peer;int checks,failed,errors;string firstError;float deadline;
         AstralSession session;AstralPlayer hero,mate;AstralEnemy boss;CibariusPilot pilot;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -28,12 +28,12 @@ namespace Astral
         void Check(bool value,string message)
         {
             Log((value ? "PASS " : "FAIL ")+message);
-            if(!value) { Application.Quit(1);throw new Exception(message); }checks++;
+            if(value) checks++;else failed++;
         }
         IEnumerator Until(Func<bool> ready,string label,float seconds=45)
         {
             float until=Time.realtimeSinceStartup+seconds;
-            while(!ready()) { if(Time.realtimeSinceStartup>until) { Check(false,label+" timeout");yield break; }yield return null; }
+            while(!ready()) { if(Time.realtimeSinceStartup>until) { Check(false,label+" timeout"+(boss && boss.IsSpawned ? " / "+S.Mode+" phase "+S.Phase+" hop "+S.Hop : ""));Application.Quit(1);throw new Exception(label); }yield return null; }
         }
         void Signal(string name,bool on=true) { string p=Path.Combine(output,name+".ready");if(on) File.WriteAllText(p,"1");else if(File.Exists(p)) File.Delete(p); }
         bool Signaled(string name) => File.Exists(Path.Combine(output,name+".ready"));
@@ -91,7 +91,7 @@ namespace Astral
             boss.ReviewCibariusHold(600);
             pilot=gameObject.AddComponent<CibariusPilot>();pilot.Hero=hero;pilot.Boss=boss;Idle(true);Signal("boss");
             yield return Until(()=>Signaled("peer-sees-boss"),"the peer sees him");
-            Check(Mathf.Abs(boss.HealthCap.Value/boss.Spec.Health-1.35f)<.4f,"his health grows with the group ("+boss.HealthCap.Value.ToString("0")+")");
+            Check(Mathf.Abs(boss.HealthCap.Value/(boss.Spec.Health*4)-(1+(run.Sector.Value-1)*.15f+.35f))<.01f,"his health grows with the group ("+boss.HealthCap.Value.ToString("0")+")");
 
             // ---- The thread ties the two together ----
             Vector3 at=boss.transform.position;Stand(hero,at+Vector3.back*6);Stand(mate,at+Vector3.back*6+Vector3.right*2);yield return new WaitForSeconds(.5f);
@@ -159,7 +159,7 @@ namespace Astral
             yield return Until(()=>RunDirector.Players.Length==1,"the mate leaves",20);
             yield return Until(()=>S.Mode==CibariusMode.Sag,"the last puzzle is solved by the one who stayed",80);
             Check(errors==0,"no errors in the log / "+firstError);
-            Log("DONE "+checks+" checks");session.Manager.Shutdown();yield return new WaitForSeconds(1);Application.Quit(0);
+            Log("DONE "+checks+" checks, "+failed+" failed");session.Manager.Shutdown();yield return new WaitForSeconds(1);Application.Quit(failed>0 ? 1 : 0);
         }
         IEnumerator Answer(CibariusAct act,string message)
         {
@@ -179,8 +179,8 @@ namespace Astral
             yield return Until(()=>Signaled("boss") && (boss=AstralEnemy.Live.FirstOrDefault(e=>e && e.IsSpawned && e.IsCibarius))!=null,"the boss on the peer",90);
             pilot=gameObject.AddComponent<CibariusPilot>();pilot.Hero=hero;pilot.Boss=boss;pilot.Idle=true;
             yield return Until(()=>boss.GetComponent<CibariusVisual>() && boss.GetComponentInChildren<SkinnedMeshRenderer>(),"his body on the peer");Signal("peer-sees-boss");
-            yield return Until(()=>Signaled("thread") || boss.GetComponent<CibariusVisual>().Floor.Shown(CibariusArenaVisual.Thread)>0,"the thread on the peer",60);
-            Check(boss.GetComponent<CibariusVisual>().Floor.Shown(CibariusArenaVisual.Thread)>0,"the peer sees the thread");Signal("peer-thread");yield return Capture("thread");
+            yield return Until(()=>Signaled("thread") || boss.GetComponent<CibariusVisual>().Floor.Shown(CibariusArenaVisual.Knot)>0,"the thread on the peer",60);
+            Check(boss.GetComponent<CibariusVisual>().Floor.Shown(CibariusArenaVisual.Knot)>0,"the peer sees the thread");Signal("peer-thread");yield return Capture("thread");
             bool orb=false,hoop=false,stain=false;float shot=0;
             while(!Signaled("leave"))
             {
@@ -191,7 +191,7 @@ namespace Astral
             }
             Check(orb && hoop && stain,"the peer sees the wave, the rings and the reflectors");
             Check(errors==0,"no errors in the peer's log / "+firstError);
-            Log("DONE "+checks+" checks");session.Manager.Shutdown();yield return new WaitForSeconds(.5f);Application.Quit(0);
+            Log("DONE "+checks+" checks, "+failed+" failed");session.Manager.Shutdown();yield return new WaitForSeconds(.5f);Application.Quit(failed>0 ? 1 : 0);
         }
     }
 }

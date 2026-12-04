@@ -223,7 +223,7 @@ namespace Astral
             for(int i=0;i<40 && skinPoints.Count>0;i++)
             {
                 var s=skinPoints[random.Next(skinPoints.Count)];bone=s.Bone;at=bone.TransformPoint(s.At);up=bone.TransformDirection(s.Up);
-                if(!onCap || bone==cap.T && up.y>.35f) break;
+                if(onCap ? bone==cap.T && up.y>.6f : bone!=cap.T && up.y>-.1f) break;
             }
             return bone;
         }

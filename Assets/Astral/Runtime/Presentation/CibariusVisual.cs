@@ -189,9 +189,9 @@ namespace Astral
             while(growth.Count<(s.Phase-1)*8)
             {
                 var bone=rig.Skin(random,growth.Count%3!=0,out var at,out var up);
-                var go=new GameObject("Cibarius own growth"){layer=2};go.transform.SetPositionAndRotation(at-up*.05f,Quaternion.FromToRotation(Vector3.up,up));
+                var go=new GameObject("Cibarius own growth"){layer=2};go.transform.SetPositionAndRotation(at-up*.07f,Quaternion.FromToRotation(Vector3.up,(up+Vector3.up*.7f).normalized));
                 go.transform.localScale=Vector3.one*(.35f+.4f*(float)random.NextDouble());go.transform.SetParent(bone,true);
-                go.AddComponent<MeshFilter>().sharedMesh=CibariusFungi.Shape(CibariusFungi.Kind.Patch,growth.Count);go.AddComponent<MeshRenderer>().sharedMaterial=CibariusFungi.Material;
+                go.AddComponent<MeshFilter>().sharedMesh=CibariusFungi.Shape(CibariusFungi.Kind.Tuft,growth.Count);go.AddComponent<MeshRenderer>().sharedMaterial=CibariusFungi.Material;
                 growth.Add(go.transform);
             }
         }

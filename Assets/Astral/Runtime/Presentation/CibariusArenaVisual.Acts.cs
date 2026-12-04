@@ -151,7 +151,7 @@ namespace Astral
             if(k<0 && now>=at) return;
             float side=(next&1)==0 ? m.Side : -m.Side,lead=next==0 ? m.Warn : CibariusActs.SwingPause;
             float run=k>=0 ? Mathf.Clamp01((float)(now-at)/CibariusActs.SwingTime) : 0;
-            var area=Use(Sweep,Amber,k>=0 ? 1-.5f*run : Mathf.Clamp01((1-(float)(at-now)/lead)*6),k>=0 ? Mathf.Abs(Mathf.DeltaAngle(0,0))+run : 0);
+            var area=Use(Sweep,Amber,k>=0 ? 1-.5f*run : Mathf.Clamp01((1-(float)(at-now)/lead)*6),k>=0 ? run : 0);
             Disc(area,m.From,CibariusActs.SwingOut+.4f,.12f);
             area.Material.SetVector(DirId,new Vector4(side,(m.Turn+180)*Mathf.Deg2Rad,0,(CibariusActs.SwingIn-.2f)/(CibariusActs.SwingOut+.4f)));
             if(First(slot,next,at,now)) { CibariusAudio.At(CibariusAudio.Swing,m.From+Vector3.up*2,1,.95f+next*.08f);CibariusAudio.Shake(.06f,.5f,m.From,16); }

@@ -165,7 +165,10 @@ namespace Astral
         {
             if(!root || s.Phase==0) return;
             frame++;used.Clear();
+            Vector3 bell=enemy.CibariusLowBell(s);bool lying=AstralEnemy.CibariusBellDown(s,now);
             DrawPuzzle(enemy.CibariusAnchor,s,armed,now,dt);
+            // The bell on the ground says: here.
+            if(lying) { Round(Use(Curtain,Amber,.4f,.3f),OnFloor(bell),1.7f,.8f);orbLight.transform.position=bell+Vector3.up*1.1f+Flat(bell-enemy.transform.position).normalized*1.2f;orbLight.intensity=Mathf.MoveTowards(orbLight.intensity,2.6f*fade,dt*30); }
             DrawActs(enemy,acts,now,dt,rig);
             foreach(var list in pool.Values) foreach(var m in list) if(m.Frame!=frame) m.Renderer.enabled=false;
             TickMatter(dt);

@@ -85,7 +85,7 @@ namespace Astral
         // Rings the lowered bell hums: how far they run.
         public const float HumReach=7.5f;
         // Window bell: centre height and distance from the trunk axis.
-        public const float BellLowHeight=1.25f,BellLowRadius=1.9f,BellCrackedRadius=3.5f,BellCrackedHeight=.75f,BellRadius=.95f;
+        public const float BellLowHeight=1.25f,BellLowRadius=2.9f,BellCrackedRadius=3.5f,BellCrackedHeight=.75f,BellRadius=.95f;
         // Where the health bar and generic targeting look: the trunk under the cap.
         public const float BodyHeight=5.4f;
 
