@@ -27,7 +27,7 @@ namespace Astral
             if(Idle) { decided.Clear();goal=Hero.transform.position; }
             else
             {
-                var s=Boss.Cibarius.Value;var acts=Boss.CibariusActing.Value;double now=Boss.ServerNow;
+                var s=Boss.Cibarius.Value;var acts=Boss.CibariusActing.Value;double now=Boss.CibariusNow;
                 if(Time.time>=reactAt) { reactAt=Time.time+.1f;decided.Enqueue((Time.time+Reaction,Choose(s,acts,now))); }
                 while(decided.Count>0 && Time.time>=decided.Peek().at) goal=decided.Dequeue().goal;
                 Vector3 way=goal-Hero.transform.position;way.y=0;

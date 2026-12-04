@@ -48,7 +48,7 @@ namespace Astral
             if(!enemy || rig==null) return;
             if(arena==null && SectorWorld.Instance) arena=new CibariusArenaVisual();
             var s=enemy.Cibarius.Value;var acts=enemy.CibariusActing.Value;
-            double now=enemy.ServerNow;float dt=Time.deltaTime;
+            double now=enemy.CibariusNow;float dt=Time.deltaTime;
             Events(s,now);
             Travel(dt);
             lean=skew=shift=rim=bulge=trunk=cap=Vector3.zero;rattle=bellHold=0;

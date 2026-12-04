@@ -19,6 +19,9 @@ namespace Astral
         public readonly NetworkVariable<byte> CibariusArmed=new NetworkVariable<byte>();
         internal bool IsCibarius => Spec.Archetype==EnemyArchetype.Cibarius;
         internal double ServerNow => Now;
+        // What a hero sees and answers has to happen when his answer reaches the server: a remote client draws the fight
+        // that much ahead (its local network time, and the server's smoothing of his movement).
+        internal double CibariusNow => IsServer ? Now : NetworkManager.LocalTime.Time+.07;
         CibariusVisual cibariusVisual;
         // Who stood on each reflector, and until when that counts.
         readonly Dictionary<ulong,float>[] reflectorHeld={new Dictionary<ulong,float>(),new Dictionary<ulong,float>(),new Dictionary<ulong,float>()};

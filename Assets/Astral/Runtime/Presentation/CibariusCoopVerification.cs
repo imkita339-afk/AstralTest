@@ -15,7 +15,7 @@ namespace Astral
     internal sealed class CibariusCoopVerification : MonoBehaviour
     {
         string output;bool peer;int checks,failed,errors;string firstError;float deadline;
-        AstralSession session;AstralPlayer hero,mate;AstralEnemy boss;CibariusPilot pilot;
+        AstralSession session;AstralPlayer hero,mate;AstralEnemy boss;CibariusPilot pilot;string struck="";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Initialize()
@@ -55,11 +55,16 @@ namespace Astral
             for(int i=0;i<2;i++)
             {
                 var p=i==0 ? hero : mate;if(!p || !p.IsSpawned) continue;
-                float h=p.Health.Value;if(h<seen[i]-.01f) lost[i]+=seen[i]-h;
+                float h=p.Health.Value;if(h<seen[i]-.01f)
+                {
+                    lost[i]+=seen[i]-h;string by="";
+                    if(boss) for(int k=0;k<CibariusMoves.Slots;k++) { var m=boss.CibariusActing.Value[k];if(m.On) by+=" "+m.Kind+(Now-m.At).ToString("+0.0;-0.0"); }
+                    struck+=" ["+(i==0 ? "host " : "peer ")+(seen[i]-h).ToString("0")+by+"]";
+                }
                 if(h>0 && h<p.MaxHealth*.6f) p.Health.Value=h=p.MaxHealth;seen[i]=h;
             }
         }
-        void Forget() { lost[0]=lost[1]=0; }
+        void Forget() { lost[0]=lost[1]=0;struck=""; }
         void Idle(bool on) { pilot.Idle=on;Signal("idle",on); }
         void Stand(AstralPlayer p,Vector3 at) => p.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(at,.15f));
         void Clear() { foreach(var e in AstralEnemy.Snapshot) if(e && e!=boss && e.IsSpawned && e.Health.Value>0 && e.HomeZone.Value==boss.HomeZone.Value) e.TakeDamage(1e6f); }
@@ -136,7 +141,7 @@ namespace Astral
 
             // ---- Chains against two ----
             Idle(false);Forget();boss.ReviewCibariusHold(.5);yield return new WaitForSeconds(26);
-            Log("note phase 2 against two: the heroes lost "+lost[0].ToString("0")+" and "+lost[1].ToString("0")+" in 26 s");
+            Log("note phase 2 against two: the heroes lost "+lost[0].ToString("0")+" and "+lost[1].ToString("0")+" in 26 s"+struck);
             Check(lost[0]<=70 && lost[1]<=90,"the chains leave a way out for both");
             boss.ReviewCibariusHold(600);yield return Calm();
             boss.TakeWeaponDamage(boss.HealthCap.Value,hero);

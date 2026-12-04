@@ -55,6 +55,8 @@ namespace Astral
             nextLook=Time.time+.4f;
             foreach(var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
             {
+                // The arena's plants are one mesh per material.
+                if(r.name=="Batched decorations") { r.enabled=false;continue; }
                 float size=r.bounds.size.magnitude;if(!r.enabled || size<2.5f || size>34 || r.gameObject.layer==2 || r.transform.IsChildOf(boss.transform) || r.transform.IsChildOf(player.transform)) continue;
                 var b=r.bounds;b.Expand(1);if(b.Contains(eye) || b.IntersectRay(new Ray(eye,to-eye),out float far) && far<(to-eye).magnitude-2) r.enabled=false;
             }

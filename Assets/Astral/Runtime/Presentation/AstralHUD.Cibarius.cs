@@ -21,7 +21,7 @@ namespace Astral
                 return;
             }
             // The latest attack still to land.
-            var acts=boss.CibariusActing.Value;double now=boss.ServerNow,first=double.MaxValue;CibariusAct act=CibariusAct.None;
+            var acts=boss.CibariusActing.Value;double now=boss.CibariusNow,first=double.MaxValue;CibariusAct act=CibariusAct.None;
             for(int i=0;i<CibariusMoves.Slots;i++)
             {
                 var m=acts[i];if(!m.On || now>CibariusActs.Busy(m)) continue;
