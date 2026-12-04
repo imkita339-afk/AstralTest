@@ -252,7 +252,7 @@ namespace Astral
             {
                 coreLight.transform.position=rig.Core;
                 float open=pose.ShellOpen;
-                coreLight.intensity=1.1f+pose.Glow*.6f+open*4.5f+hitFlash*2;
+                coreLight.intensity=1.1f+pose.Glow*.6f+open*3.2f+hitFlash;
                 coreLight.range=8+open*6;
             }
             if(flankGlow!=null)
@@ -269,7 +269,7 @@ namespace Astral
                     if(cam) flankGlow[i].rotation=Quaternion.LookRotation(flankGlow[i].position-cam.transform.position);
                     flankGlow[i].localScale=Vector3.one*(2.1f+.2f*Mathf.Sin(Time.time*7+i))*open;
                 }
-                flankMaterial.SetFloat("_Live",hitFlash*.8f);
+                flankMaterial.SetFloat("_Live",hitFlash*.3f);
             }
         }
 

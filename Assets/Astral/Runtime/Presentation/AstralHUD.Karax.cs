@@ -8,9 +8,9 @@ namespace Astral
     public sealed partial class AstralHUD
     {
         // Attacks with an answer that is not simply "step out" are named while they are shown.
-        static bool KaraxStrikeCue(AstralEnemy boss,in KaraxState s,out string cue,out Color color)
+        static bool KaraxStrikeCue(AstralEnemy boss,out string cue,out Color color,out float ready)
         {
-            cue=null;color=new Color(1f,.82f,.45f);double now=boss.ServerNow,soon=double.MaxValue;
+            cue=null;ready=0;color=new Color(1f,.82f,.45f);double now=boss.ServerNow,soon=double.MaxValue;
             if(boss.KaraxStrikeList==null) return false;
             foreach(var k in boss.KaraxStrikeList)
             {
@@ -23,10 +23,12 @@ namespace Astral
                     KaraxAct.Devour => "КАРАКС ПЬЁТ СВЕТ · встань в проекцию: "+KaraxArena.PlanetNames[k.A],
                     KaraxAct.Hand => "СТРЕЛКА ЗВЁЗД · иди вместе с ней или прыгай",
                     KaraxAct.Ring => "КОЛЬЦО САТУРНА · прыгай",
+                    KaraxAct.Wave => "ВОЛНА · обойди её сбоку",
+                    KaraxAct.Comet => "КОМЕТЫ · не стой на месте",
                     _ => null
                 };
                 if(line==null) continue;
-                cue=line;soon=k.At;if(k.Kind==KaraxAct.Devour) color=new Color(.55f,.88f,1f);
+                cue=line;soon=k.At;ready=k.Warned(now);if(k.Kind==KaraxAct.Devour) color=new Color(.55f,.88f,1f);
             }
             return cue!=null;
         }
@@ -37,8 +39,7 @@ namespace Astral
             switch(k.Mode)
             {
                 case KaraxMode.Gather:
-                    if(KaraxStrikeCue(boss,k,out cue,out color)) { }
-                    else if(k.Revealed==0) { cue="Убей миньона · планеты споют мелодию";color=new Color(.8f,.85f,1f); }
+                    if(k.Revealed==0) { cue="Убей миньона · планеты споют мелодию";color=new Color(.8f,.85f,1f); }
                     else if(k.Song.Half!=0) { cue="ВТОРОЙ ГОЛОС · "+KaraxArena.PlanetNames[Mathf.Max(0,k.Song.Next())]+" · "+Mathf.CeilToInt(Mathf.Max(0,(float)(k.Song.HalfUntil-boss.ServerNow)))+" с";color=new Color(1f,.85f,.5f); }
                     else { cue="Мелодия · зажжено "+k.Song.Lit+"/"+k.Song.Count+(k.Song.Voices>1 ? " · зажигайте парами" : "");color=new Color(.78f,.72f,1f); }
                     break;
@@ -51,6 +52,7 @@ namespace Astral
             }
         }
 
+        GUIStyle strikeStyle;
         void DrawKaraxHud(AstralEnemy boss)
         {
             if(boardOpen || InventoryDepth>0 || !Player || Vector3.Distance(Player.transform.position,boss.transform.position)>60) return;
@@ -99,6 +101,19 @@ namespace Astral
                     LabelShadow(new Rect(width*.5f-280,height*.6f+24,560,30),hint,centered);
                     GUI.color=old;
                 }
+            }
+            // The attack on its way, what answers it and how soon it strikes.
+            if(KaraxStrikeCue(boss,out string strike,out var warn,out float ready))
+            {
+                strikeStyle??=new GUIStyle(centered){fontSize=21,fontStyle=FontStyle.Bold,wordWrap=false};
+                float w=strikeStyle.CalcSize(new GUIContent(strike)).x+56;
+                var box=new Rect(Mathf.Round(width*.5f-w*.5f),150,w,42);
+                Rounded(box,Texture2D.whiteTexture,new Color(.02f,.013f,.05f,.88f),12);
+                Rounded(box,Texture2D.whiteTexture,new Color(warn.r,warn.g,warn.b,.55f+.4f*ready),12,1.5f);
+                Fill(new Rect(box.x+14,box.yMax-6,(box.width-28)*(1-ready),2.5f),warn);
+                GUI.color=Color.Lerp(warn,Color.white,.4f);
+                LabelShadow(new Rect(box.x,box.y,box.width,38),strike,strikeStyle);
+                GUI.color=old;
             }
             // The last thing that happened.
             float age=Time.unscaledTime-KaraxFeed.At;

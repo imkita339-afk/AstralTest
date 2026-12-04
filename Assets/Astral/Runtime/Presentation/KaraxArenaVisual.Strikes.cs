@@ -420,7 +420,7 @@ namespace Astral
                     Vector3 sag=Vector3.up*3.2f+Vector3.Cross(Vector3.up,(mouth-from).normalized)*Mathf.Sin(Time.time*1.8f+k.A)*1.4f;
                     for(int i=0;i<n;i++) { float t=i/(float)(n-1);v.Line.SetPosition(i,Vector3.Lerp(from,mouth,t)+sag*Mathf.Sin(t*Mathf.PI)); }
                     var pc=Color.Lerp(KaraxArena.PlanetColors[k.A],Nova,.3f);pc.a=(live ? 0 : appear)*fade*(1-.6f*k.Size);
-                    v.Line.startColor=v.Line.endColor=pc;v.Line.widthMultiplier=.5f+.5f*warned;
+                    v.Line.startColor=v.Line.endColor=pc;v.Line.startWidth=v.Line.endWidth=.9f;v.Line.widthMultiplier=.5f+.5f*warned;
                     if(!live && Random.value<dt*40) Emit(sparks,Vector3.Lerp(from,mouth,Random.value)+sag*.6f,(mouth-from)*.8f,pc,.16f,.5f);
                     if(landed) GiveLineNow(v);
                     break;

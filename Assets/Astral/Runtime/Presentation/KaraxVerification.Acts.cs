@@ -102,12 +102,12 @@ namespace Astral
                     // Run a way and stop, or run on.
                     Vector3 v=i==48 ? Vector3.zero : Quaternion.Euler(0,i%16*22.5f,0)*Vector3.forward*Run;float stop=i<16 ? 9 : i<32 ? .5f : 1.1f;
                     float cost=j*.6f+(i==48 ? 0 : .1f)+(v-going).magnitude*.015f;Vector3 p=at;float air=j==1 ? 0 : jump;
-                    for(float t=0;t<3.2f;t+=.09f)
+                    for(float t=0;t<3 && cost<best;t+=.05f)
                     {
                         double then=now+t;Vector3 drift=t<stop ? v : Vector3.zero;
                         foreach(var k in strikes) drift+=KaraxStrikes.Pull(k,p,then);
-                        p=Keep(s,p+drift*.09f);float h=air<0 ? 0 : Height(air+t);
-                        foreach(var k in strikes) if(KaraxStrikes.Touches(k,s,p,h,then)) cost+=KaraxStrikes.Damage(k.Kind)/(.35f+t);
+                        p=Keep(s,p+drift*.05f);float h=air<0 ? 0 : Mathf.Min(Height(air+t-.08f),Height(air+t+.08f));   // with something to spare
+                        foreach(var k in strikes) if(KaraxStrikes.Touches(k,s,Nearer(k,p),h,then)) cost+=KaraxStrikes.Damage(k.Kind)/(.35f+t);
                     }
                     cost+=Flat(p-s.Center).magnitude*.03f;
                     if(cost<best) { best=cost;choice=v;leap=j==1; }
@@ -115,6 +115,7 @@ namespace Astral
             }
             going=choice;wantJump=leap;
         }
+        static Vector3 Nearer(in KaraxStrike k,Vector3 p) => k.Kind==KaraxAct.Comet || k.Kind==KaraxAct.Planet || k.Kind==KaraxAct.Well || k.Kind==KaraxAct.Snap ? p+Vector3.ClampMagnitude(Flat(k.To-p),.6f) : p;
         static Vector3 Keep(in KaraxState s,Vector3 p) => s.Center+Vector3.ClampMagnitude(Flat(p-s.Center),s.Radius-1);
         IEnumerator Duel()
         {
