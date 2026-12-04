@@ -48,7 +48,7 @@ namespace Astral
         {
             player.Health.OnValueChanged+=Hurt;
             foreach(var e in Summons(true)) { e.karaxDismissed=true;e.TakeDamage(1e6f); }
-            boss.ReviewPhase(1);
+            boss.ReviewKaraxPhase(1);
             Vector3 c=S.Center;
             yield return Act(KaraxAct.Wave,"wave",false,c,null,-.15f,.9f);
             yield return Act(KaraxAct.Wave,"wave",true,c,(k,now)=>{ if(now>k.At-.3) Stand(k.From+k.To*7+Side(k.To)*(k.Size+1.5f)); });
@@ -74,7 +74,7 @@ namespace Astral
             yield return Act(KaraxAct.Snap,"snap",true,boss.transform.position+Inward*4.2f,(k,now)=>Stand(boss.transform.position+Inward*10));
 
             // He drinks a lit planet: ignored it goes out, guarded it stays.
-            boss.ReviewPhase(2);var s=S;s.Song.Lit=2;s.Revealed=1;boss.Karax.Value=s;Stand(c+Vector3.right*.5f);yield return Hold(.2f);
+            boss.ReviewKaraxPhase(2);var s=S;s.Song.Lit=2;s.Revealed=1;boss.Karax.Value=s;Stand(c+Vector3.right*.5f);yield return Hold(.2f);
             int drunk=S.Song.Planet(1);
             boss.ReviewStrike(KaraxAct.Devour);yield return Hold(3);Frame(KaraxAct.Devour,Strike(KaraxAct.Devour));yield return Capture("a-devour.png");
             for(int tries=0;tries<3 && S.Song.Lit==2 && boss.KaraxStrikeList.Count>0;tries++) yield return Hold(2.6f);
@@ -122,7 +122,7 @@ namespace Astral
             int total=0,combos=0;float worst=0;
             for(int phase=1;phase<=4;phase++)
             {
-                boss.ReviewPhase(phase);yield return Hold(.3f);
+                boss.ReviewKaraxPhase(phase);yield return Hold(.3f);
                 var sets=KaraxCombos.Of(phase);int inPhase=0;lost=0;
                 for(int n=0;n<sets.Length;n++)
                 {

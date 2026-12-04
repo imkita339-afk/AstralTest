@@ -65,7 +65,7 @@ namespace Astral
             yield return Until(()=>(boss=AstralEnemy.Live.FirstOrDefault(e=>e && e.IsSpawned && e.IsKarax))!=null,"Karax spawns");
             yield return Until(()=>S.Phase==1,"the fight starts");yield return Hold(1);
             player.Health.OnValueChanged+=HurtA;mate.Health.OnValueChanged+=HurtB;
-            boss.ReviewPhase(1);yield return Hold(.3f);
+            boss.ReviewKaraxPhase(1);yield return Hold(.3f);
             Check(S.Song.Voices==2 && S.Song.Count==KaraxRules.PlanetsIn(1,2) && S.Song.Count%2==0,"two heroes: the planets come in chords ("+S.Song.Count+")");
 
             // A chord: one voice waits for the other.
@@ -74,7 +74,7 @@ namespace Astral
             yield return Both("chord");
             yield return Bring(mate,S.Song.Next());yield return Hold(.3f);
             Check(S.Song.Half==0 && S.Song.Lit==2,"the second hero answers and both are lit");
-            boss.ReviewPhase(2);yield return Hold(.3f);boss.KaraxMotes.Clear();
+            boss.ReviewKaraxPhase(2);yield return Hold(.3f);boss.KaraxMotes.Clear();
             yield return Bring(player,S.Song.Next());yield return Hold(.2f);int half=S.Song.Half-1;
             Put(player,S.Center);Put(mate,S.Center);
             yield return Until(()=>S.Song.Half==0,"the chord runs out",14);yield return Hold(.2f);
@@ -117,7 +117,7 @@ namespace Astral
             yield return Both("flanks");
 
             // A hero falls: what he carries lies there, the chords fall apart; he stands up and they are back.
-            boss.ReviewPhase(2);yield return Hold(.3f);boss.KaraxMotes.Clear();
+            boss.ReviewKaraxPhase(2);yield return Hold(.3f);boss.KaraxMotes.Clear();
             var rune=S.Song.Rune(S.Song.Next());mate.KaraxLoad.Value=new KaraxCarry{Rune=rune,Count=5,Activator=true}.Pack();
             Put(player,S.Center+Vector3.right*9);yield return Hold(.3f);
             mate.Health.Value=0;yield return Hold(.4f);

@@ -185,7 +185,7 @@ namespace Astral
             Check(player.KaraxHeld.Empty,"G scatters the activator");
 
             if(!Environment.GetCommandLineArgs().Contains("-karax-short")) { yield return Acts();yield return Duel(); }
-            boss.ReviewPhase(1);yield return Hold(.2f);
+            boss.ReviewKaraxPhase(1);yield return Hold(.2f);
             Check(S.Song.Count==2 && S.Song.Lit==0,"phase 1 again");
             boss.KaraxMotes.Clear();
 

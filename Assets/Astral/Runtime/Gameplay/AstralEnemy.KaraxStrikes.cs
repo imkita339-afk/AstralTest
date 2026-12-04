@@ -377,7 +377,7 @@ namespace Astral
         internal void ReviewQuiet(bool on) { KaraxIdle=on;karaxMinionWaveAt=on ? 1e12 : Now+2;ClearStrikes();ResetCombos(Now,3,true); }
         internal void ReviewCombo(KaraxBeat[] combo) { karaxCombo=combo;karaxBeat=karaxRings=0;karaxComboAt=Now; }
         internal bool ReviewBusy => karaxCombo!=null || karaxComets.Count>0 || KaraxStrikeList.Count>0;
-        internal void ReviewPhase(int phase)
+        internal void ReviewKaraxPhase(int phase)
         {
             var s=Karax.Value;s.Phase=(byte)phase;s.Mode=KaraxMode.Gather;s.ModeAt=Now;StartMelody(ref s,phase);Health.Value=HealthCap.Value*(KaraxRules.Floor(phase)+.25f);Karax.Value=s;ReviewQuiet(true);
         }
