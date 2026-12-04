@@ -20,11 +20,14 @@ namespace Astral
     //   II  one seam in a side lane, the ring follows the hero; a miss repeats with the same seam.
     //   III two seams in neighbouring lanes, two charges; the Watcher changes its place between the lines.
     //   IV  two seams in one lane, one charge through both.
+    // From III on a burning seam goes dark again unless the other one catches fire in time, and the Maw turns round after
+    // its charge and runs once more. Two heroes or more (AnomalyRules.Pairs) are asked to work together: the Watcher
+    // strokes at two of them at once (a lone seam wants both lines), and the ring stands midway between the two it holds.
     // Every bar stops at the phase's mark (75, 50, 25, 5%); the next phase comes when all three stand on it. With all
     // three on 5% the next charge through both seams breaks the bond and kills them together. When the bars drift apart
     // the healthiest lend their guard to the most wounded (AnomalyRules.Balance).
     public enum AnomalyMode : byte { Intro, Skirmish, Carve, Ignite, Mark, Charge, Rest, Open, Turn, Finale }
-    public enum AnomalyEvent : byte { Seam, Eyes, Rush, Tear, Miss, Open, Link, Release, Phase, Floor, Restore, Finale, Line, Lunge, Sting, Lit, Dark, Slash, Bite, Act, Judged }
+    public enum AnomalyEvent : byte { Seam, Eyes, Rush, Tear, Miss, Open, Link, Release, Phase, Floor, Restore, Finale, Line, Lunge, Sting, Lit, Dark, Slash, Bite, Act, Judged, Half, Cooled, Return, Star, Bond }
 
     public struct AnomalyState : INetworkSerializeByMemcpy
     {
@@ -39,14 +42,14 @@ namespace Astral
         public double ShownAt,TornAt;
         // The seams the Watcher's line has set alight; only those can be torn.
         public byte Lit;
-        public double LitAt;
+        public double LitAt,CoolAt;        // the one that burns alone goes dark at CoolAt (0: it does not)
         // Carving: the seam being drawn; the finger starts at SlamAt (0: still walking) and runs from A to B in CarveDraw.
         // Hand: the Bent holds the seam with his finger, HandPoint is its middle.
         public byte Carving,Hand;
         public double SlamAt;
         public Vector3 HandPoint;
-        // The mark: the ring after a hero until LockAt, then the double.
-        public ulong Hero;
+        // The mark: the ring after a hero (after the middle between two of them) until LockAt, then the double.
+        public ulong Hero,Hero2;
         public Vector3 Mark;
         public double LockAt;
         public byte Locked;
@@ -55,14 +58,15 @@ namespace Astral
         public double RushAt;
         public float RushTime;
         public byte Charge;                // charges of this cycle already spent
+        public byte Turned;                // it has turned round and runs back
         // Lighting the seams: whom the next line follows until AimAt (0: nobody), lines left.
-        public ulong Aim;
+        public ulong Aim,Aim2;             // Aim2: the second hero of a double volley
         public double AimAt;
         public byte Volleys;
         // Attacks, each with its own warning; they may run together. The Watcher's lines (a fan of 1, 3 or 5) ...
-        public Vector3 LineFrom,LineDir;
+        public Vector3 LineFrom,LineDir,LineDir2;
         public double LineAt;
-        public byte Lines;
+        public byte Lines,Twin;            // Twin: two lines, each its own way
         // ... the Maw's lunge and bite ...
         public Vector3 LungeFrom,LungeTo,BitePoint;
         public double LungeAt,BiteAt;
@@ -101,11 +105,11 @@ namespace Astral
         public const float IntroTime=4.6f,TurnTime=3.2f,FinaleTime=1.6f;
         public const float SeamHalf=2.7f,SeamReach=.5f,SeamDamage=10,SeamRest=1.1f;
         public const float CarveWindup=1.05f,CarveDraw=.7f,CarveRest=.45f,CarveHalfWidth=1.35f,CarveDamage=26;
-        public const float MarkTime=2.4f,MarkRadius=1.5f,ChargeWarn=1.1f,ChargeSpeed=28,ChargeHalf=1.9f,ChargeDamage=34,Overshoot=2.2f,TearRun=5;
+        public const float MarkTime=2.4f,MarkRadius=1.5f,ReturnWarn=.95f,ChargeSpeed=28,ChargeHalf=1.9f,ChargeDamage=34,Overshoot=2.2f,TearRun=5;
         public const float LineWindup=.9f,LineHalf=.5f,LineLength=36,LineDamage=18,LineSpread=17,AimTime=1.7f;
         public const float LungeWindup=.8f,LungeTime=.34f,LungeHalf=1.35f,LungeMax=11,LungeDamage=20;
         public const float BiteWindup=.75f,BiteRadius=3,BiteDamage=22,SlashWindup=.8f,SlashHalf=.85f,SlashReach=3,SlashDamage=18;
-        public const float RestTime=2.3f,OpenTime=8,LastOpenTime=10,SinkTime=1.3f;
+        public const float RestTime=2.3f,SinkTime=1.3f;
         // Shares of a hit: covered by a partner, in the Watcher's shadow, from the Maw's side, behind the white edge.
         public const float Covered=.3f,Shadowed=.2f,Barred=.25f,Edged=.15f;
 
@@ -124,7 +128,7 @@ namespace Astral
         // The end of the k-th line of the fan: the platform's edge stops it.
         public static Vector3 LineEnd(in AnomalyState s,int k,int count)
         {
-            Vector3 d=Quaternion.AngleAxis((k-(count-1)*.5f)*LineSpread,Vector3.up)*s.LineDir;
+            Vector3 d=s.Twin!=0 ? k==0 ? s.LineDir : s.LineDir2 : Quaternion.AngleAxis((k-(count-1)*.5f)*LineSpread,Vector3.up)*s.LineDir;
             return Along(s,s.LineFrom,d);
         }
         public static Vector3 Along(in AnomalyState s,Vector3 from,Vector3 dir)
@@ -135,6 +139,7 @@ namespace Astral
         public static bool Lights(in AnomalyState s,int i,Vector3 from,Vector3 to) =>
             AnomalyRules.Crosses(from.x,from.z,to.x,to.z,s.A(i).x,s.A(i).z,s.B(i).x,s.B(i).z,.3f);
 
+        public static float RushWarn(in AnomalyState s) => s.Turned!=0 ? ReturnWarn : AnomalyRules.ChargeWarn(s.Phase);
         // Where the Maw is on its charge (0..1 of the way).
         public static float RushProgress(in AnomalyState s,double now)
         {

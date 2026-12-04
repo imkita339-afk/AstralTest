@@ -34,7 +34,7 @@ MonoBehaviour:
   TacticalSpeedMultiplier: 1.5
   RecoveryMultiplier: 0.8
   DisplayName: "Intuetur"
-  Health: 85
+  Health: 125
   Speed: 1
   Reach: 5
   Damage: 20
