@@ -12,7 +12,7 @@ namespace Astral
     {
         const int Rate=44100;
         static AudioClip[] notes,chords;
-        static AudioClip error,slam,pulse,activator,scatter,roar;
+        static AudioClip error,slam,pulse,activator,scatter,roar,comet,whoosh,hum,rise;
         static readonly AudioClip[] pickups=new AudioClip[6];
 
         public static AudioClip Note(int planet) { notes??=new AudioClip[8];return notes[planet]??=Bell("Karax note "+planet,KaraxRules.NoteHz[planet],2.6f,1); }
@@ -64,6 +64,25 @@ namespace Astral
             float f=48+6*Mathf.Sin(t*7);
             return (Saw(f*t)*.4f+Mathf.Sin(2*Mathf.PI*f*.5f*t)*.6f+Noise(i)*.18f)*env*.8f;
         }));
+        // A comet's whistle down, a rush of air, the pull of a black hole, the light of an eclipse gathering.
+        public static AudioClip Comet => comet ? comet : comet=Make("Karax comet",Synth(1.1f,(t,i)=>
+        {
+            float env=Mathf.Min(1,t*2)*Mathf.Clamp01((1.1f-t)*8);float f=1500*Mathf.Exp(-t*1.25f);
+            return (Mathf.Sin(2*Mathf.PI*f*t)*.22f+Noise(i)*.1f*t)*env;
+        }));
+        public static AudioClip Whoosh => whoosh ? whoosh : whoosh=Make("Karax whoosh",Smooth(Synth(1.2f,(t,i)=>Noise(i)*Mathf.Sin(Mathf.Clamp01(t/1.2f)*Mathf.PI)*Mathf.Exp(-t*1.5f)*2.2f),.12f));
+        public static AudioClip Hum => hum ? hum : hum=Make("Karax hum",Synth(2.9f,(t,i)=>
+        {
+            float k=t/2.9f,env=Mathf.Min(1,t*2)*Mathf.Clamp01((2.9f-t)*10);float f=44+26*k*k;
+            return (Mathf.Sin(2*Mathf.PI*f*t)*.6f+Mathf.Sin(2*Mathf.PI*f*1.5f*t+Mathf.Sin(t*11)*1.5f)*.3f+Noise(i)*.05f*k)*env*(.35f+.5f*k);
+        }));
+        public static AudioClip Rise => rise ? rise : rise=Make("Karax rise",Synth(3.6f,(t,i)=>
+        {
+            float k=t/3.6f,env=k*k*Mathf.Clamp01((3.6f-t)*12),v=0;
+            for(int n=0;n<4;n++) v+=Mathf.Sin(2*Mathf.PI*(261.63f*(1+n*.5f))*t*(1+.06f*k)+n)*(.3f-.05f*n)*(.7f+.3f*Mathf.Sin(t*(6+n*2)*(1+k)));
+            return v*env*.75f;
+        }));
+        static float[] Smooth(float[] data,float k) { float v=0;for(int i=0;i<data.Length;i++) { v+=(data[i]-v)*k;data[i]=v; } return data; }
         public static AudioClip Pickup(int count)
         {
             count=Mathf.Clamp(count,1,5);

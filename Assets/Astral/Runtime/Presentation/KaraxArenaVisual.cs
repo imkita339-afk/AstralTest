@@ -6,10 +6,10 @@ using Object=UnityEngine.Object;
 namespace Astral
 {
     // Karax's arena on every client, drawn from the replicated state: the eight planets over the floor and their
-    // projections with runes, the melody (flashes and notes), lit planets' light columns, the claw's wall of force,
-    // the dash strip, the last phase's beams, particles on the floor and in the heroes' orbits, activators, and the
+    // projections with runes, the melody (flashes and notes), lit planets' light columns, his strikes
+    // (KaraxArenaVisual.Strikes), particles on the floor and in the heroes' orbits, activators, and the
     // transient rings of errors and pulses. Presentation only.
-    public sealed class KaraxArenaVisual
+    public sealed partial class KaraxArenaVisual
     {
         static Shader groundShader,energyShader,planetShader;
         static Mesh quad;
@@ -22,7 +22,7 @@ namespace Astral
             public Transform Body,Ring;public Material Material,RingMaterial;
             public Transform Projection;public Material ProjectionMaterial;
             public LineRenderer Column;public Material ColumnMaterial;
-            public double NoteAt=-1;public float LitFlash,Pulse,Wrong;
+            public double NoteAt=-1;public Vector3 Start;public float LitFlash,Pulse,Wrong;
         }
         sealed class Ripple { public LineRenderer Line;public Vector3 At;public float Born,Radius,Life;public Color Color; }
 
@@ -31,14 +31,12 @@ namespace Astral
         readonly PlanetView[] planets=new PlanetView[8];
         readonly LineRenderer[] orbits=new LineRenderer[2];
         readonly Material orbitMaterial;
-        readonly MeshRenderer wall,wallFloor,strip;readonly Mesh wallMesh,wallFloorMesh,stripMesh;readonly Material wallMaterial,wallFloorMaterial,stripMaterial;
-        readonly MeshRenderer[] beams=new MeshRenderer[3];readonly Mesh[] beamMeshes=new Mesh[3];readonly Material[] beamMaterials=new Material[3];
         readonly ParticleSystem motes,sparks,dust;
         ParticleSystem.Particle[] buffer=new ParticleSystem.Particle[256];
         readonly List<Transform> glyphs=new List<Transform>();readonly List<Material> glyphMaterials=new List<Material>();
         readonly List<Ripple> ripples=new List<Ripple>();
         readonly Material rippleMaterial;
-        float fade=1,wallLength;
+        float fade=1;
 
         public KaraxArenaVisual(KaraxVisual owner)
         {
@@ -47,22 +45,19 @@ namespace Astral
             root=new GameObject("Karax arena");
             if(SectorWorld.Instance && SectorWorld.Instance.EffectsRoot) root.transform.SetParent(SectorWorld.Instance.EffectsRoot,false);
             for(int i=0;i<8;i++) planets[i]=MakePlanet(i);
-            orbitMaterial=EnergyMaterial(new Color(.55f,.6f,1f,.35f),.5f,.6f,false);
+            orbitMaterial=Star(8,new Color(1f,.76f,.38f,.5f));orbitMaterial.SetFloat(LengthId,1000);
             for(int i=0;i<2;i++)
             {
                 var l=new GameObject("Karax orbit "+i).AddComponent<LineRenderer>();l.transform.SetParent(root.transform,false);
-                l.useWorldSpace=true;l.loop=true;l.sharedMaterial=orbitMaterial;l.widthMultiplier=.12f;l.positionCount=0;
+                l.useWorldSpace=true;l.loop=true;l.sharedMaterial=orbitMaterial;l.textureMode=LineTextureMode.Tile;l.positionCount=0;
                 l.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;l.receiveShadows=false;
                 orbits[i]=l;
             }
-            wall=Ribbon("Karax claw wall",out wallMesh,wallMaterial=EnergyMaterial(new Color(.78f,.55f,1f,.9f),1.4f,2.5f,true));
-            wallFloor=Ribbon("Karax claw wall floor",out wallFloorMesh,wallFloorMaterial=EnergyMaterial(new Color(.85f,.6f,1f,.8f),1.2f,2,false));
-            strip=Ribbon("Karax dash strip",out stripMesh,stripMaterial=EnergyMaterial(new Color(1f,.45f,.35f,.75f),1.1f,1.5f,false));
-            for(int i=0;i<3;i++) beams[i]=Ribbon("Karax beam "+i,out beamMeshes[i],beamMaterials[i]=EnergyMaterial(new Color(1f,.5f,.8f,.9f),1.6f,4,false));
             motes=Particles("Karax particles",512);
             sparks=Particles("Karax sparks",600,true);
             dust=Particles("Karax dust",400,true,.25f);
-            rippleMaterial=EnergyMaterial(Color.white,1.6f,3,false);
+            rippleMaterial=Star(8,Color.white);rippleMaterial.SetFloat(LengthId,1000);rippleMaterial.SetFloat(LiveId,1);
+            PrepareStrikes();
         }
 
         // ------------------------------------------------------------------ shared helpers
@@ -102,15 +97,6 @@ namespace Astral
             r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;r.receiveShadows=false;
             return go;
         }
-        MeshRenderer Ribbon(string name,out Mesh mesh,Material material)
-        {
-            var go=new GameObject(name){layer=2};go.transform.SetParent(root.transform,false);
-            mesh=new Mesh{name=name};mesh.MarkDynamic();
-            go.AddComponent<MeshFilter>().sharedMesh=mesh;
-            var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=material;r.enabled=false;
-            r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;r.receiveShadows=false;
-            return r;
-        }
         ParticleSystem Particles(string name,int max,bool physics=false,float gravity=0)
         {
             var go=new GameObject(name);go.transform.SetParent(root.transform,false);
@@ -132,37 +118,6 @@ namespace Astral
             return ps;
         }
         static Vector3 Ground(Vector3 p,float lift=0) => SectorWorld.Instance ? SectorWorld.Instance.SurfacePoint(p,lift) : p+Vector3.up*lift;
-
-        // A flat ribbon on the floor from a to b (draped every metre); uv.x in metres along it.
-        static void FloorRibbon(Mesh mesh,Vector3 a,Vector3 b,float width,float lift)
-        {
-            Vector3 d=b-a;d.y=0;float length=d.magnitude;
-            Vector3 dir=length>1e-3f ? d/length : Vector3.forward,side=Vector3.Cross(Vector3.up,dir)*(width*.5f);
-            int n=Mathf.Clamp(Mathf.CeilToInt(length)+1,2,64);
-            var v=new Vector3[n*2];var uv=new Vector2[n*2];var tri=new int[(n-1)*6];
-            for(int i=0;i<n;i++)
-            {
-                float x=length*i/(n-1);Vector3 c=a+dir*x;
-                v[i*2]=Ground(c-side,lift);v[i*2+1]=Ground(c+side,lift);
-                uv[i*2]=new Vector2(x,0);uv[i*2+1]=new Vector2(x,1);
-                if(i<n-1) { int k=i*6,o=i*2;tri[k]=o;tri[k+1]=o+2;tri[k+2]=o+1;tri[k+3]=o+1;tri[k+4]=o+2;tri[k+5]=o+3; }
-            }
-            mesh.Clear();mesh.vertices=v;mesh.uv=uv;mesh.triangles=tri;mesh.RecalculateBounds();
-        }
-        // A standing wall: half-length along x, height up; uv.x metres along, uv.y 0..1 up.
-        static void WallMesh(Mesh mesh,float half,float height)
-        {
-            int n=Mathf.Clamp(Mathf.CeilToInt(half*2)+1,2,40);
-            var v=new Vector3[n*2];var uv=new Vector2[n*2];var tri=new int[(n-1)*6];
-            for(int i=0;i<n;i++)
-            {
-                float x=Mathf.Lerp(-half,half,i/(float)(n-1));
-                v[i*2]=new Vector3(x,0,0);v[i*2+1]=new Vector3(x,height,0);
-                uv[i*2]=new Vector2(x+half,0);uv[i*2+1]=new Vector2(x+half,1);
-                if(i<n-1) { int k=i*6,o=i*2;tri[k]=o;tri[k+1]=o+1;tri[k+2]=o+2;tri[k+3]=o+1;tri[k+4]=o+3;tri[k+5]=o+2; }
-            }
-            mesh.Clear();mesh.vertices=v;mesh.uv=uv;mesh.triangles=tri;mesh.RecalculateBounds();
-        }
 
         // ------------------------------------------------------------------ planets
         PlanetView MakePlanet(int i)
@@ -197,13 +152,13 @@ namespace Astral
                 rr.sharedMaterial=view.RingMaterial;rr.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 view.Ring=go.transform;
             }
-            view.ProjectionMaterial=GroundMaterial(KaraxArena.PlanetColors[i],Color.white,0,.6f);
+            view.ProjectionMaterial=GroundMaterial(KaraxArena.PlanetColors[i],Color.white,0,.6f);view.ProjectionMaterial.SetFloat("_Body",.8f);
             view.Projection=Quad("Karax projection "+i,root.transform,view.ProjectionMaterial).transform;
             view.Projection.localScale=Vector3.one*KaraxArena.ProjectionRadius;
-            view.ColumnMaterial=EnergyMaterial(KaraxArena.PlanetColors[i],1.2f,1.5f,false);
+            view.ColumnMaterial=Star(8,KaraxArena.PlanetColors[i]);view.ColumnMaterial.SetFloat(LengthId,1000);
             view.Column=new GameObject("Karax light column "+i).AddComponent<LineRenderer>();
             view.Column.transform.SetParent(root.transform,false);view.Column.useWorldSpace=true;view.Column.sharedMaterial=view.ColumnMaterial;
-            view.Column.positionCount=2;view.Column.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;view.Column.enabled=false;
+            view.Column.positionCount=2;view.Column.textureMode=LineTextureMode.Tile;view.Column.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;view.Column.enabled=false;
             return view;
         }
 
@@ -291,14 +246,15 @@ namespace Astral
                     l.positionCount=96;
                     for(int k=0;k<96;k++) { float a=k/96f*Mathf.PI*2;l.SetPosition(k,Ground(s.Center+new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*radius,.07f)); }
                 }
-                l.widthMultiplier=.1f*fade;
+                l.widthMultiplier=.3f*fade;
             }
             bool melodyActive=false;
             for(int i=0;i<8;i++)
             {
                 var p=planets[i];
                 Vector3 at=KaraxArena.Planet(s,i,now);
-                p.Body.position=at;
+                Torn(i,ref at,out float size);
+                p.Body.position=at;p.Body.localScale=Vector3.one*(KaraxArena.PlanetSizes[i]*2*size);
                 p.Body.rotation=Quaternion.Euler(0,(float)(now*(12+i*3))%360,0);
                 float flash=KaraxArena.Flash(s,i,now,out _,out double noteAt);
                 if(noteAt>0 && now>=noteAt && now-noteAt<.3 && p.NoteAt!=noteAt)
@@ -309,9 +265,9 @@ namespace Astral
                 }
                 if(flash>.05f) melodyActive=true;
                 bool lit=s.IsLit(i);
-                int step=s.Step(i);
+                int step=s.Song.Step(i);
                 p.LitFlash=Mathf.MoveTowards(p.LitFlash,0,dt*.9f);p.Pulse=Mathf.MoveTowards(p.Pulse,0,dt*.7f);p.Wrong=Mathf.MoveTowards(p.Wrong,0,dt*1.8f);
-                float glow=(lit ? .9f : step>=0 ? .15f : 0)+flash*1.6f+p.LitFlash*2+p.Pulse*2.5f;
+                float glow=(lit ? .34f+.06f*Mathf.Sin(Time.time*2.2f+i) : 0)+flash*.75f+p.LitFlash*.8f+p.Pulse*.9f;
                 p.Material.SetFloat(GlowId,glow);p.Material.SetVector(SunId,s.Center+Vector3.up*40+(core-s.Center)*.3f);p.Material.SetFloat(AlphaId,fade);
                 if(p.RingMaterial) { p.RingMaterial.SetFloat(GlowId,glow);p.RingMaterial.SetFloat(AlphaId,fade); }
                 // Projection: under the planet, on the floor, with its rune.
@@ -320,86 +276,30 @@ namespace Astral
                 p.Projection.position=floor+normal*.09f;
                 p.Projection.rotation=Quaternion.LookRotation(-normal,Vector3.forward);
                 bool showRune=s.Mode==KaraxMode.Gather;
-                var rune=s.Rune(i);
+                var rune=s.Song.Rune(i);
                 p.ProjectionMaterial.SetFloat(RuneId,showRune ? (int)rune : 0);
                 p.ProjectionMaterial.SetColor(RuneColorId,KaraxArena.RuneColors[(int)rune]*new Color(1,1,1,fade));
                 var tint=Color.Lerp(KaraxArena.PlanetColors[i],new Color(1,.3f,.25f),p.Wrong);tint.a=fade;
                 p.ProjectionMaterial.SetColor(TintId,tint);
                 p.ProjectionMaterial.SetFloat(FlashId,flash+p.LitFlash+p.Pulse+p.Wrong);
                 p.ProjectionMaterial.SetFloat(LitId,lit ? 1 : 0);
-                p.ProjectionMaterial.SetFloat(GlowId,.55f+(lit ? .3f : 0));
+                p.ProjectionMaterial.SetFloat(GlowId,.75f+(lit ? .25f : 0));
                 p.ProjectionMaterial.SetFloat(SpinId,(float)(now%1000)*(lit ? .6f : .25f)+i);
                 p.Projection.localScale=Vector3.one*KaraxArena.ProjectionRadius*(1+.12f*flash+.2f*p.Pulse);
                 // Light column from the planet to its projection: steady when lit, a flash at its note.
-                float column=(lit ? .55f : 0)+flash*.9f+p.LitFlash+p.Pulse*1.5f;
-                p.Column.enabled=column>.03f && fade>.05f;
+                float column=(lit ? .45f : 0)+flash*.8f+p.LitFlash+p.Pulse;
+                p.Column.enabled=column>.03f && fade>.05f && size==1 && (at-floor).magnitude<14;
                 if(p.Column.enabled)
                 {
                     p.Column.SetPosition(0,floor+Vector3.up*.1f);p.Column.SetPosition(1,at);
-                    p.Column.widthMultiplier=(.35f+.5f*flash+.6f*p.Pulse)*KaraxArena.PlanetSizes[i];
+                    p.Column.widthMultiplier=(.5f+.5f*flash+.6f*p.Pulse)*KaraxArena.PlanetSizes[i];
                     var c=KaraxArena.PlanetColors[i];c.a=Mathf.Clamp01(column)*fade;p.ColumnMaterial.SetColor(TintId,c);
                 }
             }
             if(melodyActive) KaraxMusic.Duck=Mathf.Max(KaraxMusic.Duck,.7f);
-            DrawWall(s,now);
-            DrawStrip(s,now);
-            DrawBeams(s,now);
+            DrawStrikes(enemy,s,now,dt,core);
             DrawMotes(enemy,now,cam);
             DrawRipples();
-        }
-
-        void DrawWall(in KaraxState s,double now)
-        {
-            bool windup=s.WaveAt>0 && now<s.WaveAt && now>s.WaveAt-KaraxArena.WaveWindup;
-            float front=(float)(now-s.WaveAt)*KaraxArena.WaveSpeed;
-            bool moving=s.WaveAt>0 && now>=s.WaveAt && front<=s.WaveRange;
-            wall.enabled=wallFloor.enabled=(windup || moving) && fade>.05f;
-            if(!wall.enabled) return;
-            if(Mathf.Abs(wallLength-s.WaveHalf)>.01f)
-            {
-                wallLength=s.WaveHalf;
-                WallMesh(wallMesh,s.WaveHalf,KaraxArena.WaveHeight);
-            }
-            Vector3 dir=s.WaveDir.sqrMagnitude>.01f ? s.WaveDir : Vector3.forward;
-            Vector3 side=Vector3.Cross(Vector3.up,dir);
-            float k=windup ? 1-(float)(s.WaveAt-now)/KaraxArena.WaveWindup : 1;
-            Vector3 center=s.WaveFrom+dir*Mathf.Max(0,moving ? front : 0);
-            wall.transform.position=Ground(center);
-            wall.transform.rotation=Quaternion.LookRotation(dir);
-            wall.transform.localScale=new Vector3(windup ? Mathf.Lerp(.2f,1,k) : 1,windup ? .25f+.2f*k : 1,1);
-            float end=moving ? Mathf.Clamp01((s.WaveRange-front)/3) : 1;
-            wallMaterial.SetColor(TintId,new Color(.8f,.55f,1f,(windup ? .55f : .95f)*fade*end));
-            FloorRibbon(wallFloorMesh,center-side*s.WaveHalf,center+side*s.WaveHalf,KaraxArena.WaveThickness*(windup ? .6f : 1.3f),.12f);
-            wallFloorMaterial.SetColor(TintId,new Color(.85f,.6f,1f,(windup ? .5f+.5f*Mathf.Sin(Time.time*20) : .9f)*fade*end));
-        }
-
-        void DrawStrip(in KaraxState s,double now)
-        {
-            bool swing=s.Mode==KaraxMode.Swing,dash=s.Mode==KaraxMode.Dash && now<s.DashAt+KaraxArena.DashTime;
-            strip.enabled=(swing || dash) && fade>.05f;
-            if(!strip.enabled) return;
-            Vector3 d=s.DashTo-s.DashFrom;d.y=0;float length=d.magnitude;
-            Vector3 dir=length>.01f ? d/length : Vector3.forward;
-            FloorRibbon(stripMesh,s.DashFrom,s.DashTo+dir*KaraxArena.ShellRadius,KaraxArena.DashHalfWidth*2,.11f);
-            float k=swing ? Mathf.Clamp01((float)(now-s.ModeAt)/KaraxArena.SwingLength(s.Phase)) : 1;
-            stripMaterial.SetFloat(FillId,(length+KaraxArena.ShellRadius)*k);
-            stripMaterial.SetColor(TintId,new Color(1,.42f,.32f,(.55f+.4f*k)*fade));
-        }
-
-        void DrawBeams(in KaraxState s,double now)
-        {
-            for(int i=0;i<3;i++)
-            {
-                bool on=s.BeamCount>i && now>=s.BeamsFrom && now<=s.BeamsUntil && fade>.05f;
-                beams[i].enabled=on;
-                if(!on || !KaraxArena.BeamSegment(s,i,now,out var a,out var b)) { beams[i].enabled=false;continue; }
-                bool live=now>=s.BeamsAt;
-                float width=live ? KaraxArena.BeamWidth : .18f+.1f*Mathf.Sin(Time.time*30);
-                FloorRibbon(beamMeshes[i],a,b,width,.14f);
-                beamMaterials[i].SetColor(TintId,live ? new Color(1,.5f,.85f,.95f*fade) : new Color(1,.6f,.9f,(.35f+.3f*Mathf.Sin(Time.time*24))*fade));
-                beamMaterials[i].SetFloat(GlowId,live ? 2 : 1);
-                if(live && Random.value<.4f) Emit(sparks,Vector3.Lerp(a,b,Random.value)+Vector3.up*.2f,Random.insideUnitSphere*2+Vector3.up*2,new Color(1,.6f,.9f),.12f,.4f);
-            }
         }
 
         void DrawMotes(AstralEnemy enemy,double now,Camera cam)
@@ -508,7 +408,7 @@ namespace Astral
             for(int i=0;i<count;i++)
             {
                 Vector3 d=Random.insideUnitSphere;d.y=Mathf.Abs(d.y)*.5f;
-                Emit(dust,at+d*spread*.3f,d*spread*1.3f+Vector3.up*.8f,new Color(.55f,.5f,.6f,.5f),Random.Range(.4f,1.1f),Random.Range(.6f,1.3f));
+                Emit(dust,at+d*spread*.3f,d*spread*1.3f+Vector3.up*.8f,new Color(.5f,.44f,.58f,.32f),Random.Range(.5f,1.3f),Random.Range(.6f,1.3f));
             }
         }
         static void Emit(ParticleSystem ps,Vector3 at,Vector3 velocity,Color color,float size,float life)
@@ -523,8 +423,7 @@ namespace Astral
         {
             foreach(var g in glyphs) if(g) g.gameObject.SetActive(false);
             if(motes) motes.SetParticles(buffer,0);
-            wall.enabled=wallFloor.enabled=strip.enabled=false;
-            foreach(var b in beams) b.enabled=false;
+            ClearStrikes();
         }
 
         public void Destroy()
@@ -538,10 +437,7 @@ namespace Astral
                 if(p.Material && p.Material.mainTexture) Object.Destroy(p.Material.mainTexture);
             }
             foreach(var m in glyphMaterials) Object.Destroy(m);
-            Object.Destroy(orbitMaterial);Object.Destroy(wallMaterial);Object.Destroy(wallFloorMaterial);Object.Destroy(stripMaterial);Object.Destroy(rippleMaterial);
-            foreach(var m in beamMaterials) Object.Destroy(m);
-            Object.Destroy(wallMesh);Object.Destroy(wallFloorMesh);Object.Destroy(stripMesh);
-            foreach(var m in beamMeshes) Object.Destroy(m);
+            Object.Destroy(orbitMaterial);Object.Destroy(rippleMaterial);DestroyStrikes();
             Object.Destroy(root);
         }
     }

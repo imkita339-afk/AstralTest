@@ -8,6 +8,7 @@ namespace Astral
     public sealed class KaraxPose
     {
         public Vector3 Lean;                         // body tilt toward a direction (magnitude = degrees)
+        public float Twist;                          // the body turns on its legs (degrees, to the right)
         public float Drop;                           // the body sinks (m); legs bend to keep their feet
         public float Rise;                           // the body lifts (m)
         public float ShellOpen;                      // 0 closed .. 1 the lower sides of the dome lifted open
@@ -167,7 +168,7 @@ namespace Astral
 
             float t=Time.time;
             Vector3 tremble=pose.Tremble>.01f ? new Vector3(Mathf.Sin(t*37),0,Mathf.Cos(t*29))*pose.Tremble : Vector3.zero;
-            body.T.rotation=Toward(pose.Lean+tremble)*body.T.rotation;
+            body.T.rotation=Toward(pose.Lean+tremble)*Quaternion.AngleAxis(pose.Twist,Vector3.up)*body.T.rotation;
             body.T.position+=Vector3.up*(pose.Rise-pose.Drop);
             for(int s=0;s<2;s++)
             {

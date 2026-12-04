@@ -8,8 +8,8 @@ using UnityEngine;
 
 namespace Astral
 {
-    // Development review of Karax's and his minions' animation: frame sequences of the walk, the claw wave, the
-    // snap, the roar, the swing, the dash and brake, the open shell taking hits, and each minion walking and
+    // Development review of Karax's and his minions' animation: frame sequences of the walk, every
+    // strike, the roar, the swing, the dash and brake, the open shell taking hits, and each minion walking and
     // attacking, from close cameras. Run a Development player with -astral-karax-anim <dir>.
     internal sealed class KaraxAnimationReview : MonoBehaviour
     {
@@ -82,26 +82,29 @@ namespace Astral
             yield return Sequence("01-walk-front",8,.18f);
             Frame(boss.transform,new Vector3(13,3.5f,2),1.6f);
             yield return Sequence("02-walk-side",8,.18f);
-            // Claw wave.
-            var s=S;s.WaveDir=(S.Center-boss.transform.position).normalized;s.WaveDir.y=0;s.WaveDir.Normalize();
-            s.WaveFrom=world.SurfacePoint(boss.transform.position+s.WaveDir*4.3f);s.WaveAt=Now+KaraxArena.WaveWindup;s.WaveHalf=7.5f;s.WaveRange=s.Radius*2;
-            boss.Karax.Value=s;
-            Frame(boss.transform,new Vector3(-9,3.5f,9),2.2f);
-            yield return Sequence("03-claw-wave",12,.16f);
-            // Snap.
-            yield return Hold(.5f);
-            s=S;s.SnapFrom=Now;s.SnapAt=Now+KaraxArena.SnapWindup;s.SnapPoint=world.SurfacePoint(boss.transform.position+boss.transform.forward*4.2f-boss.transform.right*1.5f);
-            boss.Karax.Value=s;
-            Frame(boss.transform,new Vector3(-10,3,7),2f);
-            yield return Sequence("04-snap",8,.15f);
-            // Window: light the melody.
-            while(S.Lit<S.Count && S.Mode==KaraxMode.Gather)
+            // Every strike: from the gathering to the recovery.
+            boss.ReviewQuiet(true);
+            foreach(var (act,frames,step) in new[]{(KaraxAct.Wave,14,.15f),(KaraxAct.Snap,10,.12f),(KaraxAct.Ring,13,.13f),(KaraxAct.Comet,12,.2f),(KaraxAct.Planet,16,.17f),(KaraxAct.Well,18,.2f),(KaraxAct.Eclipse,18,.25f),(KaraxAct.Hand,12,.3f)})
             {
-                int planet=S.NextPlanet,lit=S.Lit;
-                player.KaraxLoad.Value=new KaraxCarry{Rune=S.Rune(planet),Count=5,Activator=true}.Pack();
+                Vector3 inward=(S.Center-boss.transform.position).normalized;
+                Stand(act==KaraxAct.Snap ? boss.transform.position+inward*4 : boss.transform.position+inward*12);yield return Hold(1.2f);
+                boss.ReviewStrike(act);
+                Frame(boss.transform,new Vector3(-9,4,11),2.2f);
+                yield return Sequence("03-"+act.ToString().ToLower(),frames,step);
+                boss.ReviewQuiet(true);yield return Hold(.4f);
+            }
+            {
+                var lit=S;lit.Song.Lit=1;lit.Revealed=1;boss.Karax.Value=lit;boss.ReviewStrike(KaraxAct.Devour);yield return Hold(1);
+                yield return Sequence("03-devour",10,.2f);boss.ReviewQuiet(true);lit=S;lit.Song.Lit=0;boss.Karax.Value=lit;
+            }
+            // Window: light the melody.
+            while(S.Song.Lit<S.Song.Count && S.Mode==KaraxMode.Gather)
+            {
+                int planet=S.Song.Next(),lit=S.Song.Lit;
+                player.KaraxLoad.Value=new KaraxCarry{Rune=S.Song.Rune(planet),Count=5,Activator=true}.Pack();
                 Stand(KaraxArena.Projection(S,planet,Now));yield return Hold(.25f);Stand(KaraxArena.Projection(S,planet,Now));yield return Hold(.1f);
                 boss.KaraxDeposit(player,planet);
-                yield return Until(()=>S.Lit>lit || S.Mode!=KaraxMode.Gather,4);
+                yield return Until(()=>S.Song.Lit>lit || S.Mode!=KaraxMode.Gather,4);
             }
             Frame(boss.transform,new Vector3(0,3,13),2.4f);
             yield return Until(()=>S.Mode==KaraxMode.Rally,5);

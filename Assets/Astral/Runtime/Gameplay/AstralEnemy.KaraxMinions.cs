@@ -6,13 +6,14 @@ namespace Astral
 {
     // Karax's minions. Their poses read the shared attack state (Attack: windup, executing, recovery):
     //   hound (comet)          - runs down whoever carries particles; from phase 3 it cuts carriers off on the way to
-    //                            the planet they need; a short lunge bite.
+    //                            the planet they need; a short lunge bite, from phase 3 two in a row.
     //   shield bearer (ring)   - from phase 2 stands across the approach to the next planet of the melody, facing the
     //                            nearest hero behind its shield claw (the front takes almost nothing); a sweep of the
-    //                            claw leaves its side open for a while.
+    //                            claw leaves its side open for a while. From phase 2 it also charges from afar.
     //   crystal bearer (abyss) - keeps its distance, spits crystal shards and grows crystals on the floor that draw in
-    //                            the particles lying near them (from phase 3 it grows them right where particles lie).
-    //   crystal                - stands still; ordinary hits break it and give its particles back (KaraxArena).
+    //                            the particles lying near them (from phase 3 it grows them right where particles lie, and spits a fan).
+    //   crystal                - stands still; ordinary hits break it and give its particles back (KaraxArena). From phase 3 it
+    //                            ripens and bursts, with a warning, unless it is broken in time.
     public sealed partial class AstralEnemy
     {
         internal bool karaxDismissed;
@@ -21,6 +22,8 @@ namespace Astral
         float minionStrafe=1;
         readonly System.Collections.Generic.HashSet<ulong> minionStruck=new System.Collections.Generic.HashSet<ulong>();
         public const float HoundSpeed=6.4f,ShieldSpeed=3.4f,BearerSpeed=3.8f,HoundLunge=.3f,ShieldGuardShare=.12f;
+        public const float RushTime=.55f,RushLength=8.5f,RushHalf=1.25f,CrystalAge=8,CrystalWarn=1.7f,CrystalBurst=3.4f;
+        double crystalSince;
 
         void TickKaraxKind()
         {
@@ -29,7 +32,7 @@ namespace Astral
             if(RunDirector.Ended(RunDirector.Instance.Phase.Value)) { ClearPlanetControl();CancelAttack();return; }
             TickDecay(Time.time);
             if(!IsSpawned || Health.Value<=0 || Spawning) return;
-            if(Spec.Archetype==EnemyArchetype.KaraxCrystal) return;
+            if(Spec.Archetype==EnemyArchetype.KaraxCrystal) { TickCrystal();return; }
             if(TickPlanetControl() || Time.time<hammerStunUntil) return;
             var boss=KaraxBoss;
             switch(Spec.Archetype)
@@ -78,9 +81,10 @@ namespace Astral
             known=false;
             if(!boss) return transform.position;
             var s=boss.Karax.Value;
-            if(s.Mode!=KaraxMode.Gather || s.NextPlanet<0) return transform.position;
+            int next=s.Song.Next();
+            if(s.Mode!=KaraxMode.Gather || next<0) return transform.position;
             known=true;
-            return KaraxArena.Projection(s,s.NextPlanet,Now);
+            return KaraxArena.Projection(s,next,Now);
         }
 
         // ------------------------------------------------------------------ hound
@@ -104,6 +108,15 @@ namespace Astral
                     if(!p || p.Health.Value<=0 || minionStruck.Contains(p.NetworkObjectId)) continue;
                     if(FlatDistance(p.transform.position,transform.position)>1.35f || Mathf.Abs(p.transform.position.y-transform.position.y)>1.8f) continue;
                     minionStruck.Add(p.NetworkObjectId);p.ReceiveDamage(AttackDamage,transform.position);
+                }
+                if(t>=1 && st.Variant==0 && BossPhase(boss)>=3 && NearestPlayer(MinionPlayers()) is AstralPlayer again && again)
+                {
+                    // The second bite of the row: shown again, shorter.
+                    ObserveTarget(again);
+                    Vector3 aim=transform.position+Vector3.ClampMagnitude(Flat(PredictedFooting(again.transform.position,Forecast(again,.4f))-transform.position),4.2f);
+                    Attack.Value=new EnemyAttackState{Phase=EnemyAttackPhase.Windup,Origin=transform.position,Point=SectorWorld.Instance.SurfacePoint(aim),
+                        Direction=Flat(aim-transform.position).normalized,At=now+.42,Variant=1};
+                    return;
                 }
                 if(t>=1) { st.Phase=EnemyAttackPhase.Recovery;st.At=now+.95;Attack.Value=st;RunDirector.Instance.Attacks.Release(NetworkObjectId,now); }
                 return;
@@ -159,9 +172,29 @@ namespace Astral
         void TickShieldBearer(AstralEnemy boss)
         {
             double now=Now;var st=Attack.Value;
+            if(st.Phase==EnemyAttackPhase.Executing)
+            {
+                float t=Mathf.Clamp01((float)(now-st.At)/RushTime);
+                Vector3 want=Vector3.Lerp(st.Origin,st.Point,t*t*(3-2*t));
+                Move(Flat(SectorWorld.Instance.ReachablePoint(transform.position,want,controller.radius+.05f)-transform.position));
+                foreach(var p in RunDirector.Players)
+                {
+                    if(!p || p.Health.Value<=0 || minionStruck.Contains(p.NetworkObjectId)) continue;
+                    if(FlatDistance(p.transform.position,transform.position)>RushHalf+.35f || Mathf.Abs(p.transform.position.y-transform.position.y)>1.8f) continue;
+                    minionStruck.Add(p.NetworkObjectId);p.ReceiveDamage(AttackDamage*1.2f,transform.position);
+                }
+                if(t>=1) { st.Phase=EnemyAttackPhase.Recovery;st.At=now+2.2;Attack.Value=st;RunDirector.Instance.Attacks.Release(NetworkObjectId,now); }
+                return;
+            }
             if(st.Phase==EnemyAttackPhase.Windup)
             {
                 TurnToward(st.Direction,160);
+                if(now>=st.At && st.Variant==1)
+                {
+                    st.Phase=EnemyAttackPhase.Executing;st.At=now;st.Origin=transform.position;Attack.Value=st;minionStruck.Clear();
+                    EnemySoundClientRpc(GameSound.EnemyStrike,transform.position,audioTarget);
+                    return;
+                }
                 if(now>=st.At)
                 {
                     Hazard(new EnemyHazard{Kind=HazardKind.Cone,Origin=transform.position+Vector3.up*.8f,Direction=transform.forward,At=now,Duration=.35f,Radius=3.9f,Speed=115,Damage=AttackDamage});
@@ -183,6 +216,18 @@ namespace Astral
                 audioTarget=target.OwnerClientId;
                 Attack.Value=new EnemyAttackState{Phase=EnemyAttackPhase.Windup,Origin=transform.position,Point=target.transform.position,Direction=toHero.normalized,At=now+.85};
                 minionNextAttack=now+3.3;
+                EnemySoundClientRpc(GameSound.EnemyWindup,transform.position,target.OwnerClientId);
+                return;
+            }
+            if(BossPhase(boss)>=2 && d>5 && d<RushLength+1 && now>=minionNextPlant && now>=minionNextAttack && Vector3.Angle(transform.forward,toHero)<50 &&
+               RunDirector.Instance.Attacks.TryAcquire(NetworkObjectId,target.NetworkObjectId,now,2.4))
+            {
+                // A charge behind the shield: a strip shows its way, the side opens after it.
+                audioTarget=target.OwnerClientId;
+                Vector3 end=SectorWorld.Instance.ReachablePoint(transform.position,transform.position+toHero/d*RushLength,controller.radius+.05f);
+                Attack.Value=new EnemyAttackState{Phase=EnemyAttackPhase.Windup,Origin=transform.position,Point=SectorWorld.Instance.SurfacePoint(end),
+                    Direction=toHero/d,At=now+1,Variant=1};
+                minionNextPlant=now+8;minionNextAttack=now+4;
                 EnemySoundClientRpc(GameSound.EnemyWindup,transform.position,target.OwnerClientId);
                 return;
             }
@@ -222,7 +267,9 @@ namespace Astral
                 if(now>=st.At)
                 {
                     Vector3 origin=transform.position+Vector3.up*1.1f;
-                    Bolt(origin,(st.Point+Vector3.up*.9f)-origin,now,13,.35f,16,AttackDamage);
+                    Vector3 way=(st.Point+Vector3.up*.9f)-origin;
+                    int fan=BossPhase(boss)>=3 ? 1 : 0;
+                    for(int i=-fan;i<=fan;i++) Bolt(origin,Quaternion.AngleAxis(i*15,Vector3.up)*way,now,13,.35f,16,AttackDamage);
                     st.Phase=EnemyAttackPhase.Recovery;st.At=now+.7;Attack.Value=st;
                     RunDirector.Instance.Attacks.Release(NetworkObjectId,now);
                 }
@@ -267,6 +314,26 @@ namespace Astral
             Vector3 goal=d<7 ? transform.position+away*3 : d>11 ? target.transform.position-toHero.normalized*9 :
                 transform.position+Vector3.Cross(Vector3.up,toHero.normalized)*minionStrafe*2;
             MinionStep(goal,BearerSpeed,toHero,200);
+        }
+
+        // ------------------------------------------------------------------ crystal
+        void TickCrystal()
+        {
+            double now=Now;var st=Attack.Value;
+            if(crystalSince==0) crystalSince=now;
+            if(st.Phase==EnemyAttackPhase.Windup)
+            {
+                if(now<st.At) return;
+                foreach(var p in RunDirector.Players)
+                    if(p && p.Health.Value>0 && FlatDistance(p.transform.position,transform.position)<=CrystalBurst && Mathf.Abs(p.transform.position.y-transform.position.y)<2.4f)
+                        p.ReceiveDamage(18,transform.position);
+                Die(Vector3.zero);
+                return;
+            }
+            var boss=KaraxBoss;
+            if(!boss || BossPhase(boss)<3 || boss.Karax.Value.Mode!=KaraxMode.Gather || now<crystalSince+CrystalAge) return;
+            Attack.Value=new EnemyAttackState{Phase=EnemyAttackPhase.Windup,Origin=transform.position,Point=transform.position,Direction=transform.forward,At=now+CrystalWarn};
+            EnemySoundClientRpc(GameSound.EnemyWindup,transform.position,ulong.MaxValue);
         }
 
         Vector3 CrystalSpot(AstralEnemy boss,int phase)

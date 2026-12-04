@@ -7,19 +7,45 @@ namespace Astral
     // the hint inside a planet's projection ("Нужен активатор Кольца · частицы 3/5"), and the last line of the fight.
     public sealed partial class AstralHUD
     {
-        static void KaraxCue(in KaraxState k,out string cue,out Color color)
+        // Attacks with an answer that is not simply "step out" are named while they are shown.
+        static bool KaraxStrikeCue(AstralEnemy boss,in KaraxState s,out string cue,out Color color)
+        {
+            cue=null;color=new Color(1f,.82f,.45f);double now=boss.ServerNow,soon=double.MaxValue;
+            if(boss.KaraxStrikeList==null) return false;
+            foreach(var k in boss.KaraxStrikeList)
+            {
+                if(now<k.Born || now>(k.Kind==KaraxAct.Hand ? k.Until : k.At) || k.At>soon) continue;
+                string line=k.Kind switch
+                {
+                    KaraxAct.Eclipse => RunDirector.Players.Length>1 ? "ЗАТМЕНИЕ · у каждого своя тень планеты" : "ЗАТМЕНИЕ · спрячься в тени планеты",
+                    KaraxAct.Well => "ЧЁРНАЯ ДЫРА · беги от неё",
+                    KaraxAct.Planet when k.B==1 => "ЗОЛОТАЯ ПЛАНЕТА · поймайте её вместе",
+                    KaraxAct.Devour => "КАРАКС ПЬЁТ СВЕТ · встань в проекцию: "+KaraxArena.PlanetNames[k.A],
+                    KaraxAct.Hand => "СТРЕЛКА ЗВЁЗД · иди вместе с ней или прыгай",
+                    KaraxAct.Ring => "КОЛЬЦО САТУРНА · прыгай",
+                    _ => null
+                };
+                if(line==null) continue;
+                cue=line;soon=k.At;if(k.Kind==KaraxAct.Devour) color=new Color(.55f,.88f,1f);
+            }
+            return cue!=null;
+        }
+
+        static void KaraxCue(AstralEnemy boss,in KaraxState k,out string cue,out Color color)
         {
             cue=null;color=Color.white;
             switch(k.Mode)
             {
                 case KaraxMode.Gather:
-                    if(k.Revealed==0) { cue="Убей миньона · планеты споют мелодию";color=new Color(.8f,.85f,1f); }
-                    else { cue="Мелодия · зажжено "+k.Lit+"/"+k.Count;color=new Color(.78f,.72f,1f); }
+                    if(KaraxStrikeCue(boss,k,out cue,out color)) { }
+                    else if(k.Revealed==0) { cue="Убей миньона · планеты споют мелодию";color=new Color(.8f,.85f,1f); }
+                    else if(k.Song.Half!=0) { cue="ВТОРОЙ ГОЛОС · "+KaraxArena.PlanetNames[Mathf.Max(0,k.Song.Next())]+" · "+Mathf.CeilToInt(Mathf.Max(0,(float)(k.Song.HalfUntil-boss.ServerNow)))+" с";color=new Color(1f,.85f,.5f); }
+                    else { cue="Мелодия · зажжено "+k.Song.Lit+"/"+k.Song.Count+(k.Song.Voices>1 ? " · зажигайте парами" : "");color=new Color(.78f,.72f,1f); }
                     break;
                 case KaraxMode.Rally: cue="Все планеты горят";color=new Color(1,.9f,.6f);break;
-                case KaraxMode.Swing: cue="ЗАМАХ · уйди с полосы · атака "+(k.Series+1)+"/3";color=new Color(1,.55f,.45f);break;
+                case KaraxMode.Swing: cue="ЗАМАХ · уйди с полосы"+(k.Dashes>1 ? " · рывок "+(k.Chain+1)+"/"+k.Dashes : "")+" · атака "+(k.Series+1)+"/3";color=new Color(1,.55f,.45f);break;
                 case KaraxMode.Dash: cue="РЫВОК";color=new Color(1,.5f,.4f);break;
-                case KaraxMode.Exposed: cue="ЯДРО ОТКРЫТО · бей по бокам"+(k.Pulse==2 ? " · импульс" : "");color=new Color(1,.88f,.55f);break;
+                case KaraxMode.Exposed: cue=(RunDirector.Players.Length>1 ? "ЯДРО ОТКРЫТО · бейте с двух сторон" : "ЯДРО ОТКРЫТО · бей по бокам")+(k.Pulse==2 ? " · импульс" : "");color=new Color(1,.88f,.55f);break;
                 case KaraxMode.Recover: cue="Панцирь смыкается · атака "+Mathf.Min(3,k.Series+1)+"/3";color=new Color(.85f,.75f,1f);break;
                 case KaraxMode.Closing: cue="Панцирь закрыт";color=new Color(.7f,.62f,.9f);break;
             }
@@ -37,7 +63,7 @@ namespace Astral
                 var c=KaraxArena.RuneColors[(int)carry.Rune];
                 string line=carry.Activator ? "Активатор "+KaraxArena.RuneNames[(int)carry.Rune]+"  ·  E в проекции  ·  G рассеять"
                     : KaraxArena.RuneTitles[(int)carry.Rune]+"  "+carry.Count+"/"+KaraxRules.PerActivator;
-                float w=carry.Activator ? 470 : 230;
+                float w=carry.Activator ? 560 : 230;
                 var box=new Rect(Mathf.Round(width*.5f-w*.5f),Mathf.Round(height-176),w,36);
                 Rounded(box,Texture2D.whiteTexture,new Color(.02f,.015f,.05f,.86f),12);
                 Rounded(box,Texture2D.whiteTexture,new Color(c.r,c.g,c.b,.8f),12,1.5f);
@@ -58,7 +84,7 @@ namespace Astral
                 int planet=KaraxArena.ProjectionAt(s,Player.transform.position,boss.ServerNow);
                 if(planet>=0)
                 {
-                    var need=s.Rune(planet);
+                    var need=s.Song.Rune(planet);
                     int have=carry.Rune==need ? (carry.Activator ? KaraxRules.PerActivator : carry.Count) : 0;
                     string hint;
                     if(carry.Activator && carry.Rune==need) hint="E · внести активатор "+KaraxArena.RuneNames[(int)need];
