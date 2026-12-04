@@ -30,7 +30,8 @@ namespace Astral.Editor
         {
             if(state!=PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Key,false)) return;
             deadline=EditorApplication.timeSinceStartup+240;steps.Clear();steps.Push(Exercise());
-            Application.logMessageReceived+=(message,trace,type)=>{ if(type==LogType.Exception || type==LogType.Error) errors++; };
+            // The editor's own search index may fail on a fresh Library; that says nothing about the game.
+            Application.logMessageReceived+=(message,trace,type)=>{ if((type==LogType.Exception || type==LogType.Error) && !trace.Contains("UnityEditor.Search.")) errors++; };
             EditorApplication.update+=Tick;
         }
         static void Tick()

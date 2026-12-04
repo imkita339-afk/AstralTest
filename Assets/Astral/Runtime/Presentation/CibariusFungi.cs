@@ -98,7 +98,7 @@ namespace Astral
                     for(int i=0;i<15;i++)
                     {
                         Vector3 d=Around((i+b.Next(-.3f,.3f))*Mathf.PI*2/15);
-                        Mushroom(b,d*b.Next(.93f,1.04f),d*b.Next(-.1f,.35f),b.Next(.1f,.22f),b.Next(.045f,.09f),Cap(),6);
+                        Mushroom(b,d*b.Next(.93f,1.04f),d*b.Next(-.1f,.35f),b.Next(.1f,.22f),b.Next(.045f,.09f),Cap(),10);
                     }
                     break;
                 case Kind.Burst:
