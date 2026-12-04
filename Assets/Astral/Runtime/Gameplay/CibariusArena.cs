@@ -5,32 +5,30 @@ using UnityEngine;
 namespace Astral
 {
     // Cibarius, the God of Blight: the boss at the end of the last mycelium floor of a stage.
-    // He walks the arena after the heroes and strikes with his limbs (each stomp is marked on the floor first).
+    // On foot he walks after the heroes and fights with chains of nine attacks (CibariusRules, CibariusActs).
     // Every lost quarter of his health he walks back to his mark and runs the ring puzzle there, calling fauna of
     // his biome to get in the way: three root supports, a mycelium strip from each across the arena and a large
-    // reflector at the end of each strip. He stomps a foot toward the reflector to stand on and sends a wave out
-    // in every direction; a hero on that reflector when the wave arrives sends it back along the strip into the
-    // support, which stuns him: the bell comes down to melee height and takes extra damage. Anyone else the front
-    // crosses is hit unless they jump it. A missed wave leaves spores on that sector. Two misses in a row enrage
-    // him: he walks off his mark and fights faster and harder for a while before he tries the puzzle again.
-    //   At 75%: one stomp, one wave.
-    //   At 50%: a series of two stomps, marked by one and two notches; both waves must come back.
-    //   At 25%: spores burst into two sectors, the wave of the third must come back; it clears a path and splits
-    //     the bell, which falls on its side near the floor. Then he fights on foot to the end.
-    // His special attacks on foot: spore mortars at a far hero, a line of erupting roots toward one at
-    // middle range, the bell's toll (a jumpable ring) around him when they crowd him.
-    public enum CibariusCast : byte { None, Mortar, Roots, Toll }
+    // reflector at the end of each strip. He stomps a foot toward the first reflector and sends a wave out in every
+    // direction; anyone the front crosses is hit unless they jump it or stand on that reflector. Caught there, the wave
+    // does not go home: it runs along the rim to the next reflector, where it must be caught again, and only from the
+    // last one back along the strip into the support, which stuns him: the bell comes down to melee height.
+    //   Alone, the hero outruns the wave. In a group it is faster and burns whoever sent it on, so the next reflector
+    //   needs another hero (CibariusRules.HopTime, MaySend). A hero who falls on the way slows it down.
+    //   At 75%: two reflectors. At 50%: all three, and he stamps a ring out to jump on the run. At 25%: all three while
+    //   spores fill two sectors (the rim stays clean); the wave clears a path to the trunk and splits the bell.
+    // A missed wave leaves spores on that sector. Two misses in a row enrage him: he walks off his mark and fights
+    // faster and harder for a while before he tries again.
     public enum CibariusMode : byte { Rest, Ring, Sag, Window, Rise, Roam, Gather }
 
     public struct CibariusState : INetworkSerializeByMemcpy
     {
         public byte Phase;
         public CibariusMode Mode;
-        // Sectors of the current series: First rings at StrikeFirst; Second (phase 2 only, else NoSector) at StrikeSecond.
-        public byte First,Second;
-        // Phase 1: supports still glowing in this cycle (bit per sector).
-        public byte Lit;
-        // Waves of the current series that came back / were missed (bit per sector).
+        // The reflectors of the current series in order (NoSector: not used).
+        public byte First,Second,Third;
+        // Where the wave is: 0 on its way out to First, 1 and 2 along the rim to Second and Third, Homeward back into the support.
+        public byte Hop;
+        // Reflectors of the series that sent the wave on / where it was lost (bit per sector).
         public byte Returned,Missed;
         // Phase 3 window: the bell is split and lies on its side.
         public byte Cracked;
@@ -40,7 +38,12 @@ namespace Astral
         public byte WindowSector;
         // Phase 3: the support that drags.
         public byte DragLeg;
-        public double ModeAt,StrikeFirst,StrikeSecond;
+        // Heroes standing when the wave was last sent on, and who sent it.
+        public byte Team;
+        public uint Sender;
+        public double ModeAt,StrikeFirst;
+        // The wave on the rim (or going home): when it left and when it arrives.
+        public double HopFrom,HopDue;
         public double Spore0,Spore1,Spore2;
         public byte PathSector;
         public double PathAt;
@@ -50,19 +53,13 @@ namespace Astral
         // His mark: where the arena lies and which way it faces.
         public Vector3 Home;
         public float HomeYaw;
-        // The current limb strike: which support's foot, from when, landing when and where.
-        public byte LimbLeg;
-        public double LimbFrom,LimbAt;
-        public Vector3 LimbPoint;
-        // The current special attack (CibariusCast) and when its windup ends; clients pose it.
-        public byte Cast;
-        public double CastFrom,CastAt;
-        public Vector3 CastPoint;
 
-        public const byte NoSector=255;
-        public double SporeAt(int sector) => sector==0 ? Spore0 : sector==1 ? Spore1 : Spore2;
+        public const byte NoSector=255,Homeward=9;
+        public readonly int Order(int sector) => sector==First ? 0 : sector==Second ? 1 : sector==Third ? 2 : -1;
+        public readonly int Sector(int order) => order==0 ? First : order==1 ? Second : Third;
+        public readonly double SporeAt(int sector) => sector==0 ? Spore0 : sector==1 ? Spore1 : Spore2;
         public void SetSpore(int sector,double at) { if(sector==0) Spore0=at; else if(sector==1) Spore1=at; else Spore2=at; }
-        public bool Has(byte mask,int sector) => (mask&(1<<sector))!=0;
+        public readonly bool Has(byte mask,int sector) => sector<3 && (mask&(1<<sector))!=0;
     }
 
     public static class CibariusArena
@@ -70,30 +67,23 @@ namespace Astral
         public const string Id="cibarius";
         // Model units to metres: the idol stands about 7.5 m tall.
         public const float ModelScale=8;
-        public const float ReflectorRadius=12.5f,ReflectorReach=3.4f,StripWidth=2.4f,SectorHalfAngle=60;
-        public const float WaveStart=2.4f,WaveSpeed=10,WaveBand=1.5f,ReturnSpeed=16;
-        public const float SporeInner=2.2f,SporeOuter=ReflectorRadius-1.3f,SporeFull=6,SporeGone=16,PathHalfWidth=2.2f;
-        public const float WaveDamage=17,SporeTick=.5f,SporeDamage=2.5f,BurstDamage=10;
-        public const float Windup1=2.4f,Windup2=2.6f,Windup3=2.8f,Recovery=1.1f;
-        public const float SagTime=1.1f,WindowTime=6,CrackedWindowTime=7,RiseTime=1.7f;
+        public const float ReflectorRadius=CibariusRules.Rim,ReflectorReach=CibariusRules.Reach,StripWidth=2.4f,SectorHalfAngle=60;
+        public const float WaveStart=2.4f,WaveSpeed=11,WaveBand=1.5f,ReturnSpeed=16;
+        public const float SporeInner=2.2f,SporeOuter=ReflectorRadius-1.3f,SporeFull=7,SporeGone=17,PathHalfWidth=2.2f;
+        public const float WaveDamage=20,SporeTick=.5f,SporeDamage=3,BurstDamage=12;
+        public const float Windup1=2.2f,Windup2=2.1f,Windup3=2.3f;
+        public const float SagTime=1.1f,WindowTime=6,CrackedWindowTime=7,RiseTime=1.5f;
         // A reflector stays cocked this long after the hero steps off it.
-        public const float ArmHold=.6f;
-        // Phase 2: a plain run from one reflector to the next, plus a margin.
-        public static float SeriesInterval => 2*ReflectorRadius*Mathf.Sin(SectorHalfAngle*Mathf.Deg2Rad)/RunSpeed+.45f;
-        static float RunSpeed => AstralSession.Instance && AstralSession.Instance.Catalog ? AstralSession.Instance.Catalog.MoveSpeed : 7;
+        public const float ArmHold=.45f;
         public static float WaveTravel => (ReflectorRadius-WaveStart)/WaveSpeed;
         public static float ReturnTravel => (ReflectorRadius-FootRadius)/ReturnSpeed;
-        public const float Phase2At=.6f,Phase3At=.15f;
         // A ring puzzle every quarter of his health: at 75%, 50% and 25%.
-        public const int Puzzles=3;
-        public const float PuzzleStep=.25f;
-        public static float Threshold(int puzzle) => 1-PuzzleStep*Mathf.Clamp(puzzle,0,Puzzles);
-        // On foot: walking, the limb strikes, and the rage after two missed waves.
-        public const float WalkSpeed=1.9f,RageWalkSpeed=3.4f,GatherSpeed=5.5f;
-        public const float LimbReach=6.5f,LimbRadius=2.8f,RageLimbRadius=3.4f,LimbDamage=15,RageLimbDamage=21;
-        public const float LimbWindup=1.1f,RageLimbWindup=.72f,LimbRest=2.6f,RageLimbRest=1.15f;
-        public const float RageTime=11,WindowBonus=1.35f;
-        public const float MortarWindup=.95f,RootsWindup=.75f,TollWindup=.85f,SpecialRest=4.2f,RageSpecialRest=2.4f;
+        public const int Puzzles=CibariusRules.Puzzles;
+        public static float Threshold(int puzzle) => CibariusRules.Threshold(puzzle);
+        // On foot.
+        public const float WalkSpeed=2.6f,RageWalkSpeed=4.1f,GatherSpeed=6,RageTime=12,WindowBonus=1.35f;
+        // Rings the lowered bell hums: how far they run.
+        public const float HumReach=7.5f;
         // Window bell: centre height and distance from the trunk axis.
         public const float BellLowHeight=1.25f,BellLowRadius=1.9f,BellCrackedRadius=3.5f,BellCrackedHeight=.75f,BellRadius=.95f;
         // Where the health bar and generic targeting look: the trunk under the cap.
@@ -165,7 +155,14 @@ namespace Astral
         // Phase 3: the returned wave cleared this strip of the spores that were there before it.
         public static bool PathClear(in CibariusState s,int sector,double now) =>
             s.PathSector==sector && s.PathAt>0 && now>=s.PathAt && s.SporeAt(sector)<=s.PathAt;
-        public static float Arrival(double strike) => (float)strike+WaveTravel;
+        // Where the wave runs along the rim between two reflectors, 0..1 of the way.
+        public static Vector3 Rim(Transform boss,int from,int to,float t)
+        {
+            Vector3 a=Direction(boss,from),b=Direction(boss,to);
+            float turn=Vector3.SignedAngle(a,b,Vector3.up);
+            var p=boss.position+Quaternion.AngleAxis(turn*t,Vector3.up)*a*ReflectorRadius;
+            return SectorWorld.Instance ? SectorWorld.Instance.SurfacePoint(p) : p;
+        }
 
         // The boss stands at the end of the last floor of a mycelium stage.
         public static bool Hosts(SectorWorld world,RunFloorState floor) =>

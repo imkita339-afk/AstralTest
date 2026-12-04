@@ -34,7 +34,7 @@ MonoBehaviour:
   TacticalSpeedMultiplier: 1.8
   RecoveryMultiplier: 0.65
   DisplayName: "Бог хвори"
-  Health: 260
+  Health: 340
   Speed: 1
   Reach: 4
   Damage: 17

@@ -77,9 +77,7 @@ namespace Astral
             string cue=null;Color cueColor=Color.white;
             if(karaxBoss) KaraxCue(k,out cue,out cueColor);
             else if(stunned) { cue="ОГЛУШЁН · бей колокол";cueColor=new Color(1,.85f,.45f); }
-            else if(s.Mode==CibariusMode.Ring || s.Mode==CibariusMode.Rest) { cue="Встань на отражатель, к которому он топает";cueColor=new Color(.85f,.95f,.7f); }
-            else if(s.Mode==CibariusMode.Gather) { cue="Возвращается в центр";cueColor=new Color(.78f,.72f,.95f); }
-            else if(raging) { cue="ЯРОСТЬ";cueColor=new Color(1,.35f,.3f); }
+            else CibariusCue(boss,s,out cue,out cueColor);
             if(cue!=null)
             {
                 cueColor.a=a*(raging && !stunned ? .65f+.35f*pulse : 1);
