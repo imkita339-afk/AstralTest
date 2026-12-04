@@ -34,7 +34,7 @@ MonoBehaviour:
   TacticalSpeedMultiplier: 1.5
   RecoveryMultiplier: 0.8
   DisplayName: "Каракс, Пожиратель орбит"
-  Health: 250
+  Health: 420
   Speed: 1
   Reach: 5
   Damage: 20

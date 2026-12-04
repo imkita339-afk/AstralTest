@@ -10,19 +10,19 @@ namespace Astral
     // ones on a near ring, the four giants on a far one) and each casts a moving light projection on the floor that
     // carries one of three runes: comet, ring, spiral (abyss). Every planet sings one note, do to the high do.
     //
-    // Each quarter of his health is a phase. While he paces the arena's edge (sideways, like a crab) and now and then
-    // sends a slow wall of force across it with a claw, minions come in waves: hounds (comet particles), shield
-    // bearers (ring) and crystal bearers (abyss). Each drops three particles; five of one rune make an activator.
-    // After the first kill of a phase the planets of the melody flash and sing in order, and keep repeating it.
-    // An activator of the right rune brought into the projection of the next planet of the melody lights it; a
-    // wrong one makes the projection lash out. With the last planet lit he opens a window: three times he turns to
-    // a hero and raises a claw (a strip on the floor shows the path), dashes, brakes on the claw and sinks onto his
-    // front legs with his shell open low on both sides; the core takes damage there. A dash through a lit planet's
-    // projection (once per window) makes that planet pulse and the next opening lasts longer. In the last phase
-    // beams run between projections during the swing and the dash. A quarter gone ends the phase; three attacks
-    // without it send the heroes back to the same melody.
+    // Each quarter of his health is a phase. While he paces the arena's edge he strikes in combinations (KaraxCombos)
+    // and minions come in waves: hounds (comet particles), shield bearers (ring) and crystal bearers (abyss). Each
+    // drops three particles; five of one rune make an activator. After the first kill of a phase the planets of the
+    // melody flash and sing in order, and keep repeating it. An activator of the right rune brought into the projection
+    // of the next planet lights it; a group lights them in chords (KaraxSong); a wrong one makes the projection lash
+    // out. From the second phase he drinks lit planets dry unless somebody stands in their light.
+    // With the last planet lit he opens a window: three times he raises his claws at a hero (a strip shows the path),
+    // dashes, later several times in a row, and sinks onto his front legs with his shell open low on both sides; the
+    // core takes damage there. A dash through a lit planet's projection (once per window) makes that planet pulse and
+    // the next opening lasts longer. In the last phase beams run between projections meanwhile. A quarter gone ends the
+    // phase; three openings without it send the heroes back to the same melody, half of it still lit.
     public enum KaraxMode : byte { Gather, Rally, Swing, Dash, Exposed, Recover, Closing }
-    public enum KaraxEvent : byte { Pickup, Lit, Wrong, Scatter, Pulse, Phase, Retry, Window, Reveal, Activator }
+    public enum KaraxEvent : byte { Pickup, Lit, Wrong, Scatter, Pulse, Phase, Retry, Window, Reveal, Activator, Half, HalfLost, Devour, Devoured, Saved, Knocked, Combo }
 
     public struct KaraxState : INetworkSerializeByMemcpy
     {
@@ -30,39 +30,24 @@ namespace Astral
         public KaraxMode Mode;
         public double ModeAt;
         public int Seed;
-        public uint Order;              // the melody: planet per step, 3 bits each
-        public ushort Runes;            // rune per planet, 2 bits each
-        public byte Count,Lit;          // planets in the melody; how many of them are lit
+        public KaraxSong Song;          // the melody
         public byte Revealed;           // the melody has been shown this phase
         public byte Attempt;            // melodies of this phase sent back
         public double MelodyAt;         // first note of the melody's playback; it repeats every MelodyPeriod
         public Vector3 Center;          // the arena: centre, radius of the floor, his walking ring
         public float Radius,WalkRadius,Spin;
-        // A slow wall of force sent across the floor by a claw: windup ends at WaveAt, then it travels along WaveDir.
-        public double WaveAt;
-        public Vector3 WaveFrom,WaveDir;
-        public float WaveHalf,WaveRange;
-        // A claw snap at a hero standing at his feet.
-        public double SnapFrom,SnapAt;
-        public Vector3 SnapPoint;
         // The window: the attack of the series (0..2), the dash and the opening.
         public byte Series;
+        public byte Chain;              // the dash of the row (0, 1, ...)
         public byte Pulse;              // 0 unused, 1 armed (the next opening is longer), 2 spent this window
         public byte PulsePlanet;
         public Vector3 DashFrom,DashTo;
         public double DashAt,ExposedUntil;
-        // Last phase: beams between projections (pairs packed 3+3 bits), shown from BeamsFrom, live from BeamsAt.
-        public uint Beams;
-        public byte BeamCount;
-        public double BeamsFrom,BeamsAt,BeamsUntil;
 
-        public int Planet(int step) => KaraxRules.OrderAt(Order,step);
-        public KaraxRune Rune(int planet) => KaraxRules.RuneAt(Runes,planet);
-        public int Step(int planet) => KaraxRules.StepOf(Order,Count,planet);
-        public bool IsLit(int planet) { int step=Step(planet);return step>=0 && step<Lit; }
-        public int NextPlanet => Lit<Count ? Planet(Lit) : -1;
+        public bool IsLit(int planet) => Song.IsLit(planet);
+        public bool Chained => Chain>0;
+        public int Dashes => KaraxCombos.Dashes(Phase,Series);
         public bool Window => Mode==KaraxMode.Rally || Mode==KaraxMode.Swing || Mode==KaraxMode.Dash || Mode==KaraxMode.Exposed || Mode==KaraxMode.Recover;
-        public void Beam(int i,out int a,out int b) { a=(int)((Beams>>(i*6))&7);b=(int)((Beams>>(i*6+3))&7); }
     }
 
     // A particle on the floor, flying to it, being drawn into a crystal, or held inside one.
@@ -88,7 +73,7 @@ namespace Astral
         public const float ShellRadius=3.1f,BodyHeight=2.1f,FlankOffset=2.85f,FlankHeight=1.15f,FlankRadius=1.45f;
         // The planets and their projections.
         public const float ProjectionRadius=1.9f,PlanetHeight=7.2f,NoteGap=.62f,MelodyRest=4.6f;
-        public static float MelodyPeriod(int count) => count*NoteGap+MelodyRest;
+        public static float MelodyPeriod(int beats) => beats*NoteGap+MelodyRest;
         public static readonly string[] PlanetNames={"Меркурий","Венера","Земля","Марс","Юпитер","Сатурн","Уран","Нептун"};
         public static readonly Color[] PlanetColors={
             new Color(.72f,.68f,.66f),new Color(.95f,.82f,.52f),new Color(.36f,.62f,.98f),new Color(.95f,.42f,.26f),
@@ -98,18 +83,14 @@ namespace Astral
         public static readonly string[] RuneTitles={"","Комета","Кольцо","Бездна"};
         public static readonly Color[] RuneColors={Color.white,new Color(.42f,.86f,1f),new Color(1f,.78f,.32f),new Color(.74f,.4f,1f)};
 
-        // Walking, the claw wave, the snap.
-        public const float WalkSpeed=1.9f,ClosingSpeed=5,WaveWindup=1.45f,WaveSpeed=4.2f,WaveThickness=1.2f,WaveHeight=3.3f,WaveDamage=16;
-        public const float SnapReach=4.6f,SnapRadius=2.3f,SnapWindup=.8f,SnapDamage=16,SnapRest=2.8f;
-        // The window.
-        public const float RallyTime=1.7f,SwingTime=1.55f,LastSwingTime=1.35f,DashTime=.62f,BrakeTime=.5f;
-        public const float ExposedTime=4.6f,PulseBonus=2.2f,RecoverTime=1.1f,DashMax=11,DashMin=4,DashHalfWidth=3.1f,DashDamage=24;
-        public const float ExposedBonus=1.25f;
-        public const float BeamWarn=.9f,BeamWidth=.75f,BeamDamage=14;
+        // Walking and the window.
+        public const float WalkSpeed=2.2f,ClosingSpeed=5.5f;
+        public const float RallyTime=1.7f,DashTime=.62f,BrakeTime=.5f,ChainPause=.12f;
+        public const float PulseBonus=2.2f,RecoverTime=1f,DashMax=11.5f,DashMin=4,DashHalfWidth=3.1f,DashDamage=30;
         // Particles.
         public const float MoteFlight=.55f,MoteReach=1.15f,CrystalPull=4.6f,DrawTime=.8f;
         public const int MaxMotes=72;
-        public const float WrongWaveRadius=3.8f,WrongDamage=9;
+        public const float WrongWaveRadius=3.8f,WrongDamage=12;
 
         public static bool Hosts(SectorWorld world,RunFloorState floor) =>
             world && world.Layout!=null && floor.LocalFloor>=TowerRoute.FloorsPerStage && world.RoomBiome(world.Layout.End)==BiomeId.StarCemetery;
@@ -154,12 +135,11 @@ namespace Astral
         public static float Flash(in KaraxState s,int planet,double now,out bool sounding,out double noteAt)
         {
             sounding=false;noteAt=-1;
-            int step=s.Step(planet);
+            int step=s.Song.Step(planet);
             if(step<0 || s.Revealed==0 || s.Mode!=KaraxMode.Gather || now<s.MelodyAt) return 0;
-            float period=MelodyPeriod(s.Count);
-            double since=now-s.MelodyAt;
-            double cycle=Math.Floor(since/period);
-            noteAt=s.MelodyAt+cycle*period+step*NoteGap;
+            float period=MelodyPeriod(s.Song.Beats);
+            double cycle=Math.Floor((now-s.MelodyAt)/period);
+            noteAt=s.MelodyAt+cycle*period+s.Song.Beat(step)*NoteGap;
             float age=(float)(now-noteAt);
             if(age<0) return 0;
             sounding=age<.08f;
@@ -175,17 +155,7 @@ namespace Astral
             float e=t*t*(3-2*t);
             return Vector3.Lerp(s.DashFrom,s.DashTo,e);
         }
-        public static float SwingLength(int phase) => phase>=4 ? LastSwingTime : SwingTime;
-
-        // Beam i of the last phase: the segment between two projections, at this moment.
-        public static bool BeamSegment(in KaraxState s,int i,double now,out Vector3 a,out Vector3 b)
-        {
-            a=b=default;
-            if(i>=s.BeamCount) return false;
-            s.Beam(i,out int pa,out int pb);
-            a=Projection(s,pa,now);b=Projection(s,pb,now);
-            return true;
-        }
+        public static float SwingLength(in KaraxState s) => KaraxCombos.Swing(s.Phase,s.Chained);
         public static float SegmentDistance(Vector3 p,Vector3 a,Vector3 b)
         {
             p.y=a.y=b.y=0;Vector3 ab=b-a;

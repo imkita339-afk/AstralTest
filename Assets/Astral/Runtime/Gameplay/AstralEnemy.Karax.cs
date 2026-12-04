@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Astral
 {
     // Karax, the Orbit Devourer (see KaraxArena for the fight). The server runs his walk along the arena's edge, the
-    // claw waves and snaps, the melody and the planets, the minion waves, the particles and the damage window; every
+    // melody and the planets, the minion waves, the particles and the damage window; every
     // client draws the same fight from the replicated state (KaraxVisual). AstralEnemy.Update hands the tick here.
     public sealed partial class AstralEnemy
     {
@@ -36,14 +36,14 @@ namespace Astral
         KaraxVisual karaxVisual;
         KaraxMinionVisual minionVisual;
         System.Random karaxRandom;
-        double karaxMinionWaveAt,karaxNextClaw,karaxNextSnap,karaxWalkTurnAt;
+        double karaxMinionWaveAt,karaxWalkTurnAt;
+        readonly double[] karaxFlankAt={-10,-10};
         int karaxWaveSerial;
         ushort karaxMoteSerial;
         float karaxWalkSign=1;
         bool karaxAdvance,karaxClosingAdvance;
         Vector3 karaxSpawnCenter;float karaxSpawnRadius;
-        readonly HashSet<ulong> karaxClawStruck=new HashSet<ulong>(),karaxDashStruck=new HashSet<ulong>();
-        readonly HashSet<(int,ulong)> karaxBeamStruck=new HashSet<(int,ulong)>();
+        readonly HashSet<ulong> karaxDashStruck=new HashSet<ulong>();
         readonly HashSet<AstralPlayer> karaxPicked=new HashSet<AstralPlayer>();
         readonly int[] karaxOrder=new int[KaraxRules.Planets];
         readonly KaraxRune[] karaxRunes=new KaraxRune[KaraxRules.Planets];
@@ -123,11 +123,14 @@ namespace Astral
         Vector3 KaraxCenter => transform.position+Vector3.up*KaraxArena.BodyHeight;
 
         // His shell takes nothing; the open core takes extra, and never past the end of the phase.
-        float KaraxDamage(float amount)
+        // A group that tears at both sides at once hurts him more than one side does (KaraxCombos.Flank).
+        float KaraxDamage(float amount,AstralPlayer by=null)
         {
             var s=Karax.Value;
             if(s.Mode!=KaraxMode.Exposed || karaxAdvance) return 0;
-            amount*=KaraxArena.ExposedBonus;
+            int side=by && Vector3.Dot(by.transform.position-transform.position,transform.right)<0 ? 0 : 1;
+            if(by) karaxFlankAt[side]=Now;
+            amount*=KaraxCombos.Flank(KaraxPlayers().Length,Now-karaxFlankAt[1-side]);
             float cap=Mathf.Max(1,HealthCap.Value);
             float floor=cap*KaraxRules.Floor(s.Phase);
             float allowed=Health.Value-floor;
@@ -152,6 +155,8 @@ namespace Astral
             if(s.Phase==0) InitKarax(ref s,now);
             karaxRandom??=new System.Random((int)NetworkObjectId*7919+s.Seed);
             var players=KaraxPlayers();
+            DropFallen();
+            TickSong(ref s,now,players.Length);
             TickKaraxMotes(ref s,now,players);
             switch(s.Mode)
             {
@@ -161,11 +166,12 @@ namespace Astral
                     if(now>=s.ModeAt+KaraxArena.RallyTime) BeginSwing(ref s,now,players);
                     break;
                 case KaraxMode.Swing:
-                    TurnToward(s.DashTo-s.DashFrom,240);
-                    if(now>=s.ModeAt+KaraxArena.SwingLength(s.Phase)) { s.Mode=KaraxMode.Dash;s.ModeAt=now;s.DashAt=now; }
+                    TurnToward(s.DashTo-s.DashFrom,s.Chained ? 420 : 240);
+                    if(now>=s.ModeAt+KaraxArena.SwingLength(s)) { s.Mode=KaraxMode.Dash;s.ModeAt=now;s.DashAt=now; }
                     break;
                 case KaraxMode.Dash: KaraxDash(ref s,now,players);break;
                 case KaraxMode.Exposed:
+                    KaraxRage(s,now,players);
                     if(karaxAdvance || now>=s.ExposedUntil)
                     {
                         s.Series++;
@@ -179,8 +185,9 @@ namespace Astral
                     break;
                 case KaraxMode.Closing: KaraxClosing(ref s,now);break;
             }
-            TickClawWave(s,now,players);
-            TickBeams(s,now,players);
+            TickStrikes(ref s,now,players);
+            // A minion crushed by his black hole may have opened the melody meanwhile.
+            if(s.Revealed==0 && s.Mode==KaraxMode.Gather && Karax.Value.Revealed!=0 && Karax.Value.Phase==s.Phase) { s.Revealed=1;s.MelodyAt=Karax.Value.MelodyAt; }
             Karax.Value=s;
         }
 
@@ -194,16 +201,32 @@ namespace Astral
             s=new KaraxState{Phase=1,Mode=KaraxMode.Gather,ModeAt=now,Seed=seed,Center=center,Radius=radius,WalkRadius=radius-2.5f,
                 Spin=(float)(karaxRandom.NextDouble()*Math.PI*2)};
             StartMelody(ref s,1);
-            karaxAdvance=false;karaxMinionWaveAt=now+2.2;karaxNextClaw=now+8;karaxNextSnap=now+3;karaxWalkTurnAt=now+12;
+            karaxAdvance=false;karaxMinionWaveAt=now+2.2;karaxWalkTurnAt=now+12;
+            ClearStrikes();ResetCombos(now,6.5f,true);
             ResetKaraxCarries();
         }
 
         void StartMelody(ref KaraxState s,int phase)
         {
-            KaraxRules.Melody(s.Seed,phase,karaxOrder,karaxRunes);
-            s.Count=(byte)KaraxRules.PlanetsIn(phase);
-            s.Order=KaraxRules.PackOrder(karaxOrder,s.Count);s.Runes=KaraxRules.PackRunes(karaxRunes);
-            s.Lit=0;s.Revealed=0;s.Attempt=0;s.Series=0;s.Pulse=0;s.MelodyAt=0;s.BeamCount=0;
+            int group=RunDirector.Players.Length;
+            KaraxRules.Melody(s.Seed,phase,karaxOrder,karaxRunes,group);
+            int count=KaraxRules.PlanetsIn(phase,group);
+            s.Song=new KaraxSong{Count=(byte)count,Order=KaraxRules.PackOrder(karaxOrder,count),Runes=KaraxRules.PackRunes(karaxRunes),
+                Voices=(byte)KaraxCombos.Voices(KaraxPlayers().Length)};
+            s.Revealed=0;s.Attempt=0;s.Series=0;s.Chain=0;s.Pulse=0;s.MelodyAt=0;
+        }
+
+        // Heroes fall, stand up and leave: the chords follow. An unanswered half of a chord goes out; its particles stay.
+        void TickSong(ref KaraxState s,double now,int standing)
+        {
+            if(s.Mode!=KaraxMode.Gather) return;
+            int voices=KaraxCombos.Voices(standing);
+            if(standing>0 && voices!=s.Song.Voices) s.Song.SetVoices(voices);
+            int lost=s.Song.Expire(now);
+            if(lost<0) return;
+            Vector3 at=KaraxArena.Projection(s,lost,now);
+            SpawnKaraxMotes(at,s.Song.Rune(lost),KaraxRules.PerActivator);
+            KaraxEventClientRpc(KaraxEvent.HalfLost,(byte)lost,0,at,0);
         }
 
         void TurnToward(Vector3 direction,float rate)
@@ -247,87 +270,47 @@ namespace Astral
         // ------------------------------------------------------------------ gathering
         void KaraxGather(ref KaraxState s,double now,AstralPlayer[] players)
         {
-            bool raising=now<s.WaveAt;
-            if(!raising && now>=karaxNextClaw && players.Length>0) { BeginClawWave(ref s,now,players);raising=true; }
-            bool snapping=now<s.SnapAt+.35;
-            if(!raising && !snapping && now>=karaxNextSnap)
-            {
-                AstralPlayer close=null;float best=KaraxArena.SnapReach;
-                foreach(var p in players) { float d=FlatDistance(p.transform.position,transform.position);if(d<best) { best=d;close=p; } }
-                if(close) { BeginSnap(ref s,close,now);snapping=true; }
-            }
+            TickCombos(ref s,now,players);
+            TrySnap(s,now,players);
+            TryDevour(s,now,players);
             Vector3 toCenter=s.Center-transform.position;
-            if(raising) TurnToward(s.WaveDir,120);
-            else if(snapping) TurnToward(s.SnapPoint-transform.position,200);
+            if(now<karaxStillUntil)
+            {
+                // He faces what he strikes at.
+                Vector3 face=toCenter;double next=double.MaxValue;
+                foreach(var k in KaraxStrikeList)
+                {
+                    if(now>k.At+.4 || k.At>next || k.Kind==KaraxAct.Comet || k.Kind==KaraxAct.Beam) continue;
+                    next=k.At;
+                    face=k.Kind==KaraxAct.Wave ? k.To : k.Kind==KaraxAct.Snap || k.Kind==KaraxAct.Well || k.Kind==KaraxAct.Planet ? k.To-transform.position :
+                        k.Kind==KaraxAct.Devour ? KaraxArena.Projection(s,k.A,now)-transform.position : toCenter;
+                }
+                TurnToward(face,130);
+            }
             else
             {
                 if(now>=karaxWalkTurnAt) { karaxWalkSign=-karaxWalkSign;karaxWalkTurnAt=now+10+karaxRandom.NextDouble()*9; }
                 Vector3 off=Flat(transform.position-s.Center);
                 float angle=Mathf.Atan2(off.z,off.x)+karaxWalkSign*.45f;
                 Vector3 goal=s.Center+new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*s.WalkRadius;
-                KaraxStep(goal,KaraxArena.WalkSpeed,toCenter,70);
+                KaraxStep(goal,KaraxArena.WalkSpeed*(.85f+.15f*s.Phase),toCenter,70);
             }
             // Minions come in waves until the window opens.
             int alive=Live.Count(e=>e && e.IsSpawned && e.Health.Value>0 && e.IsKaraxSummon && e.Spec.Archetype!=EnemyArchetype.KaraxCrystal);
             if(now>=karaxMinionWaveAt && players.Length>0 && alive<=Mathf.Max(1,players.Length-1)) SpawnKaraxWave(ref s,now,players);
         }
 
-        static readonly float[] ClawInterval={13,11.5f,10,9};
-        void BeginClawWave(ref KaraxState s,double now,AstralPlayer[] players)
-        {
-            Vector3 pos=transform.position;
-            Vector3 toCenter=Flat(s.Center-pos);toCenter=toCenter.sqrMagnitude>.01f ? toCenter.normalized : transform.forward;
-            var target=players[karaxRandom.Next(players.Length)];
-            Vector3 dir=Flat(target.transform.position-pos);dir=dir.sqrMagnitude>.01f ? dir.normalized : toCenter;
-            float angle=Mathf.Clamp(Vector3.SignedAngle(toCenter,dir,Vector3.up),-40,40);
-            dir=Quaternion.AngleAxis(angle,Vector3.up)*toCenter;
-            s.WaveDir=dir;s.WaveFrom=SectorWorld.Instance.SurfacePoint(pos+dir*(KaraxArena.ShellRadius+1.2f));
-            s.WaveAt=now+KaraxArena.WaveWindup;s.WaveHalf=s.Phase>=4 ? 9 : 7.5f;s.WaveRange=s.Radius*2+2;
-            karaxClawStruck.Clear();
-            karaxNextClaw=s.WaveAt+ClawInterval[Mathf.Clamp(s.Phase-1,0,3)]+karaxRandom.NextDouble()*2.5;
-            EnemySoundClientRpc(GameSound.EnemyWindup,pos+Vector3.up*4,target.OwnerClientId);
-        }
-
-        void TickClawWave(in KaraxState s,double now,AstralPlayer[] players)
-        {
-            if(s.WaveAt<=0 || now<s.WaveAt) return;
-            float front=(float)(now-s.WaveAt)*KaraxArena.WaveSpeed;
-            if(front>s.WaveRange) return;
-            Vector3 side=Vector3.Cross(Vector3.up,s.WaveDir);
-            var world=SectorWorld.Instance;
-            foreach(var p in players)
-            {
-                if(karaxClawStruck.Contains(p.NetworkObjectId)) continue;
-                Vector3 rel=p.transform.position-s.WaveFrom;
-                float along=Vector3.Dot(Flat(rel),s.WaveDir),lateral=Mathf.Abs(Vector3.Dot(Flat(rel),side));
-                if(Mathf.Abs(along-front)>KaraxArena.WaveThickness*.5f+.4f || lateral>s.WaveHalf) continue;
-                if(p.transform.position.y-world.HeightAt(p.transform.position)>KaraxArena.WaveHeight) continue;
-                karaxClawStruck.Add(p.NetworkObjectId);
-                p.ReceiveDamage(KaraxArena.WaveDamage,p.transform.position-s.WaveDir);
-            }
-        }
-
-        void BeginSnap(ref KaraxState s,AstralPlayer target,double now)
-        {
-            ObserveTarget(target);
-            Vector3 aim=PredictedFooting(target.transform.position,Forecast(target,KaraxArena.SnapWindup*.6f));
-            Vector3 offset=Vector3.ClampMagnitude(Flat(aim-transform.position),KaraxArena.SnapReach+1);
-            Vector3 point=SectorWorld.Instance.SurfacePoint(transform.position+offset);
-            s.SnapFrom=now;s.SnapAt=now+KaraxArena.SnapWindup;s.SnapPoint=point;
-            Hazard(new EnemyHazard{Kind=HazardKind.Blast,Origin=point,At=now,Delay=KaraxArena.SnapWindup,Radius=KaraxArena.SnapRadius,Damage=KaraxArena.SnapDamage});
-            karaxNextSnap=s.SnapAt+KaraxArena.SnapRest;
-            EnemySoundClientRpc(GameSound.EnemyWindup,point,target.OwnerClientId);
-        }
-
         void SpawnKaraxWave(ref KaraxState s,double now,AstralPlayer[] players)
         {
-            KaraxRune need=s.NextPlanet>=0 ? s.Rune(s.NextPlanet) : KaraxRune.None;
-            KaraxRune later=s.Lit+1<s.Count ? s.Rune(s.Planet(s.Lit+1)) : KaraxRune.None;
+            // What the planets to light now ask for: both runes of a chord, or the next two planets.
+            var song=s.Song;int first=song.Next(),second=song.Next(1);
+            if(second<0 && song.Lit+song.Span<song.Count) second=song.Planet(song.Lit+song.Span);
+            KaraxRune need=first>=0 ? song.Rune(first) : KaraxRune.None,later=second>=0 ? song.Rune(second) : KaraxRune.None;
             // A hero already holding that activator: ask for the next one first.
             foreach(var p in players)
             {
                 var c=KaraxCarry.Unpack(p.KaraxLoad.Value);
-                if(c.Activator && c.Rune==need) { need=later;later=KaraxRune.None;break; }
+                if(c.Activator && c.Rune==need && later!=KaraxRune.None) { need=later;later=KaraxRune.None;break; }
             }
             var wave=KaraxRules.Wave(s.Phase,players.Length,need,later,karaxWaveSerial++);
             var world=SectorWorld.Instance;int room=HomeZone.Value;
@@ -341,7 +324,7 @@ namespace Astral
                 Vector3 p=world.FindOpenPoint(room,wanted,.8f);
                 SpawnKaraxSummon(kind,p,Quaternion.LookRotation(Flat(s.Center-p).sqrMagnitude>.01f ? Flat(s.Center-p) : Vector3.forward),room);
             }
-            karaxMinionWaveAt=now+5.5;
+            karaxMinionWaveAt=now+6.1-.6*s.Phase;
         }
 
         internal static AstralEnemy SpawnKaraxSummon(EnemyArchetype kind,Vector3 at,Quaternion facing,int room)
@@ -463,12 +446,11 @@ namespace Astral
             Vector3 projection=KaraxArena.Projection(s,planet,now);
             if(FlatDistance(player.transform.position,projection)>KaraxArena.ProjectionRadius+1.2f) return;
             var carry=KaraxCarry.Unpack(player.KaraxLoad.Value);
-            var result=KaraxRules.Deposit(ref carry,planet,s.NextPlanet,s.Rune(planet),s.Lit+1>=s.Count);
-            if(result==Astral.Core.KaraxDeposit.Lit || result==Astral.Core.KaraxDeposit.Completed)
+            var result=s.Song.Deposit(ref carry,planet,now,KaraxCombos.ChordTime(s.Phase));
+            if(result==Astral.Core.KaraxDeposit.Lit || result==Astral.Core.KaraxDeposit.Completed || result==Astral.Core.KaraxDeposit.Half)
             {
                 player.KaraxLoad.Value=carry.Pack();
-                s.Lit++;
-                KaraxEventClientRpc(KaraxEvent.Lit,(byte)planet,s.Lit,projection,player.NetworkObjectId);
+                KaraxEventClientRpc(result==Astral.Core.KaraxDeposit.Half ? KaraxEvent.Half : KaraxEvent.Lit,(byte)planet,s.Song.Lit,projection,player.NetworkObjectId);
                 if(result==Astral.Core.KaraxDeposit.Completed) BeginWindow(ref s,now);
                 Karax.Value=s;
             }
@@ -498,7 +480,8 @@ namespace Astral
         // ------------------------------------------------------------------ the window
         void BeginWindow(ref KaraxState s,double now)
         {
-            s.Mode=KaraxMode.Rally;s.ModeAt=now;s.Series=0;s.Pulse=0;s.BeamCount=0;
+            s.Mode=KaraxMode.Rally;s.ModeAt=now;s.Series=0;s.Chain=0;s.Pulse=0;
+            ClearStrikes();
             karaxAdvance=false;
             DismissKaraxSummons();
             KaraxMotes.Clear();
@@ -506,14 +489,16 @@ namespace Astral
             EnemySoundClientRpc(GameSound.EnemyWindup,transform.position+Vector3.up*4,ulong.MaxValue);
         }
 
-        void BeginSwing(ref KaraxState s,double now,AstralPlayer[] players)
+        // Series 0..2; from the second phase several dashes run in a row, each at another hero.
+        void BeginSwing(ref KaraxState s,double now,AstralPlayer[] players,bool chained=false)
         {
+            s.Chain=(byte)(chained ? s.Chain+1 : 0);
             Vector3 pos=transform.position;
             AstralPlayer target=null;
             if(players.Length>0)
             {
-                // The first swing of a series goes at the nearest hero, later ones at anyone.
-                target=s.Series==0 ? players.OrderBy(p=>FlatDistance(p.transform.position,pos)).First() : players[karaxRandom.Next(players.Length)];
+                // The first swing of the window goes at the nearest hero, later ones at anyone.
+                target=s.Series==0 && !chained ? players.OrderBy(p=>FlatDistance(p.transform.position,pos)).First() : players[karaxRandom.Next(players.Length)];
             }
             Vector3 to=target ? Flat(target.transform.position-pos) : Flat(s.Center-pos);
             float d=to.magnitude;Vector3 dir=d>.1f ? to/d : transform.forward;
@@ -525,8 +510,7 @@ namespace Astral
             end=world.SurfacePoint(KaraxReach(pos,end),.05f);
             s.DashFrom=pos;s.DashTo=end;s.Mode=KaraxMode.Swing;s.ModeAt=now;s.DashAt=0;
             karaxDashStruck.Clear();
-            if(s.Phase>=4) PlanBeams(ref s,now);
-            else s.BeamCount=0;
+            if(s.Phase>=4 && !chained) PlanBeams(s,now);
             EnemySoundClientRpc(GameSound.EnemyWindup,pos+Vector3.up*4,target ? target.OwnerClientId : ulong.MaxValue);
         }
 
@@ -542,7 +526,7 @@ namespace Astral
                     if(karaxDashStruck.Contains(hero.NetworkObjectId)) continue;
                     if(FlatDistance(hero.transform.position,transform.position)>KaraxArena.DashHalfWidth+.4f) continue;
                     karaxDashStruck.Add(hero.NetworkObjectId);
-                    hero.ReceiveDamage(KaraxArena.DashDamage,transform.position);
+                    KaraxHurt(s,hero,KaraxArena.DashDamage,transform.position,true);
                 }
                 // Through a lit planet's projection: that planet answers with a pulse (once a window).
                 if(s.Pulse==0)
@@ -556,16 +540,39 @@ namespace Astral
                         break;
                     }
             }
+            if(s.Chain+1<s.Dashes)
+            {
+                // He does not sink yet: the next strip is shown at once.
+                if(now>=s.DashAt+KaraxArena.DashTime+KaraxArena.ChainPause) BeginSwing(ref s,now,players,true);
+                return;
+            }
             if(now<s.DashAt+KaraxArena.DashTime+KaraxArena.BrakeTime) return;
-            float open=KaraxArena.ExposedTime;
+            float open=KaraxCombos.Open(s.Phase);
             if(s.Pulse==1) { open+=KaraxArena.PulseBonus;s.Pulse=2; }
-            s.Mode=KaraxMode.Exposed;s.ModeAt=now;s.ExposedUntil=now+open;
+            s.Mode=KaraxMode.Exposed;s.ModeAt=now;s.ExposedUntil=now+open;karaxRage=0;
             EnemySoundClientRpc(GameSound.EnemyStrike,transform.position+Vector3.up*2,ulong.MaxValue);
+        }
+
+        // Open, he still strikes: a ring when he falls, from the third phase comets on those who stand still.
+        int karaxRage;
+        void KaraxRage(in KaraxState s,double now,AstralPlayer[] players)
+        {
+            if(KaraxIdle || s.Phase<2 || players.Length==0) return;
+            if(karaxRage==0)
+            {
+                karaxRage=1;karaxRings=0;
+                LaunchKarax(s,KaraxAct.Ring,now,players);
+            }
+            if(karaxRage==1 && s.Phase>=3 && now>s.ModeAt+1.1)
+            {
+                karaxRage=2;
+                foreach(var p in players) karaxComets[p.NetworkObjectId]=(now,s.Phase-1);
+            }
         }
 
         void BeginClosing(ref KaraxState s,double now,bool advance)
         {
-            s.Mode=KaraxMode.Closing;s.ModeAt=now;s.BeamCount=0;
+            s.Mode=KaraxMode.Closing;s.ModeAt=now;karaxComets.Clear();
             karaxClosingAdvance=advance;
         }
 
@@ -583,23 +590,25 @@ namespace Astral
                 karaxAdvance=false;
                 ResetKaraxCarries();
                 KaraxMotes.Clear();
-                KaraxEventClientRpc(KaraxEvent.Phase,s.Phase,0,transform.position,0);
+                KaraxEventClientRpc(KaraxEvent.Phase,s.Phase,s.Song.Count,transform.position,0);
             }
             else
             {
-                // Three attacks and the quarter still stands: the same melody again, known already.
-                s.Attempt++;s.Lit=0;s.Series=0;s.Pulse=0;s.Revealed=1;s.MelodyAt=now+1.5;
-                KaraxEventClientRpc(KaraxEvent.Retry,s.Phase,0,transform.position,0);
+                // Three openings and the quarter still stands: the same melody again, half of it still lit.
+                s.Attempt++;s.Song.Half=0;s.Song.Lit=(byte)KaraxCombos.Kept(s.Song.Count,s.Song.Voices);s.Series=0;s.Chain=0;s.Pulse=0;s.Revealed=1;s.MelodyAt=now+1.5;
+                KaraxEventClientRpc(KaraxEvent.Retry,s.Phase,s.Song.Lit,transform.position,0);
             }
             s.Mode=KaraxMode.Gather;s.ModeAt=now;
-            karaxMinionWaveAt=now+2.2;karaxNextClaw=now+7;karaxNextSnap=now+2;
+            karaxMinionWaveAt=now+2;ClearStrikes();ResetCombos(now,5.5f-.5f*s.Phase,karaxClosingAdvance);
         }
 
         // Last phase: beams between projections during the swing and the dash. Never across the spot where he
         // will open, so the way to both of his sides is free when the shell opens.
-        void PlanBeams(ref KaraxState s,double now)
+        void PlanBeams(in KaraxState s,double now)
         {
-            double until=now+KaraxArena.SwingLength(s.Phase)+KaraxArena.DashTime+KaraxArena.BrakeTime;
+            double until=now+KaraxArena.SwingLength(s)+KaraxArena.DashTime+KaraxArena.BrakeTime;
+            int dashes=s.Dashes-1;
+            until+=dashes*(KaraxCombos.Swing(s.Phase,true)+KaraxArena.DashTime+KaraxArena.ChainPause);
             var pairs=new List<(int,int)>();
             for(int a=0;a<KaraxRules.Planets;a++)
             for(int b=a+1;b<KaraxRules.Planets;b++)
@@ -612,33 +621,10 @@ namespace Astral
                 pairs.Add((a,b));
             }
             int count=Mathf.Min(3,pairs.Count);
-            uint packed=0;
             for(int i=0;i<count;i++)
             {
                 int k=karaxRandom.Next(pairs.Count);var (a,b)=pairs[k];pairs.RemoveAt(k);
-                packed|=(uint)(a|(b<<3))<<(i*6);
-            }
-            s.Beams=packed;s.BeamCount=(byte)count;
-            s.BeamsFrom=now;s.BeamsAt=now+KaraxArena.BeamWarn;s.BeamsUntil=until;
-            karaxBeamStruck.Clear();
-        }
-
-        void TickBeams(in KaraxState s,double now,AstralPlayer[] players)
-        {
-            if(s.BeamCount==0 || now<s.BeamsAt || now>s.BeamsUntil) return;
-            var world=SectorWorld.Instance;
-            for(int i=0;i<s.BeamCount;i++)
-            {
-                if(!KaraxArena.BeamSegment(s,i,now,out var a,out var b)) continue;
-                foreach(var p in players)
-                {
-                    if(karaxBeamStruck.Contains((i,p.NetworkObjectId))) continue;
-                    Vector3 feet=p.transform.position;
-                    if(KaraxArena.SegmentDistance(feet,a,b)>KaraxArena.BeamWidth*.5f+.38f) continue;
-                    if(feet.y-world.HeightAt(feet)>.6f) continue;   // jumped it
-                    karaxBeamStruck.Add((i,p.NetworkObjectId));
-                    p.ReceiveDamage(KaraxArena.BeamDamage,feet);
-                }
+                KaraxStrikeList.Add(new KaraxStrike{Id=++karaxStrikeSerial,Kind=KaraxAct.Beam,A=(byte)a,B=(byte)b,Born=now,At=now+KaraxStrikes.BeamWarn,Until=until});
             }
         }
 
@@ -662,7 +648,7 @@ namespace Astral
 
         void OnKaraxDeath()
         {
-            if(IsKarax) { DismissKaraxSummons();ResetKaraxCarries();return; }
+            if(IsKarax) { DismissKaraxSummons();ResetKaraxCarries();ClearStrikes();return; }
             if(karaxDismissed) return;
             var boss=KaraxBoss;
             if(!boss) return;

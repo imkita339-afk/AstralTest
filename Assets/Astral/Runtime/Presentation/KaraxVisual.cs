@@ -11,10 +11,10 @@ namespace Astral
         public static void Post(string line,Color color) { Line=line;At=Time.unscaledTime;Color=color; }
     }
 
-    // Draws Karax from the replicated fight state on every client: the pose of the authored rig (KaraxRig) with a
-    // sideways crab gait on ten planted feet, the core's light, his reactions, the arena (KaraxArenaVisual: planets,
+    // Draws Karax from the replicated fight state on every client: the pose of the authored rig (KaraxRig, KaraxVisual.Pose)
+    // on ten planted feet, the core's light, his reactions, the arena (KaraxArenaVisual: planets,
     // projections, the melody, waves, the dash strip, beams, particles) and his death. Nothing here decides the fight.
-    public sealed class KaraxVisual : MonoBehaviour
+    public sealed partial class KaraxVisual : MonoBehaviour
     {
         static readonly Color Violet=new Color(.72f,.5f,1f),Core=new Color(.62f,.42f,1f),Hot=new Color(1f,.86f,1f);
 
@@ -28,7 +28,7 @@ namespace Astral
         Material flankMaterial;
         Vector3 lastPosition,velocity;bool hasLast;
         // Heard events.
-        double heardWave=-1,heardSnap=-1,heardDash=-1,heardExposed=-1;
+        double heardDash=-1,heardExposed=-1,heardRally=-1;
         float lastHealth=-1,hitFlash;
         // Death.
         bool dying,retired;float deathTime;Vector3 deathBlow;KaraxDeath death;
@@ -46,7 +46,7 @@ namespace Astral
             }
             if(flankGlow==null)
             {
-                flankMaterial=KaraxArenaVisual.GroundMaterial(Core,Hot,0,1.3f);flankMaterial.SetFloat("_Ring",0);
+                flankMaterial=KaraxArenaVisual.Star(9,KaraxArenaVisual.Gold);
                 flankGlow=new Transform[2];
                 for(int i=0;i<2;i++) flankGlow[i]=KaraxArenaVisual.Quad("Karax flank glow",transform,flankMaterial).transform;
             }
@@ -80,10 +80,7 @@ namespace Astral
             if(Arena==null && s.Phase>0 && SectorWorld.Instance) Arena=new KaraxArenaVisual(this);
             Track(dt);
             Events(s,now);
-            Clear(target);
-            PoseFight(s,now);
-            Smooth(dt);
-            Gait(s,now,dt);
+            Pose(s,now,dt);
             rig.Apply(pose);
             Lights(s,now);
             Arena?.Draw(enemy,s,now,dt,melody);
@@ -112,25 +109,14 @@ namespace Astral
                 if(s.Mode==KaraxMode.Exposed && Arena!=null) Arena.Sparks(rig.Flank(side),Hot,10);
             }
             lastHealth=enemy.Health.Value;
-            if(s.WaveAt>0 && now>=s.WaveAt && heardWave!=s.WaveAt)
-            {
-                heardWave=s.WaveAt;
-                Play(voice,KaraxAudio.Slam,1,1.1f);
-                Arena?.Dust(rig.ClawTip(1),40,3);
-                Shake(.14f,.45f,s.WaveFrom,24);
-            }
-            if(s.SnapAt>0 && now>=s.SnapAt && heardSnap!=s.SnapAt)
-            {
-                heardSnap=s.SnapAt;
-                Play(voice,KaraxAudio.Slam,1.5f,.6f);
-                Arena?.Dust(s.SnapPoint,16,1.5f);
-            }
-            if(s.Mode==KaraxMode.Dash && heardDash!=s.DashAt) { heardDash=s.DashAt;Play(voice,KaraxAudio.Roar,1.25f,.8f); }
+            if(s.Mode==KaraxMode.Rally && heardRally!=s.ModeAt) { heardRally=s.ModeAt;Arena?.Flare(rig.Core,s.Radius); }
+            if(s.Mode==KaraxMode.Dash && heardDash!=s.DashAt) { heardDash=s.DashAt;Play(voice,KaraxAudio.Roar,1.25f+.12f*s.Chain,.8f);Play(voice,KaraxAudio.Whoosh,.7f,1); }
             if(s.Mode==KaraxMode.Exposed && heardExposed!=s.ModeAt)
             {
                 heardExposed=s.ModeAt;
                 Play(voice,KaraxAudio.Slam,.8f,1);
                 Arena?.Dust(transform.position+transform.forward*4.5f,50,3.5f);
+                Arena?.Debris(transform.position+transform.forward*4+Vector3.up*.3f,new Color(.5f,.42f,.6f),26,6);
                 Arena?.Sparks(rig.Flank(0),Hot,24);Arena?.Sparks(rig.Flank(1),Hot,24);
                 Shake(.16f,.5f,transform.position,26);
             }
@@ -155,7 +141,7 @@ namespace Astral
                 case KaraxEvent.Lit:
                     melody.PlayOneShot(KaraxAudio.Chord(a),1);KaraxMusic.Duck=1;
                     Arena?.LitFlash(a);
-                    KaraxFeed.Post(KaraxArena.PlanetNames[a]+" отвечает · "+KaraxRules.NoteNames[a]+" · "+b+"/"+enemy.Karax.Value.Count,KaraxArena.PlanetColors[a]);
+                    KaraxFeed.Post(KaraxArena.PlanetNames[a]+" отвечает · "+KaraxRules.NoteNames[a]+" · "+b+"/"+enemy.Karax.Value.Song.Count,KaraxArena.PlanetColors[a]);
                     break;
                 case KaraxEvent.Wrong:
                     PlayAt(KaraxAudio.Error,point,1,1);
@@ -173,19 +159,76 @@ namespace Astral
                     break;
                 case KaraxEvent.Phase:
                     Play(voice,KaraxAudio.Roar,.9f,1);
-                    KaraxFeed.Post("Панцирь закрылся · новая мелодия: "+KaraxRules.PlanetsIn(a)+" планет",Violet);
+                    KaraxFeed.Post("Панцирь закрылся · новая мелодия: "+b+" планет",Violet);
+                    Arena?.Flare(rig.Core,enemy.Karax.Value.Radius);
                     break;
                 case KaraxEvent.Retry:
                     Play(voice,KaraxAudio.Roar,1.1f,.7f);
-                    KaraxFeed.Post("Панцирь закрылся · повторите ту же мелодию",Violet);
+                    KaraxFeed.Post("Панцирь закрылся · та же мелодия, уже горит "+b,Violet);
                     break;
                 case KaraxEvent.Window:
                     Play(voice,KaraxAudio.Roar,.8f,1);
                     KaraxFeed.Post("Все планеты горят · уклонись от рывка и бей ядро с боков",Hot);
                     break;
                 case KaraxEvent.Reveal:
-                    KaraxFeed.Post("Планеты поют мелодию · запомни порядок",new Color(.8f,.9f,1));
+                    KaraxFeed.Post(enemy.Karax.Value.Song.Voices>1 ? "Планеты поют парами · зажигайте обе вместе" : "Планеты поют мелодию · запомни порядок",new Color(.8f,.9f,1));
                     break;
+                case KaraxEvent.Half:
+                    melody.PlayOneShot(KaraxAudio.Chord(a),.8f);KaraxMusic.Duck=1;
+                    Arena?.LitFlash(a);
+                    KaraxFeed.Post(KaraxArena.PlanetNames[a]+" ждёт второй голос · "+Mathf.RoundToInt(KaraxCombos.ChordTime(enemy.Karax.Value.Phase))+" секунд",KaraxArena.PlanetColors[a]);
+                    break;
+                case KaraxEvent.HalfLost:
+                    PlayAt(KaraxAudio.Error,point,.8f,.8f);Arena?.Wrong(a);
+                    KaraxFeed.Post(KaraxArena.PlanetNames[a]+" погас · частицы остались у проекции",new Color(1,.55f,.45f));
+                    break;
+                case KaraxEvent.Devour:
+                    Play(voice,KaraxAudio.Roar,.65f,.9f);
+                    KaraxFeed.Post(a>1 ? "Каракс пьёт две планеты · встаньте в их свет" : "Каракс пьёт планету · встань в её свет",KaraxArenaVisual.Ice);
+                    break;
+                case KaraxEvent.Devoured:
+                    PlayAt(KaraxAudio.Error,point,1,.6f);Arena?.Wrong(a);
+                    KaraxFeed.Post(KaraxArena.PlanetNames[a]+" погас · зажгите его снова",new Color(1,.5f,.42f));
+                    break;
+                case KaraxEvent.Saved:
+                    melody.PlayOneShot(KaraxAudio.Chord(a),1);Arena?.LitFlash(a);flinch=1;flinchDir=(transform.position-point).normalized;
+                    KaraxFeed.Post(KaraxArena.PlanetNames[a]+" спасён · свет вернулся частицами",KaraxArenaVisual.Ice);
+                    break;
+                case KaraxEvent.Knocked:
+                    PlayAt(KaraxAudio.Scatter,point,mine ? 1 : .5f,.8f);
+                    Arena?.Sparks(point,KaraxArena.RuneColors[(int)rune],24);
+                    if(mine) KaraxFeed.Post("Частицы выбиты из рук · подбери их",new Color(1,.6f,.45f));
+                    break;
+            }
+        }
+
+        // What a strike sounds and feels like, from the same data it is drawn from.
+        internal void StrikeWarned(in KaraxStrike k)
+        {
+            switch(k.Kind)
+            {
+                case KaraxAct.Comet: PlayAt(KaraxAudio.Comet,k.To,.5f,.9f+.04f*(k.Id%5));break;
+                case KaraxAct.Ring: if(k.A==0) Play(voice,KaraxAudio.Roar,1.15f,.45f);break;
+                case KaraxAct.Well: PlayAt(KaraxAudio.Hum,k.To,1,1);break;
+                case KaraxAct.Eclipse: melody.PlayOneShot(KaraxAudio.Rise,1);KaraxMusic.Duck=1;break;
+                case KaraxAct.Planet: PlayAt(KaraxAudio.Comet,k.To,1,.55f);if(k.B==1) melody.PlayOneShot(KaraxAudio.Chord(k.A),.8f);break;
+                case KaraxAct.Hand: melody.PlayOneShot(KaraxAudio.Pulse,.8f);break;
+                case KaraxAct.Wave: Play(voice,KaraxAudio.Roar,1.35f,.35f);break;
+            }
+        }
+        internal void StrikeLanded(in KaraxStrike k,bool fresh)
+        {
+            if(!fresh) return;
+            switch(k.Kind)
+            {
+                case KaraxAct.Wave: Play(voice,KaraxAudio.Slam,1,1.1f);Play(voice,KaraxAudio.Whoosh,.6f,1);Shake(.14f,.45f,k.From,26);Arena?.Dust(k.From,30,3);Arena?.Debris(k.From+Vector3.up*.3f,new Color(.5f,.42f,.6f),18,6);break;
+                case KaraxAct.Snap: Play(voice,KaraxAudio.Slam,1.5f,.65f);Shake(.07f,.2f,k.To,12);break;
+                case KaraxAct.Ring: Play(voice,KaraxAudio.Slam,.9f+.08f*k.A,1);Shake(.11f,.35f,k.From,30);break;
+                case KaraxAct.Comet: PlayAt(KaraxAudio.Slam,k.To,.5f,1.6f);Shake(.04f,.15f,k.To,7);break;
+                case KaraxAct.Well: PlayAt(KaraxAudio.Slam,k.To,1.2f,.6f);PlayAt(KaraxAudio.Pulse,k.To,.8f,.5f);Shake(.18f,.6f,k.To,26);break;
+                case KaraxAct.Eclipse: Play(voice,KaraxAudio.Slam,.55f,1.2f);Play(voice,KaraxAudio.Whoosh,.45f,1);Shake(.16f,.7f,k.From,60);break;
+                case KaraxAct.Planet: PlayAt(KaraxAudio.Slam,k.To,1.3f,.65f);PlayAt(KaraxAudio.Note(k.A),k.To,.7f,.5f);Shake(.2f,.6f,k.To,26);break;
+                case KaraxAct.Hand: Play(voice,KaraxAudio.Whoosh,.8f,.8f);break;
             }
         }
 
@@ -203,218 +246,13 @@ namespace Astral
             if(local && view && view.Target==local.transform && Vector3.Distance(local.transform.position,from)<range) view.Shake(strength,time,local.transform.position-from);
         }
 
-        // ------------------------------------------------------------------ pose
-        static void Clear(KaraxPose p)
-        {
-            p.Lean=Vector3.zero;p.Drop=p.Rise=p.ShellOpen=p.Tremble=p.EyeDroop=p.EyeRetract=0;p.Glow=1;
-            for(int i=0;i<2;i++) { p.ClawLift[i]=0;p.ClawWrist[i]=0;p.ClawSpread[i]=0;p.ClawAimWeight[i]=0; }
-        }
-        static float Ease(float x) { x=Mathf.Clamp01(x);return x*x*(3-2*x); }
-        static float Snap(float x) { x=Mathf.Clamp01(x);return 1-(1-x)*(1-x)*(1-x); }
-        static Vector3 Flat(Vector3 v) { v.y=0;return v; }
-        static Vector3 Ground(Vector3 p) => SectorWorld.Instance ? SectorWorld.Instance.SurfacePoint(p) : p;
-
-        // Per-leg offsets on top of the gait (front legs raised in his roar, splayed when he sinks open).
-        readonly Vector3[] footOffset=new Vector3[10],footOffsetTarget=new Vector3[10];
-        float flinch;Vector3 flinchDir;double nextFidget;int fidgetSide;float fidget,clack;
-
-        void PoseFight(in KaraxState s,double now)
-        {
-            Vector3 fwd=transform.forward,right=transform.right;
-            var local=AstralPlayer.Local;
-            float t=Time.time;
-            for(int i=0;i<10;i++) footOffsetTarget[i]=Vector3.zero;
-            target.Look=local ? local.transform.position+Vector3.up*1.4f : transform.position+fwd*10;
-            // Walking sideways: he leans into the step and rolls with it; at rest he breathes.
-            Vector3 v=Flat(velocity);float speed=v.magnitude;
-            target.Lean=Vector3.ClampMagnitude(v*1.4f,7)+right*Mathf.Sin(t*5.2f)*Mathf.Clamp01(speed/2)*2.2f;
-            target.Rise=.07f*Mathf.Sin(t*1.7f)+.05f*Mathf.Clamp01(speed/2)*Mathf.Abs(Mathf.Sin(t*5.2f));
-            // Idle claws: now and then one claw lifts a little and clacks its hand.
-            if(now>=nextFidget) { nextFidget=now+2.5+((int)(now*7)%5)*.6;fidgetSide=1-fidgetSide;fidget=1; }
-            fidget=Mathf.MoveTowards(fidget,0,Time.deltaTime*.9f);
-            float f=Mathf.Sin(fidget*Mathf.PI);
-            target.ClawLift[fidgetSide]+=6*f;target.ClawWrist[fidgetSide]+=16*Mathf.Max(0,Mathf.Sin(fidget*Mathf.PI*3))*f;
-            target.ClawSpread[0]=target.ClawSpread[1]=4*Mathf.Sin(t*.9f);
-            Vector3 dashDir=Flat(s.DashTo-s.DashFrom);dashDir=dashDir.sqrMagnitude>.01f ? dashDir.normalized : fwd;
-            switch(s.Mode)
-            {
-                case KaraxMode.Gather:
-                {
-                    if(s.WaveAt>0 && now<s.WaveAt+.6)
-                    {
-                        if(now<s.WaveAt)
-                        {
-                            // The claw goes up and back, the hand cocked open; he rears.
-                            float k=Ease(1-(float)(s.WaveAt-now)/KaraxArena.WaveWindup);
-                            target.ClawLift[1]=Mathf.Lerp(4,24,k);target.ClawWrist[1]=Mathf.Lerp(0,32,k);target.ClawSpread[1]=16*k;
-                            target.Lean=-fwd*8*k+right*3*k;target.Rise=.4f*k;target.Glow=1+.8f*k;
-                            target.ClawLift[0]=6+8*k;
-                            for(int i=0;i<10;i++) if(rig.Frontness(i)>.3f) footOffsetTarget[i]=Vector3.up*.25f*k*rig.Frontness(i);
-                        }
-                        else
-                        {
-                            // Slam: the hand drives into the floor ahead, the body follows down, then recovers.
-                            float after=(float)(now-s.WaveAt)/.6f;
-                            float hit=Snap(after*3);
-                            target.ClawAim[1]=Ground(transform.position+s.WaveDir*5.2f);target.ClawAimWeight[1]=hit*(1-Ease((after-.5f)*2));
-                            target.ClawLift[1]=-8;target.ClawWrist[1]=-15*hit;
-                            target.Lean=s.WaveDir*10*(1-after);target.Drop=.35f*(1-after);
-                        }
-                    }
-                    if(s.SnapAt>0 && now>=s.SnapFrom && now<s.SnapAt+.5)
-                    {
-                        if(now<s.SnapAt)
-                        {
-                            // Cocks the claw back, hand open.
-                            float k=Ease((float)(now-s.SnapFrom)/KaraxArena.SnapWindup);
-                            target.ClawLift[0]=Mathf.Lerp(0,18,k);target.ClawWrist[0]=30*k;target.ClawSpread[0]=-16*k;
-                            target.Lean=-Flat(s.SnapPoint-transform.position).normalized*4*k;
-                        }
-                        else
-                        {
-                            float after=(float)(now-s.SnapAt)/.5f;
-                            target.ClawAim[0]=s.SnapPoint+Vector3.up*.3f;target.ClawAimWeight[0]=Snap(after*4)*(1-Ease((after-.4f)*1.7f));
-                            target.ClawWrist[0]=-20*(1-after);
-                            target.Lean=Flat(s.SnapPoint-transform.position).normalized*6*(1-after);
-                        }
-                    }
-                    break;
-                }
-                case KaraxMode.Rally:
-                {
-                    // Rears onto his back legs with the claws thrown wide and the front legs pawing the air.
-                    float k=Ease((float)(now-s.ModeAt)/.8f);
-                    target.Rise=.8f*k;target.Lean=-fwd*12*k;
-                    target.ClawLift[0]=target.ClawLift[1]=20*k;target.ClawWrist[0]=target.ClawWrist[1]=28*k;
-                    target.ClawSpread[0]=target.ClawSpread[1]=24*k;
-                    target.Glow=2+1.5f*Mathf.Sin((float)now*9);target.Tremble=1.2f*k;target.Look=transform.position+Vector3.up*30+fwd*10;
-                    for(int i=0;i<10;i++)
-                    {
-                        float front=rig.Frontness(i);
-                        if(front>.2f) footOffsetTarget[i]=(Vector3.up*(.8f+.4f*Mathf.Sin(t*9+i))+fwd*.4f)*front*k;
-                    }
-                    break;
-                }
-                case KaraxMode.Swing:
-                {
-                    // Turns on the hero, claws up and open, hunkered on wide-planted feet.
-                    float k=Ease((float)(now-s.ModeAt)/KaraxArena.SwingLength(s.Phase));
-                    target.ClawLift[0]=target.ClawLift[1]=Mathf.Lerp(4,22,k);target.ClawWrist[0]=target.ClawWrist[1]=30*k;
-                    target.ClawSpread[0]=target.ClawSpread[1]=20*k;
-                    target.Lean=-dashDir*8*k;target.Drop=.25f*k;target.Glow=1.4f+.8f*k;
-                    target.Tremble=k>.85f ? 1.2f : 0;
-                    for(int i=0;i<10;i++) footOffsetTarget[i]=Flat(rig.Model.TransformDirection(rig.RestFootLocal(i))).normalized*.5f*k;
-                    break;
-                }
-                case KaraxMode.Dash:
-                {
-                    if(now<s.DashAt+KaraxArena.DashTime)
-                    {
-                        // Low and fast, claws held forward like a ram.
-                        target.Lean=dashDir*14;target.Drop=.2f;target.Glow=1.8f;
-                        target.ClawLift[0]=target.ClawLift[1]=-6;target.ClawWrist[0]=target.ClawWrist[1]=-10;
-                        target.ClawAim[0]=transform.position+dashDir*7-right*2.5f+Vector3.up*1.2f;target.ClawAim[1]=transform.position+dashDir*7+right*2.5f+Vector3.up*1.2f;
-                        target.ClawAimWeight[0]=target.ClawAimWeight[1]=.6f;
-                    }
-                    else
-                    {
-                        // Brakes on a claw dug into the floor and sinks onto his front legs.
-                        float b=Ease((float)(now-s.DashAt-KaraxArena.DashTime)/KaraxArena.BrakeTime);
-                        target.ClawAim[1]=Ground(transform.position+dashDir*5);target.ClawAimWeight[1]=1;
-                        target.ClawAim[0]=Ground(transform.position+dashDir*4.5f-right*2);target.ClawAimWeight[0]=.7f*b;
-                        target.ClawWrist[1]=-25;
-                        target.Lean=dashDir*Mathf.Lerp(14,16,b);target.Drop=.85f*b;target.Glow=1.8f;target.Tremble=2*(1-b);
-                        for(int i=0;i<10;i++) if(rig.Frontness(i)>0) footOffsetTarget[i]=dashDir*.6f*b*rig.Frontness(i);
-                    }
-                    break;
-                }
-                case KaraxMode.Exposed:
-                {
-                    // Sunk on splayed front legs, the shell open low on both sides; he pants and trembles.
-                    float k=Ease((float)(now-s.ModeAt)/.45f);
-                    float left=(float)(s.ExposedUntil-now);
-                    target.ShellOpen=k*(left<.4f ? Mathf.Clamp01(left/.4f) : 1);
-                    target.Lean=fwd*14;target.Drop=.9f+.08f*Mathf.Sin(t*6);target.Tremble=.7f+(left<1.2f ? 1.4f : 0);
-                    target.Rise=0;
-                    target.Glow=2.4f+.6f*Mathf.Sin((float)now*6);target.EyeDroop=28;
-                    target.ClawAim[0]=Ground(transform.position+fwd*4.6f-right*2.2f);target.ClawAimWeight[0]=.85f;
-                    target.ClawAim[1]=Ground(transform.position+fwd*4.6f+right*2.2f);target.ClawAimWeight[1]=.85f;
-                    target.ClawWrist[0]=target.ClawWrist[1]=-20;
-                    for(int i=0;i<10;i++)
-                    {
-                        Vector3 outward=Flat(rig.Model.TransformDirection(rig.RestFootLocal(i))).normalized;
-                        footOffsetTarget[i]=outward*(.7f+.3f*Mathf.Max(0,rig.Frontness(i)))*k;
-                    }
-                    break;
-                }
-                case KaraxMode.Recover:
-                {
-                    float k=Ease((float)(now-s.ModeAt)/KaraxArena.RecoverTime);
-                    target.Lean=fwd*14*(1-k);target.Drop=.9f*(1-k);target.Glow=1.6f;
-                    target.ClawLift[0]=target.ClawLift[1]=6+10*Mathf.Sin(k*Mathf.PI);
-                    break;
-                }
-                case KaraxMode.Closing:
-                    target.Glow=1.2f;
-                    break;
-            }
-            // Hit: a jerk away from the blow, the eyes pull in, the cracks flare.
-            if(flinch>0)
-            {
-                target.Lean+=flinchDir*9*flinch;target.EyeRetract=Mathf.Max(target.EyeRetract,flinch);target.Tremble+=2*flinch;
-            }
-            target.Glow+=hitFlash*2.2f;
-        }
-
-        void Smooth(float dt)
-        {
-            float k=1-Mathf.Exp(-9*dt),fast=1-Mathf.Exp(-16*dt);
-            pose.Lean=Vector3.Lerp(pose.Lean,target.Lean,k);
-            pose.Drop=Mathf.Lerp(pose.Drop,target.Drop,k);pose.Rise=Mathf.Lerp(pose.Rise,target.Rise,k);
-            pose.ShellOpen=Mathf.Lerp(pose.ShellOpen,target.ShellOpen,fast);
-            pose.Tremble=Mathf.Lerp(pose.Tremble,target.Tremble,k);
-            pose.EyeDroop=Mathf.Lerp(pose.EyeDroop,target.EyeDroop,k);
-            pose.EyeRetract=Mathf.Lerp(pose.EyeRetract,target.EyeRetract,fast);
-            pose.Glow=Mathf.Lerp(pose.Glow,target.Glow,fast);
-            pose.Look=Vector3.Lerp(pose.Look==Vector3.zero ? target.Look : pose.Look,target.Look,k);
-            for(int i=0;i<2;i++)
-            {
-                pose.ClawLift[i]=Mathf.Lerp(pose.ClawLift[i],target.ClawLift[i],fast);
-                pose.ClawWrist[i]=Mathf.Lerp(pose.ClawWrist[i],target.ClawWrist[i],fast);
-                pose.ClawSpread[i]=Mathf.Lerp(pose.ClawSpread[i],target.ClawSpread[i],fast);
-                pose.ClawAimWeight[i]=Mathf.Lerp(pose.ClawAimWeight[i],target.ClawAimWeight[i],fast);
-                if(target.ClawAimWeight[i]>.001f) pose.ClawAim[i]=target.ClawAim[i];
-            }
-            for(int i=0;i<10;i++) footOffset[i]=Vector3.Lerp(footOffset[i],footOffsetTarget[i],k);
-            flinch=Mathf.MoveTowards(flinch,0,dt*3.5f);
-        }
-
-        // Ten feet planted on the floor (CrabGait); quicker, shorter steps in the dash; a dust puff on landing.
-        CrabGait gait;
-        void Gait(in KaraxState s,double now,float dt)
-        {
-            if(gait==null)
-            {
-                gait=new CrabGait(10){Lift=.7f,Duration=.28f,Threshold=1.1f};
-                gait.Landed=(i,at)=>{ if(Arena!=null && velocity.sqrMagnitude>.5f && i%2==0) Arena.Dust(at,3,.6f); };
-            }
-            bool dashing=s.Mode==KaraxMode.Dash && now<s.DashAt+KaraxArena.DashTime;
-            float speed=velocity.magnitude;
-            gait.Threshold=dashing ? .5f : Mathf.Lerp(1.1f,.7f,Mathf.Clamp01(speed/4));
-            gait.Duration=dashing ? .11f : .28f;gait.Lift=dashing ? .35f : .7f;gait.MaxStepping=dashing ? 6 : 4;
-            gait.Lead=dashing ? .08f : .22f;
-            var model=rig.Model;
-            gait.Tick(i=>model.TransformPoint(rig.RestFootLocal(i)),velocity,dt);
-            for(int i=0;i<10;i++) pose.Feet[i]=gait.Feet[i]+footOffset[i];
-        }
-
         void Lights(in KaraxState s,double now)
         {
             if(coreLight)
             {
                 coreLight.transform.position=rig.Core;
                 float open=pose.ShellOpen;
-                coreLight.intensity=1.1f+pose.Glow*.6f+open*4.5f+hitFlash*2;
+                coreLight.intensity=1.1f+pose.Glow*.6f+open*3.2f+hitFlash;
                 coreLight.range=8+open*6;
             }
             if(flankGlow!=null)
@@ -425,12 +263,13 @@ namespace Astral
                     float open=pose.ShellOpen;
                     flankGlow[i].gameObject.SetActive(open>.02f);
                     if(open<=.02f) continue;
-                    flankGlow[i].position=rig.Flank(i);
+                    Vector3 at=rig.Flank(i);
+                    if(cam) at+=(cam.transform.position-at).normalized*1.2f;
+                    flankGlow[i].position=at;
                     if(cam) flankGlow[i].rotation=Quaternion.LookRotation(flankGlow[i].position-cam.transform.position);
-                    flankGlow[i].localScale=Vector3.one*(1.3f+.35f*open+.15f*Mathf.Sin(Time.time*7+i))*open;
+                    flankGlow[i].localScale=Vector3.one*(2.1f+.2f*Mathf.Sin(Time.time*7+i))*open;
                 }
-                flankMaterial.SetFloat("_Flash",hitFlash*.8f+.15f);flankMaterial.SetFloat("_Lit",.6f);
-                flankMaterial.SetFloat("_Glow",1.2f+pose.ShellOpen);
+                flankMaterial.SetFloat("_Live",hitFlash*.3f);
             }
         }
 
@@ -448,7 +287,7 @@ namespace Astral
             remains.pose.Lean=pose.Lean;remains.pose.Drop=pose.Drop;remains.pose.ShellOpen=pose.ShellOpen;remains.pose.Glow=pose.Glow;
             for(int i=0;i<10;i++) remains.pose.Feet[i]=pose.Feet[i];
             for(int i=0;i<2;i++) { remains.pose.ClawLift[i]=pose.ClawLift[i];remains.pose.ClawSpread[i]=pose.ClawSpread[i]; }
-            remains.pose.Look=pose.Look;
+            remains.pose.Look=pose.Look;remains.pose.Twist=pose.Twist;
             blow.y=0;remains.deathBlow=blow.sqrMagnitude>1e-4f ? blow.normalized : -go.transform.forward;
             remains.dying=true;
             remains.voice=remains.Source("Karax death voice",.5f,20,120);
@@ -460,14 +299,11 @@ namespace Astral
             Destroy(this);
         }
 
-        // The death, as the devourer devours himself: the cracks blaze and he convulses, the core tears out of the
-        // shell and swells, the planets' light streams into it as it collapses into a black hole with a burning
-        // disc, his body is pulled apart into it, and it implodes in a flash that leaves the planets dark.
         void TickDeath()
         {
             deathTime+=Time.deltaTime;
             if(rig==null || deathTime>KaraxDeath.Length) { death?.Destroy();rig?.Destroy();Arena?.Destroy();death=null;rig=null;Arena=null;Destroy(gameObject);return; }
-            death??=new KaraxDeath(transform,rig);
+            death??=new KaraxDeath(transform,rig,pose);
             death.Tick(deathTime,pose,Arena,this);
         }
 
@@ -475,127 +311,5 @@ namespace Astral
         internal void DeathMelody(AudioClip clip,float gain) { if(melody && clip) melody.PlayOneShot(clip,gain); }
         internal void DeathShake(float strength,float time) => Shake(strength,time,transform.position,40);
         internal Vector3 DeathBlow => deathBlow;
-    }
-
-    // The black-hole death of Karax on his remains.
-    internal sealed class KaraxDeath
-    {
-        public const float Convulse=2.2f,Collapse=4.4f,Implode=5.6f,Length=8.2f;
-        readonly Transform root;
-        readonly KaraxRig rig;
-        readonly Transform hole,disc,halo;
-        readonly Material holeMaterial,discMaterial,haloMaterial;
-        readonly LineRenderer[] streams=new LineRenderer[8];
-        readonly Material streamMaterial;
-        readonly Vector3 start;
-        bool imploded,noted;
-        readonly bool[] sang=new bool[8];
-        Vector3 holeAt;
-
-        public KaraxDeath(Transform root,KaraxRig rig)
-        {
-            this.root=root;this.rig=rig;
-            start=rig.Model.position;
-            holeAt=rig.Core+Vector3.up*2.5f;
-            var sphere=GameObject.CreatePrimitive(PrimitiveType.Sphere);sphere.name="Karax black hole";
-            Object.Destroy(sphere.GetComponent<Collider>());
-            sphere.transform.SetParent(root,true);hole=sphere.transform;
-            holeMaterial=new Material(Resources.Load<Shader>("Karax/KaraxPlanet") ?? Shader.Find("Astral/Karax/Planet"));
-            var black=new Texture2D(2,2);black.SetPixels(new[]{Color.black,Color.black,Color.black,Color.black});black.Apply();
-            holeMaterial.mainTexture=black;holeMaterial.SetColor("_Tint",new Color(.75f,.45f,1));holeMaterial.SetFloat("_Glow",0);
-            sphere.GetComponent<Renderer>().sharedMaterial=holeMaterial;
-            hole.localScale=Vector3.zero;
-            disc=KaraxArenaVisual.Quad("Karax accretion disc",root,discMaterial=KaraxArenaVisual.GroundMaterial(new Color(1,.6f,.35f),new Color(1,.9f,.7f),0,2.2f)).transform;
-            halo=KaraxArenaVisual.Quad("Karax core halo",root,haloMaterial=KaraxArenaVisual.GroundMaterial(new Color(.7f,.45f,1),Color.white,0,1.5f)).transform;
-            disc.localScale=halo.localScale=Vector3.zero;
-            streamMaterial=KaraxArenaVisual.EnergyMaterial(Color.white,1.4f,3,false);
-            for(int i=0;i<8;i++)
-            {
-                var l=new GameObject("Karax devoured light").AddComponent<LineRenderer>();
-                l.transform.SetParent(root,false);l.useWorldSpace=true;l.sharedMaterial=streamMaterial;l.positionCount=2;
-                l.startWidth=.5f;l.endWidth=.12f;l.enabled=false;
-                var c=KaraxArena.PlanetColors[i];l.startColor=c;l.endColor=Color.Lerp(c,Color.white,.5f);
-                streams[i]=l;
-            }
-        }
-
-        public void Tick(float t,KaraxPose pose,KaraxArenaVisual arena,KaraxVisual owner)
-        {
-            var cam=Camera.main;
-            float convulse=Mathf.Clamp01(t/Convulse);
-            if(t<Collapse)
-            {
-                // The cracks blaze, the plates rattle open, legs buckle; it gets worse.
-                float shake=3+10*convulse*convulse;
-                pose.Lean=owner.DeathBlow*(2+5*convulse)+new Vector3(Mathf.PerlinNoise(t*17,1)-.5f,0,Mathf.PerlinNoise(t*19,5)-.5f)*shake;
-                pose.Drop=.4f+.8f*convulse+.12f*Mathf.Sin(t*35)*convulse;
-                pose.ShellOpen=.4f+.6f*convulse*(.7f+.3f*Mathf.Sin(t*23));
-                pose.Tremble=2+5*convulse;
-                pose.Glow=(2+7*convulse)*(Mathf.PerlinNoise(t*21,2)>.4f ? 1 : .4f);
-                for(int i=0;i<2;i++) { pose.ClawLift[i]=18+18*Mathf.Sin(t*(9+i*2));pose.ClawWrist[i]=35*Mathf.Sin(t*(13+i*3));pose.ClawSpread[i]=25*Mathf.Sin(t*7+i);pose.ClawAimWeight[i]=0; }
-                for(int i=0;i<10;i++) pose.Feet[i]=Vector3.Lerp(pose.Feet[i],root.position,Time.deltaTime*.15f*convulse)+Vector3.up*(Mathf.Max(0,Mathf.Sin(t*14+i))*.15f*convulse);
-                pose.EyeDroop=40*convulse;
-                // The body is pulled into the hole once it forms.
-                float pull=Mathf.Clamp01((t-Convulse)/(Collapse-Convulse));
-                if(pull>0)
-                {
-                    rig.Model.position=Vector3.Lerp(start,holeAt-Vector3.up*KaraxArena.BodyHeight,pull*pull);
-                    rig.Model.localScale=Vector3.one*Mathf.Lerp(1,.02f,pull*pull);
-                    rig.Model.rotation=Quaternion.AngleAxis(pull*pull*540,Vector3.up)*rig.Model.rotation;
-                }
-                rig.Apply(pose);
-                if(arena!=null && Random.value<.5f) arena.Sparks(rig.Core+Random.insideUnitSphere*2.5f,new Color(.8f,.6f,1),3);
-            }
-            else if(rig.Model.gameObject.activeSelf) rig.Model.gameObject.SetActive(false);
-            // The hole: grows out of the core, swallows, then implodes.
-            float grow=Mathf.Clamp01((t-Convulse*.6f)/1.4f);
-            float size=t<Implode ? Mathf.Lerp(0,2.6f,grow*grow)+.15f*Mathf.Sin(t*13)*grow : Mathf.Max(0,2.6f*(1-(t-Implode)/.25f));
-            hole.position=holeAt;hole.localScale=Vector3.one*size;
-            holeMaterial.SetVector("_Sun",holeAt+Vector3.up*50);
-            holeMaterial.SetFloat("_Glow",Mathf.Clamp01(grow)*.4f);
-            if(cam)
-            {
-                disc.position=holeAt;disc.rotation=Quaternion.LookRotation(Vector3.up)*Quaternion.AngleAxis(t*220,Vector3.forward);
-                Vector3 tilt=Vector3.Lerp(Vector3.up,(cam.transform.position-holeAt).normalized,.35f);
-                disc.rotation=Quaternion.LookRotation(tilt)*Quaternion.AngleAxis(t*260,Vector3.forward);
-                halo.position=holeAt;halo.rotation=Quaternion.LookRotation(holeAt-cam.transform.position);
-            }
-            disc.localScale=Vector3.one*size*2.8f*(t<Implode ? 1 : 0);
-            halo.localScale=Vector3.one*(t<Implode ? size*2.2f+1.5f*grow : Mathf.Lerp(16,0,(t-Implode)/1.2f));
-            haloMaterial.SetFloat("_Flash",t<Implode ? .3f*grow : Mathf.Clamp01(1-(t-Implode)/1.2f)*3);
-            discMaterial.SetFloat("_Spin",t*3);
-            // The planets' light streams into it; each planet sings its note once, then goes dark.
-            for(int i=0;i<8;i++)
-            {
-                var l=streams[i];
-                bool on=arena!=null && t>Convulse && t<Implode;
-                l.enabled=on;
-                if(!on) continue;
-                Vector3 from=arena.PlanetPosition(i);
-                float k=Mathf.Clamp01((t-Convulse-i*.18f)/.8f);
-                l.SetPosition(0,from);l.SetPosition(1,Vector3.Lerp(from,holeAt,k));
-                l.widthMultiplier=(.4f+.6f*Mathf.Sin(t*9+i))*(1-Mathf.Clamp01((t-Collapse)/(Implode-Collapse))*.5f);
-                if(k>0 && !sang[i]) { sang[i]=true;owner.DeathMelody(KaraxAudio.Note(i),.55f); }
-            }
-            arena?.Fade(t<Convulse ? 1 : t<Implode ? 1-.75f*Mathf.Clamp01((t-Convulse)/(Implode-Convulse)) : Mathf.Max(0,.25f*(1-(t-Implode)/1.5f)));
-            if(!noted && t>Convulse) { noted=true;owner.DeathSound(KaraxAudio.Pulse,.5f,1.2f); }
-            if(!imploded && t>=Implode)
-            {
-                imploded=true;
-                owner.DeathSound(KaraxAudio.Slam,.45f,1.3f);owner.DeathSound(KaraxAudio.Roar,.5f,.8f);
-                AttackImpactVfx.Shock(root.position,14,new Color(.75f,.5f,1));
-                arena?.Sparks(holeAt,Color.white,120);
-                owner.DeathShake(.3f,1);
-            }
-        }
-
-        public void Destroy()
-        {
-            if(hole) Object.Destroy(hole.gameObject);
-            if(disc) Object.Destroy(disc.gameObject);
-            if(halo) Object.Destroy(halo.gameObject);
-            foreach(var l in streams) if(l) Object.Destroy(l.gameObject);
-            Object.Destroy(holeMaterial);Object.Destroy(discMaterial);Object.Destroy(haloMaterial);Object.Destroy(streamMaterial);
-        }
     }
 }

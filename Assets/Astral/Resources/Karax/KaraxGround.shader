@@ -13,19 +13,20 @@ Shader "Astral/Karax/Ground"
         _Lit("Lit",Float)=0
         _Spin("Spin",Float)=0
         _Ring("Rim",Float)=1
+        _Body("Dark body",Float)=0
     }
     SubShader
     {
         Tags {"Queue"="Transparent-15" "RenderType"="Transparent" "IgnoreProjector"="True"}
         Pass
         {
-            Cull Off ZWrite Off ZTest LEqual Blend SrcAlpha One
+            Cull Off ZWrite Off ZTest LEqual Blend One OneMinusSrcAlpha
             Offset -1,-1
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            float4 _Tint,_RuneColor;float _Rune,_Glow,_Flash,_Lit,_Spin,_Ring;
+            float4 _Tint,_RuneColor;float _Rune,_Glow,_Flash,_Lit,_Spin,_Ring,_Body;
             struct appdata {float4 vertex:POSITION;float2 uv:TEXCOORD0;};
             struct v2f {float4 pos:SV_POSITION;float2 uv:TEXCOORD0;};
             v2f vert(appdata v) { v2f o;o.pos=UnityObjectToClipPos(v.vertex);o.uv=v.uv;return o; }
@@ -82,7 +83,9 @@ Shader "Astral/Karax/Ground"
                 rgb+=_RuneColor.rgb*(glyphMask*1.6+glyphHalo)*(.8+_Lit+_Flash*2);
                 rgb+=float3(1,1,1)*_Flash*disc*.35;
                 float a=saturate((fill*disc*(.4+.5*_Lit+.8*_Flash)+rim+ticks*.5)*_Tint.a+(glyphMask+glyphHalo*.6)*_RuneColor.a);
-                return float4(rgb,a);
+                // _Body 0: pure light; above it the light lies on a dark disc of night, so it reads on a pale floor.
+                float body=disc*_Body*_Tint.a*(1-.35*_Flash);
+                return float4(rgb*a+float3(.035,.02,.1)*body,saturate(body));
             }
             ENDCG
         }

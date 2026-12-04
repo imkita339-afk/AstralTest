@@ -22,7 +22,7 @@ namespace Astral.Core
         public override int GetHashCode() => Pack();
     }
 
-    public enum KaraxDeposit : byte { Lit, Completed, NoActivator, WrongRune, WrongPlanet, Closed }
+    public enum KaraxDeposit : byte { Lit, Completed, NoActivator, WrongRune, WrongPlanet, Closed, Half }
 
     public static class KaraxRules
     {
@@ -31,8 +31,11 @@ namespace Astral.Core
         public static readonly float[] NoteHz={261.63f,293.66f,329.63f,349.23f,392.00f,440.00f,493.88f,523.25f};
         public static readonly string[] NoteNames={"до","ре","ми","фа","соль","ля","си","до"};
 
-        public static int PlanetsIn(int phase) => 2*Math.Max(1,Math.Min(Phases,phase));
-        public static int ParticlesIn(int phase) => PlanetsIn(phase)*PerActivator;
+        // How many planets a melody asks for. Two voices of a group light them in pairs; one hero sings a shorter one.
+        static readonly int[] Alone={2,4,5,6};
+        public static int PlanetsIn(int phase,int group=1) => group>1 ? 2*Clamp(phase) : Alone[Clamp(phase)-1];
+        public static int ParticlesIn(int phase,int group=1) => PlanetsIn(phase,group)*PerActivator;
+        static int Clamp(int phase) => Math.Max(1,Math.Min(Phases,phase));
         // The health share left when a phase ends: 75%, 50%, 25%, 0%.
         public static float Floor(int phase) => 1-.25f*Math.Max(1,Math.Min(Phases,phase));
 
@@ -54,24 +57,15 @@ namespace Astral.Core
             return PerActivator;
         }
 
-        // An activator brought into a planet's projection. Only the next planet of the melody with its own rune lights.
-        public static KaraxDeposit Deposit(ref KaraxCarry carry,int planet,int expected,KaraxRune planetRune,bool lastStep)
-        {
-            if(!carry.Activator) return KaraxDeposit.NoActivator;
-            if(planet!=expected) return KaraxDeposit.WrongPlanet;
-            if(carry.Rune!=planetRune) return KaraxDeposit.WrongRune;
-            carry=default;
-            return lastStep ? KaraxDeposit.Completed : KaraxDeposit.Lit;
-        }
-
         // ------------------------------------------------------------------ the melody
         // Order of planets for a phase and a rune for each of the eight planets (the others are decoys).
         // Phase 1 uses the comet and the ring once each; from phase 2 all three runes appear in the melody.
-        public static void Melody(int seed,int phase,int[] order,KaraxRune[] runes)
+        // In a group the two planets of a chord ask for different runes, so two heroes hunt different minions.
+        public static void Melody(int seed,int phase,int[] order,KaraxRune[] runes,int group=1)
         {
-            phase=Math.Max(1,Math.Min(Phases,phase));
+            phase=Clamp(phase);
             var rng=new Random(unchecked(seed*7919+phase*104729+17));
-            int n=PlanetsIn(phase);
+            int n=PlanetsIn(phase,group);
             var all=new int[Planets];
             for(int i=0;i<Planets;i++) all[i]=i;
             for(int i=Planets-1;i>0;i--) { int j=rng.Next(i+1);int t=all[i];all[i]=all[j];all[j]=t; }
@@ -87,12 +81,13 @@ namespace Astral.Core
             else
             {
                 // Every rune at least once, then the rest at random, shuffled; never three of one rune in a row.
-                for(int attempt=0;attempt<64;attempt++)
+                for(int attempt=0;attempt<400;attempt++)
                 {
                     for(int i=0;i<n;i++) sequence[i]=i<3 ? (KaraxRune)(1+i) : (KaraxRune)(1+rng.Next(3));
                     for(int i=n-1;i>0;i--) { int j=rng.Next(i+1);var t=sequence[i];sequence[i]=sequence[j];sequence[j]=t; }
                     bool triple=false;
                     for(int i=2;i<n;i++) if(sequence[i]==sequence[i-1] && sequence[i]==sequence[i-2]) triple=true;
+                    if(group>1) for(int i=1;i<n;i+=2) if(sequence[i]==sequence[i-1]) triple=true;
                     if(!triple) break;
                 }
             }
@@ -125,7 +120,7 @@ namespace Astral.Core
         // needs; phase 2 leans on shield bearers, phase 3 on hounds and crystal bearers, phase 4 mixes all.
         public static KaraxRune[] Wave(int phase,int players,KaraxRune needed,KaraxRune later,int serial)
         {
-            phase=Math.Max(1,Math.Min(Phases,phase));
+            phase=Clamp(phase);
             var rng=new Random(unchecked(serial*48271+phase*16807+players));
             int size=Math.Min(6,(phase==1 ? 2 : phase==4 ? 4 : 3)+Math.Max(0,players-1));
             var wave=new KaraxRune[size];

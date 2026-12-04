@@ -75,7 +75,7 @@ namespace Astral
             GUI.color=new Color(.7f,.62f,.86f,.95f*a);GUI.Label(titleRect,BossTitle,bossTitle);
             // What he is doing, on the right: the cue the fight hangs on.
             string cue=null;Color cueColor=Color.white;
-            if(karaxBoss) KaraxCue(k,out cue,out cueColor);
+            if(karaxBoss) KaraxCue(boss,k,out cue,out cueColor);
             else if(stunned) { cue="ОГЛУШЁН · бей колокол";cueColor=new Color(1,.85f,.45f); }
             else if(s.Mode==CibariusMode.Ring || s.Mode==CibariusMode.Rest) { cue="Встань на отражатель, к которому он топает";cueColor=new Color(.85f,.95f,.7f); }
             else if(s.Mode==CibariusMode.Gather) { cue="Возвращается в центр";cueColor=new Color(.78f,.72f,.95f); }

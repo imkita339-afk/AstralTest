@@ -11,10 +11,11 @@ namespace Astral
 {
     // Development review of the Karax fight: a host walks into the end site of the second star cemetery floor
     // through RunDirector's own entry and plays all four phases: kills minions, walks over their particles,
-    // tries a wrong activator, lights the planets in the melody's order, baits a dash through a lit projection,
+    // tries a wrong activator, stands in and answers every
+    // attack, walks a hero of ordinary speed through every combination, lights the planets in the melody's order, baits a dash through a lit projection,
     // strikes the open core, lets one window run out (the same melody again), sees the last phase's beams, and
     // watches the death. Run a Development player with -astral-karax-review <dir>.
-    internal sealed class KaraxVerification : MonoBehaviour
+    internal sealed partial class KaraxVerification : MonoBehaviour
     {
         string output;int checks,errors;string firstError;
 
@@ -22,11 +23,12 @@ namespace Astral
         static void Initialize()
         {
             var args=Environment.GetCommandLineArgs();int option=Array.IndexOf(args,"-astral-karax-review");
+            bool two=option<0;if(two) option=Array.IndexOf(args,"-astral-karax-coop");
             if(option<0 || option+1>=args.Length) return;
-            new GameObject("Karax verification").AddComponent<KaraxVerification>().output=args[option+1];
+            var v=new GameObject("Karax verification").AddComponent<KaraxVerification>();v.output=args[option+1];v.coop=two;v.client=args.Contains("-karax-client");
         }
         string FileAt(string name) => Path.Combine(output,name);
-        void Log(string line) => File.AppendAllText(FileAt("Karax.txt"),line+"\n");
+        void Log(string line) => File.AppendAllText(FileAt(client ? "Client.txt" : "Karax.txt"),line+"\n");
         void Check(bool value,string message)
         {
             Log((value ? "PASS " : "FAIL ")+message);
@@ -38,7 +40,7 @@ namespace Astral
             while(!predicate())
             {
                 Refill();
-                if(Time.realtimeSinceStartup>deadline) { Check(false,label+" timeout / mode "+(boss ? S.Mode+" phase "+S.Phase+" lit "+S.Lit+"/"+S.Count : "none"));yield break; }
+                if(Time.realtimeSinceStartup>deadline) { Check(false,label+" timeout / mode "+(boss ? S.Mode+" phase "+S.Phase+" lit "+S.Song.Lit+"/"+S.Song.Count : "none"));yield break; }
                 yield return null;
             }
         }
@@ -72,27 +74,30 @@ namespace Astral
 
         IEnumerator LightAll(string shot=null)
         {
-            while(S.Lit<S.Count && S.Mode==KaraxMode.Gather)
+            float deadline=Time.realtimeSinceStartup+90;
+            while(S.Song.Lit<S.Song.Count && S.Mode==KaraxMode.Gather)
             {
-                int planet=S.NextPlanet;int lit=S.Lit;
-                Give(S.Rune(planet),true);
+                if(Time.realtimeSinceStartup>deadline) Check(false,"the melody can be lit / "+S.Song.Lit+"/"+S.Song.Count);
+                int planet=S.Song.Next(),lit=S.Song.Lit;
+                Give(S.Song.Rune(planet),true);
                 Stand(KaraxArena.Projection(S,planet,Now));
                 yield return Hold(.25f);
                 Stand(KaraxArena.Projection(S,planet,Now));
                 yield return Hold(.1f);
                 boss.KaraxDeposit(player,planet);
-                yield return Until(()=>S.Lit>lit || S.Mode!=KaraxMode.Gather,"planet "+planet+" lights",5);
-                if(shot!=null && S.Lit==1) { Overview();yield return Capture(shot);shot=null; }
+                yield return Hold(.15f);
+                if(shot!=null && S.Song.Lit>lit) { Overview();yield return Capture(shot);shot=null; }
             }
         }
 
         IEnumerator Start()
         {
             Directory.CreateDirectory(output);
-            File.WriteAllText(FileAt("Karax.txt"),"");
+            File.WriteAllText(FileAt(client ? "Client.txt" : "Karax.txt"),"");
             Application.logMessageReceived+=OnLog;
             while(!UnityEngine.Rendering.SplashScreen.isFinished) yield return null;
             Screen.SetResolution(1440,900,FullScreenMode.Windowed);
+            if(coop) { yield return Coop();yield break; }
             var session=AstralSession.Instance;
             session.Port=7853;session.Address="127.0.0.1:7853";session.RequestedSeed=5151;session.ForcedBiome=(int)BiomeId.StarCemetery;
             session.StartSession(true);
@@ -117,7 +122,7 @@ namespace Astral
             Check(boss.Boss.Value && run.Phase.Value==RunPhase.Combat,"boss combat begins");
             yield return Until(()=>boss.GetComponent<KaraxVisual>() && boss.GetComponentInChildren<SkinnedMeshRenderer>(),"authored Karax is presented");
             yield return Until(()=>S.Phase==1,"the fight starts");
-            Check(S.Count==2 && S.Lit==0 && S.Mode==KaraxMode.Gather,"phase 1 asks for two planets");
+            Check(S.Song.Count==2 && S.Song.Lit==0 && S.Mode==KaraxMode.Gather,"phase 1 asks for two planets");
             Check(world.RoomAt(S.Center,0)==end && S.WalkRadius>8,"his arena lies in the end site");
             for(int i=0;i<8;i++) Check(world.RoomAt(KaraxArena.Projection(S,i,Now),0)==end,"projection of "+KaraxArena.PlanetNames[i]+" lies inside the arena");
             yield return Hold(1.5f);
@@ -127,13 +132,6 @@ namespace Astral
             Overview();yield return Capture("01-arena.png");
             FrameLow(boss.transform.position+boss.transform.forward*9,boss.transform.position,4,3);yield return Capture("01b-karax.png");
             Vector3 start=boss.transform.position;
-            {
-                Vector3 p=boss.transform.position,tangent=Vector3.Cross(Vector3.up,(p-S.Center).normalized);
-                Vector3 r=world.ReachablePoint(p,p+tangent*.5f,.6f);
-                Log("probe: at "+p+" ring "+Vector3.Distance(new Vector3(p.x,0,p.z),new Vector3(S.Center.x,0,S.Center.z)).ToString("0.0")+"/"+S.WalkRadius.ToString("0.0")+
-                    " reach "+Vector3.Distance(p,r).ToString("0.00")+" onLand "+world.OnLandscape(p+tangent*.5f,.6f)+" normal "+world.SurfaceNormal(p).y.ToString("0.00"));
-                for(int i=0;i<6;i++) { yield return Hold(.5f);Log("  t+"+(i*.5f+.5f)+" pos "+boss.transform.position+" mode "+S.Mode+" wave "+(S.WaveAt-Now).ToString("0.0")+" snap "+(S.SnapAt-Now).ToString("0.0")); }
-            }
 
             // Minions come; the first kill shows the melody and drops three particles.
             yield return Until(()=>Summons().Length>=2,"the first wave of minions");
@@ -167,7 +165,7 @@ namespace Astral
             Overview();yield return Capture("04-melody.png");
 
             // A wrong activator: the projection lashes out, the activator stays.
-            int next=S.NextPlanet;var need=S.Rune(next);
+            int next=S.Song.Next();var need=S.Song.Rune(next);
             var wrong=need==KaraxRune.Comet ? KaraxRune.Ring : KaraxRune.Comet;
             Give(wrong,true);
             Stand(KaraxArena.Projection(S,next,Now));yield return Hold(.3f);Stand(KaraxArena.Projection(S,next,Now));yield return Hold(.15f);
@@ -175,20 +173,26 @@ namespace Astral
             float health=player.Health.Value;
             boss.KaraxDeposit(player,next);
             yield return Hold(.35f);
-            Check(S.Lit==0 && player.KaraxHeld.Activator && player.KaraxHeld.Rune==wrong,"a wrong rune is refused and the hero keeps the activator");
+            Check(S.Song.Lit==0 && player.KaraxHeld.Activator && player.KaraxHeld.Rune==wrong,"a wrong rune is refused and the hero keeps the activator");
             yield return Capture("05b-wrong.png");
-            int other=Enumerable.Range(0,8).First(i=>i!=next && S.Step(i)!=0);
-            Give(S.Rune(other),true);
+            int other=Enumerable.Range(0,8).First(i=>i!=next && S.Song.Step(i)!=0);
+            Give(S.Song.Rune(other),true);
             Stand(KaraxArena.Projection(S,other,Now));yield return Hold(.3f);Stand(KaraxArena.Projection(S,other,Now));yield return Hold(.1f);
             boss.KaraxDeposit(player,other);yield return Hold(.2f);
-            Check(S.Lit==0 && player.KaraxHeld.Activator,"a planet out of order refuses the activator");
+            Check(S.Song.Lit==0 && player.KaraxHeld.Activator,"a planet out of order refuses the activator");
             // Scattering.
             boss.KaraxScatter(player);yield return Hold(.1f);
             Check(player.KaraxHeld.Empty,"G scatters the activator");
 
+            if(!Environment.GetCommandLineArgs().Contains("-karax-short")) { yield return Acts();yield return Duel(); }
+            boss.ReviewPhase(1);yield return Hold(.2f);
+            Check(S.Song.Count==2 && S.Song.Lit==0,"phase 1 again");
+            boss.KaraxMotes.Clear();
+
             // Light the melody.
             yield return LightAll("06-lit.png");
             yield return Until(()=>S.Mode==KaraxMode.Rally,"the last planet opens the window",4);
+            boss.ReviewQuiet(false);
             yield return Hold(.2f);
             Check(Summons(true).Length==0 && boss.KaraxMotes.Count==0,"the window sends the minions away");
             // Bait the dash through a lit planet's projection.
@@ -202,7 +206,7 @@ namespace Astral
             yield return Until(()=>S.Mode==KaraxMode.Dash,"the dash");
             yield return Until(()=>S.Mode==KaraxMode.Exposed,"the opening");
             Log("dash bait: planet "+bait+" at "+best.ToString("0.0")+" m, pulse "+S.Pulse);
-            if(S.Pulse==2) Check(S.ExposedUntil-S.ModeAt>KaraxArena.ExposedTime+1,"a pulse makes the opening longer");
+            if(S.Pulse==2) Check(S.ExposedUntil-S.ModeAt>KaraxCombos.Open(1)+1,"a pulse makes the opening longer");
             yield return Hold(.6f);
             var flank=KaraxArena.Flank(boss.transform,-1);
             FrameLow(flank-boss.transform.right*2f+boss.transform.forward*2,flank,5,2.5f);yield return Capture("08-exposed.png");
@@ -212,45 +216,46 @@ namespace Astral
             boss.TakeDamage(cap);
             Check(Mathf.Abs(boss.Health.Value-cap*.75f)<1,"phase 1 damage stops at 75%");
             yield return Until(()=>S.Phase==2 && S.Mode==KaraxMode.Gather,"phase 2 begins",15);
-            Check(S.Count==4 && S.Lit==0 && S.Revealed==0 && player.KaraxHeld.Empty,"phase 2: four planets, a new melody, carries reset");
+            Check(S.Song.Count==4 && S.Song.Lit==0 && S.Revealed==0 && player.KaraxHeld.Empty,"phase 2: four planets, a new melody, carries reset");
 
             // Phase 2: let the whole window run out; the same melody comes back.
-            uint order=S.Order;
+            uint order=S.Song.Order;
             yield return Until(()=>Summons().Length>0,"phase 2 minions");
             Summons()[0].TakeDamage(1e5f,player);
             yield return LightAll();
             yield return Until(()=>S.Mode==KaraxMode.Swing,"phase 2 window");
             Stand(boss.transform.position+boss.transform.right*14);
+            yield return Until(()=>S.Series==2 && S.Chain==1,"two dashes in a row in the last attack",60);
             yield return Until(()=>S.Mode==KaraxMode.Closing,"three attacks run out",60);
             yield return Until(()=>S.Mode==KaraxMode.Gather,"back to gathering",15);
-            Check(S.Phase==2 && S.Order==order && S.Lit==0 && S.Revealed==1 && S.Attempt==1,"without the quarter the same melody comes back");
+            Check(S.Phase==2 && S.Song.Order==order && S.Song.Lit==KaraxCombos.Kept(S.Song.Count,1) && S.Revealed==1 && S.Attempt==1,"without the quarter the same melody comes back, half of it lit");
             Check(Mathf.Abs(boss.Health.Value-cap*.75f)<1,"damage dealt stays (none was dealt)");
             yield return LightAll();
             yield return Until(()=>S.Mode==KaraxMode.Exposed,"phase 2 opening",20);
             boss.TakeDamage(cap);
             Check(Mathf.Abs(boss.Health.Value-cap*.5f)<1,"phase 2 damage stops at 50%");
             yield return Until(()=>S.Phase==3 && S.Mode==KaraxMode.Gather,"phase 3 begins",15);
-            Check(S.Count==6,"phase 3 asks for six planets");
-            yield return Until(()=>Summons().Any(e=>e.Spec.Archetype==EnemyArchetype.KaraxCrystalbearer) || S.WaveAt>0,"phase 3 pressure",20);
+            Check(S.Song.Count==5,"phase 3 asks one hero for five planets");
+            yield return Until(()=>Summons().Any(e=>e.Spec.Archetype==EnemyArchetype.KaraxCrystalbearer) || boss.KaraxStrikeList.Count>0,"phase 3 pressure",20);
             yield return Hold(2);
             Overview();yield return Capture("09-phase3.png");
             yield return LightAll();
             yield return Until(()=>S.Mode==KaraxMode.Exposed,"phase 3 opening",20);
             boss.TakeDamage(cap);
             yield return Until(()=>S.Phase==4 && S.Mode==KaraxMode.Gather,"phase 4 begins",15);
-            Check(S.Count==8,"the last phase sings all eight notes");
+            Check(S.Song.Count==6,"the last phase asks one hero for six planets");
             yield return LightAll();
             yield return Until(()=>S.Mode==KaraxMode.Swing,"phase 4 swing",10);
-            Check(S.BeamCount>0,"beams run between projections in the last phase");
-            for(int i=0;i<S.BeamCount;i++)
-            {
-                KaraxArena.BeamSegment(S,i,S.BeamsUntil,out var a,out var b);
-                Check(KaraxArena.SegmentDistance(S.DashTo,a,b)>4,"beam "+i+" leaves the way to his sides free");
-            }
-            yield return Until(()=>Now>S.BeamsAt+.1,"beams go live",5);
+            KaraxStrike[] Beams() { var list=new System.Collections.Generic.List<KaraxStrike>();foreach(var k in boss.KaraxStrikeList) if(k.Kind==KaraxAct.Beam) list.Add(k);return list.ToArray(); }
+            var beams=Beams();
+            Check(beams.Length>0,"beams run between projections in the last phase");
+            foreach(var k in beams)
+                Check(KaraxArena.SegmentDistance(S.DashTo,KaraxArena.Projection(S,k.A,k.Until),KaraxArena.Projection(S,k.B,k.Until))>4,"a beam leaves the place of the first dash free");
+            yield return Until(()=>Now>beams[0].At+.1,"beams go live",5);
             Overview();yield return Capture("10-beams.png");
-            yield return Until(()=>S.Mode==KaraxMode.Exposed,"phase 4 opening",10);
-            Check(S.BeamCount==0 || Now>S.BeamsUntil,"beams are gone when the shell opens");
+            yield return Until(()=>S.Mode==KaraxMode.Exposed,"phase 4 opening",12);
+            Check(Beams().All(k=>Now>k.Until-.05),"beams are gone when the shell opens");
+            yield return Until(()=>boss.KaraxStrikeList.Count>0,"open, he still strikes",4);
 
             // Death.
             var at=boss.transform.position;
@@ -264,7 +269,7 @@ namespace Astral
             yield return new WaitForSeconds(1.5f);FrameLow(eye,at,0,5);yield return Capture("11-death.png");
             yield return new WaitForSeconds(1.8f);FrameLow(eye,at,0,5);yield return Capture("12-black-hole.png");
             yield return new WaitForSeconds(1.5f);FrameLow(eye,at,0,5);yield return Capture("12b-swallow.png");
-            yield return new WaitForSeconds(.8f);FrameLow(eye,at,0,5);yield return Capture("13-implosion.png");
+            yield return new WaitForSeconds(.75f);FrameLow(eye,at,0,5);yield return Capture("13-implosion.png");yield return new WaitForSeconds(.4f);FrameLow(eye,at,0,5);yield return Capture("14-burnt.png");
             yield return Until(()=>!GameObject.Find("Karax remains") && !GameObject.Find("Karax arena"),"remains and arena clean up",12);
             yield return Until(()=>run.Remaining.Value==0,"the site is cleared",5);
             Check(errors==0,"no errors or exceptions in the log / "+firstError);

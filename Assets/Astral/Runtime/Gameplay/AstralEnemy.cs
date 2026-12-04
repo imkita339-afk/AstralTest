@@ -71,7 +71,7 @@ namespace Astral
         // Shots that gather on the body during the windup (EnemyLobVfx): the spore bomb and the beetle's acid.
         internal bool GathersShot => Lobs || Spec.Archetype==EnemyArchetype.InfectedBeetle;
         const int WorldMask=~(1<<2);
-        void Awake() { controller=GetComponent<CharacterController>();KaraxMotes=new NetworkList<KaraxMote>(); }
+        void Awake() { controller=GetComponent<CharacterController>();KaraxMotes=new NetworkList<KaraxMote>();KaraxStrikeList=new NetworkList<KaraxStrike>(); }
         public override void OnNetworkSpawn()
         {
             drillWasHidden=false;wyrmSpeed=0;deathPresented=false;
@@ -649,7 +649,7 @@ namespace Astral
         {
             if(!IsServer || !IsSpawned || Health.Value<=0 || !visibleWeaponContact && DrillHidden) return 0;
             if(IsCibarius && !((amount=CibariusDamage(amount))>0)) return 0;
-            if(IsKarax && !((amount=KaraxDamage(amount))>0)) return 0;
+            if(IsKarax && !((amount=KaraxDamage(amount,source ? source : credit))>0)) return 0;
             bool covered=false;
             if(IsAnomaly && !((amount=AnomalyDamage(amount,source ? source : credit,attackOrigin,out covered))>0)) return 0;
             bool guarded=source && Spec.Role==EnemyRole.Warden && !Telegraph.Value &&
