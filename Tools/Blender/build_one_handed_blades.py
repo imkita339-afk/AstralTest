@@ -359,6 +359,16 @@ def scabbard(model):
     mouth = [shell(0,True),oval(0,.080,.046),oval(.005,.082,.048),
              oval(.023,.082,.048),oval(.028,.077,.044)]
     model.loft(mouth,GOLD,caps=False,smooth=True)
+    # Two leather loops and their short belt tabs suspend the saya at the left hip.
+    # Blender -X points into the coat; the bands wrap the lacquer without crossing the bore.
+    for z in (.105, .205):
+        model.loft([oval(z+dz, .079+lift, .044+lift, curve(z/(TIP-SEAT)))
+                    for dz,lift in ((0,0),(.004,.004),(.033,.004),(.037,0))], LEATHER, caps=False, smooth=True)
+        rings = []
+        for x, y, shift in ((-.056,-.018,0),(-.081,-.033,0),(-.132,-.068,.012)):
+            rings.append([(x,y+dy,z+shift+along) for dy,along in
+                          ((-.006,0),(-.006,.037),(.006,.037),(.006,0))])
+        model.loft(rings, LEATHER)
     for z, width in ((.285,.022),(1.200,.019)):
         rings = []
         for dz, lift in ((0,0),(.003,.003),(width-.003,.003),(width,0)):

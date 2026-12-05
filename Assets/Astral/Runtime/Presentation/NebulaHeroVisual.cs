@@ -207,11 +207,13 @@ namespace Astral
             PoseHead(ref pose);
             PoseHands(ref pose,flinch);
             PoseRobe(ref pose,flinch);
+            handGrip[0]=handGrip[1]=Grip.Free;
             TickHammerPresentation(time);
             TickSwordPresentation();
             TickFirearmPresentation();
             TickBowPresentation();
             TickImprintPresentation(time);
+            PoseFingers(ref pose);
             float spacing=Appearance.TrailSpacing*(1+Mathf.Clamp01(speed/12)*Appearance.TrailStretch);
             motionTrail.Tick(bodyRoot.position,transform.forward,measuredVelocity,spacing,Appearance.TrailSoftness,deltaTime);
             for(int i=0;i<wisps.Length;i++)

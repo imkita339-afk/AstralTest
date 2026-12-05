@@ -14,6 +14,9 @@ namespace Astral
         readonly List<ShadowRig> shadows=new List<ShadowRig>();
         readonly SwingEdgeTracker swordEdge=new SwingEdgeTracker();
         int lungeShown=int.MinValue,lungeTipShown=int.MinValue;
+        // Robe mesh units from its collar. The two leather loops sit against its left waist.
+        static readonly Vector3 HipSocket=new Vector3(-.222f,-.152f,.092f);
+        static readonly Quaternion HipSheathRotation=new BladePose(Vector3.zero,new Vector3(-.085f,-.255f,-1),Vector3.right).Rotation;
 
         sealed class ShadowRig
         {
@@ -89,15 +92,23 @@ namespace Astral
                 }
                 foot+=SwordMotion.ChestOffset(facing);
                 bodyRoot.position+=Vector3.down*(Crouch(stroke,phase)*weight);
-                hands[0].position=Vector3.Lerp(hands[0].position,foot+facing*OffHand(stroke,pose,tier>=2,phase),weight);
+                hands[0].position=Vector3.Lerp(hands[0].position,foot+facing*OffHand(stroke,pose,phase),weight);
             }
             else foot+=Vector3.up*bodyRoot.localPosition.y;
 
             Transform weapon=tier>=2 ? katana : straightSword;
             if(tier>=3 && shadowKatana) weapon=shadowKatana;
-            SetBladePose(weapon,foot,facing,pose);
-            hands[1].position=weapon.position;
-            if(tier>=2) SetBladePose(scabbard,foot,facing,SwordMotion.Scabbard);
+            if(tier>=2)
+            {
+                var mount=robe ? robe : bodyRoot;
+                scabbard.SetPositionAndRotation(mount.TransformPoint(robe ? HipSocket : new Vector3(-.36f,-.26f,.15f)),mount.rotation*HipSheathRotation);
+                pose=MountedBlade(stroke,phase,spec,foot,facing,scabbard,pose);
+                float brace=BraceWeight(stroke,phase);
+                if(brace>0) GripHand(0,scabbard.TransformPoint(Vector3.up*.085f),-scabbard.up,-scabbard.right,Grip.Handle,brace);
+            }
+            if(busy) SetBladePose(weapon,foot,facing,pose);
+            else weapon.SetPositionAndRotation(bodyRoot.TransformPoint(pose.Grip-Vector3.up*RootHeight),bodyRoot.rotation*pose.Rotation);
+            GripHand(1,weapon.position,weapon.up,weapon.right,Grip.Handle);
             Vector3 effectOrigin=stroke.Action==SwordAction.Thrust ? stroke.Origin+SwordMotion.ChestOffset(facing) : foot;
             bladeSweep.Draw(stroke,now,tier,spec.Range,spec.Arc,effectOrigin,facing,false,reduced,visibility);
             PresentSwordMotion(stroke,phase,tier,weapon,spec.Range,visibility);
@@ -162,13 +173,28 @@ namespace Astral
             return Quaternion.Euler(Mathf.Lerp(8,16,draw),Mathf.Lerp(-17,13,draw),Mathf.Lerp(-5,4,draw));
         }
 
-        static Vector3 OffHand(SwordStroke stroke,BladePose pose,bool curved,float phase)
+        static Vector3 OffHand(SwordStroke stroke,BladePose pose,float phase)
         {
             if(stroke.Action==SwordAction.Slash)
                 return new Vector3(-.79f,.86f-.12f*pose.Axis.y,.13f-.21f*pose.Axis.x);
-            Vector3 brace=curved ? SwordMotion.Mouth+SwordMotion.Scabbard.Axis*.14f : new Vector3(-.71f,.99f,.36f);
+            Vector3 brace=new Vector3(-.71f,.99f,.36f);
             float draw=stroke.Action==SwordAction.Charge ? 0 : Ease(SwordMotion.ThrustStart,SwordMotion.ThrustEnd,phase);
             return Vector3.Lerp(brace,new Vector3(-.78f,.85f,-.30f),draw);
+        }
+
+        static float BraceWeight(SwordStroke stroke,float phase)
+        {
+            if(stroke.Action==SwordAction.Idle || stroke.Action==SwordAction.Charge) return 1;
+            if(stroke.Blink) return (stroke.Combo==0 ? 1 : Ease(0,.12f,phase))*(1-Ease(SwordMotion.ThrustStart,SwordMotion.BlinkPhase,phase))+Ease(.82f,1,phase);
+            return 1-Ease(0,.18f,phase)+Ease(.82f,1,phase);
+        }
+
+        static BladePose MountedBlade(SwordStroke stroke,float phase,SwordAsset spec,Vector3 foot,Quaternion facing,Transform sheath,BladePose pose)
+        {
+            if(stroke.Action!=SwordAction.Charge && !(stroke.Blink && phase<SwordMotion.BlinkPhase)) return pose;
+            var inverse=Quaternion.Inverse(facing);
+            var socket=new BladePose { Grip=inverse*(sheath.position-foot),Rotation=inverse*sheath.rotation };
+            return SwordAttackAnimation.Pose(stroke,phase,true,spec.Range,spec.Arc,socket,sheath.lossyScale.y);
         }
 
         static Transform BladeModel(GameObject prefab,Transform parent)
@@ -228,10 +254,11 @@ namespace Astral
                 float weight=StanceWeight(echo,phase);
                 ghost.Form.localPosition=Vector3.up*(.92f-Crouch(echo,phase)*weight);
                 ghost.Form.localRotation=Quaternion.Slerp(Quaternion.identity,Stance(echo,pose,phase),weight);
+                pose=MountedBlade(echo,phase,spec,foot,facing,ghost.Scabbard,pose);
                 SetBladePose(ghost.Blade,foot,facing,pose);
-                SetBladePose(ghost.Scabbard,foot,facing,SwordMotion.Scabbard);
                 ghost.Hand.position=ghost.Blade.position;
-                ghost.FreeHand.position=foot+facing*OffHand(echo,pose,true,phase);
+                ghost.FreeHand.position=Vector3.Lerp(foot+facing*OffHand(echo,pose,phase),
+                    ghost.Scabbard.TransformPoint(Vector3.up*.085f),BraceWeight(echo,phase));
                 properties.Clear();
                 properties.SetFloat(OpacityId,(.30f+.60f*visibility)*(.58f+.42f*Ease(0,.11f,phase))*(1-.66f*Ease(.82f,1,phase)));
                 properties.SetFloat(PhaseId,reduced ? 0 : phase);
@@ -276,6 +303,8 @@ namespace Astral
             ghost.Blade=BladeModel(spec.ShadowKatanaModel ? spec.ShadowKatanaModel : spec.KatanaModel,ghost.Form);
             if(!spec.ShadowKatanaModel) ShadeKatana(ghost.Blade,true);
             ghost.Scabbard=BladeModel(spec.ScabbardModel,ghost.Form);
+            ghost.Scabbard.localPosition=new Vector3(-.64f,-.20f,.15f);
+            ghost.Scabbard.localRotation=HipSheathRotation;
             ghost.Sweep=SwordStrokeVisual.Create(ghost.Root);
             return ghost;
         }

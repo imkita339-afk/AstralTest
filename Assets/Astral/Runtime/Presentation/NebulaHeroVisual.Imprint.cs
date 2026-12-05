@@ -43,7 +43,7 @@ namespace Astral
             if(!imprintRig)
             {
                 imprintRig=new GameObject("Equipped imprint press").transform;
-                imprintRig.SetParent(transform,false);
+                imprintRig.SetParent(bodyRoot,false);
                 var models=new[]{spec.ImprintModel,spec.ThresholdModel,spec.PassageModel,spec.DecoyModel,spec.MasqueradeModel};
                 for(int i=0;i<models.Length;i++) imprintStages[i]=models[i] ? ImprintModel(models[i],spec.Finish,imprintRig,1) : null;
             }
@@ -64,7 +64,7 @@ namespace Astral
             Vector3 grip=hands[1].position+facing*new Vector3(-.04f,.06f-.32f*stamp,.42f*stamp);
             Quaternion sway=Quaternion.Euler(Mathf.Sin(time*1.9f)*3+78*stamp,90,Mathf.Sin(time*1.3f)*4);
             press.SetPositionAndRotation(grip,facing*sway);
-            hands[1].position=grip;
+            GripHand(1,grip,press.right,press.up,Grip.Handle);
         }
 
         static Transform ImprintModel(GameObject prefab,Material finish,Transform parent,float scale)

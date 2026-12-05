@@ -30,10 +30,10 @@ ROW_SPLIT_Z = 0.29     # top row above
 COLUMN_SPLIT_X = -0.20 # left column below
 # Hand grip centre of every gun on the sheet (Blender X, Z); measured on the side render.
 GUNS = {
-    'Carbine':     dict(top=True,  left=True,  grip=(-0.342, 0.400)),
-    'Singularity': dict(top=True,  left=False, grip=(0.352, 0.405)),
-    'Squall':      dict(top=False, left=True,  grip=(-0.318, 0.072)),
-    'Buckshot':    dict(top=False, left=False, grip=(0.268, 0.160)),
+    'Carbine':     dict(top=True,  left=True,  grip=(-0.342, 0.400), support=[0,.040,.130]),
+    'Singularity': dict(top=True,  left=False, grip=(0.352, 0.405), support=[0,.065,.185]),
+    'Squall':      dict(top=False, left=True,  grip=(-0.318, 0.072), support=[0,.014,.125]),
+    'Buckshot':    dict(top=False, left=False, grip=(0.268, 0.160), support=[0,-.045,.150]),
 }
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -72,7 +72,7 @@ for node in mat.node_tree.nodes:
 mat.name = NAME
 
 spin = Matrix.Rotation(math.radians(90), 4, 'Z')   # barrel -X -> -Y (Unity +Z)
-rig = {'version': 1, 'guns': []}
+rig = {'version': 2, 'guns': []}
 objects = []
 for name, g in GUNS.items():
     obj = source.copy(); obj.data = source.data.copy(); obj.name = obj.data.name = name
@@ -95,7 +95,7 @@ for name, g in GUNS.items():
     # Blender (x, y, z) -> Unity (-x, z, -y)
     unity = lambda p: [round(float(-p[0]), 5), round(float(p[2]), 5), round(float(-p[1]), 5)]
     # JsonUtility reads a list: grip is the origin, Unity +Z is forward.
-    rig['guns'].append({'name': name, 'muzzle': unity(muzzle), 'front': round(float(-lo[1]), 5), 'back': round(float(hi[1]), 5),
+    rig['guns'].append({'name': name, 'support': g['support'], 'muzzle': unity(muzzle), 'front': round(float(-lo[1]), 5), 'back': round(float(hi[1]), 5),
                         'top': round(float(hi[2]), 5), 'bottom': round(float(lo[2]), 5), 'vertices': len(obj.data.vertices)})
     objects.append(obj)
 bpy.data.objects.remove(source)

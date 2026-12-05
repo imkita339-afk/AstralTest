@@ -8,7 +8,7 @@ namespace Astral
     // (Tools/Blender/package_firearms.py): one mesh per gun, origin at the grip, barrel toward +Z.
     public sealed partial class NebulaHeroVisual
     {
-        [Serializable] sealed class FirearmGun { public string name; public float[] muzzle; public float front,back,top,bottom; }
+        [Serializable] sealed class FirearmGun { public string name; public float[] muzzle,support; }
         [Serializable] sealed class FirearmPackage { public int version; public FirearmGun[] guns; }
 
         static readonly string[] GunNames={"Carbine","Singularity","Squall","Buckshot"};
@@ -18,7 +18,7 @@ namespace Astral
         Transform gunHolder;
         readonly Transform[] gunModels=new Transform[4];
         readonly Vector3[] gunMuzzles=new Vector3[4];
-        readonly float[] gunFronts=new float[4];
+        readonly Vector3[] gunSupports=new Vector3[4];
         float gunRecoil,gunRaise;
         int gunShown=-1;
 
@@ -32,14 +32,16 @@ namespace Astral
             gunData=json ? JsonUtility.FromJson<FirearmPackage>(json.text) : null;
             if(!prefab || !gunMaterial || gunData?.guns==null || gunData.guns.Length<4)
             { Debug.LogError("Astral: missing firearm package Resources/Firearms.");return false; }
-            foreach(var name in GunNames) if(!prefab.transform.Find(name)) { Debug.LogError("Astral: firearm package lacks "+name);return false; }
+            foreach(var name in GunNames)
+                if(!prefab.transform.Find(name) || !Array.Exists(gunData.guns,g=>g.name==name && g.muzzle?.Length==3 && g.support?.Length==3))
+                { Debug.LogError("Astral: missing mesh or grip data for "+name);return false; }
             gunPrefab=prefab;return true;
         }
 
         void BuildFirearms()
         {
             gunHolder=new GameObject("Equipped firearm"){layer=2}.transform;
-            gunHolder.SetParent(transform,false);
+            gunHolder.SetParent(bodyRoot,false);
             for(int i=0;i<4;i++)
             {
                 var model=Instantiate(gunPrefab.transform.Find(GunNames[i]).gameObject,gunHolder).transform;
@@ -52,8 +54,9 @@ namespace Astral
                     renderer.sharedMaterials=materials;renderer.shadowCastingMode=ShadowCastingMode.On;
                 }
                 var gun=Array.Find(gunData.guns,g=>g.name==GunNames[i]);
-                gunMuzzles[i]=gun!=null && gun.muzzle!=null && gun.muzzle.Length==3 ? new Vector3(gun.muzzle[0],gun.muzzle[1],gun.muzzle[2])*GunScales[i] : Vector3.forward*.3f*GunScales[i];
-                gunFronts[i]=(gun!=null ? gun.front : .3f)*GunScales[i];
+                gunModels[i]=model;
+                gunMuzzles[i]=V(gun.muzzle)*GunScales[i];
+                gunSupports[i]=V(gun.support)*GunScales[i];
                 model.gameObject.SetActive(false);
             }
         }
@@ -68,7 +71,6 @@ namespace Astral
             int index=(int)Owner.GunModel;
             if(gunShown!=index)
             {
-                for(int i=0;i<4;i++) gunModels[i]=gunModels[i] ? gunModels[i] : gunHolder.Find(GunNames[i]);
                 for(int i=0;i<4;i++) gunModels[i].gameObject.SetActive(i==index);
                 gunShown=index;
             }
@@ -86,21 +88,21 @@ namespace Astral
             Vector3 center=bodyRoot.position;
             // Low ready at the hip, raised to the eye line when aiming or firing.
             Vector3 low=new Vector3(.5f,-.2f,.32f),high=new Vector3(.36f,.12f,.48f);
-            Vector3 grip=center+yaw*Vector3.Lerp(low,high,gunRaise)*scale;
-            Quaternion carry=Quaternion.Slerp(yaw*Quaternion.Euler(14,-8,0),facing,gunRaise);
+            Vector3 grip=Vector3.Lerp(bodyRoot.TransformPoint(low),center+yaw*high*scale,gunRaise);
+            Quaternion carry=Quaternion.Slerp(bodyRoot.rotation*Quaternion.Euler(14,-8,0),facing,gunRaise);
             gunRecoil=Mathf.MoveTowards(gunRecoil,0,dt*7);
             float kick=gunRecoil*gunRecoil;
             grip-=carry*Vector3.forward*(.16f*kick);
             gunHolder.SetPositionAndRotation(grip,carry*Quaternion.Euler(-11*kick,0,0));
-            hands[1].position=grip;
-            hands[0].position=gunHolder.TransformPoint(new Vector3(0,.03f,gunFronts[index]*.48f));
+            GripHand(1,grip,gunHolder.up,gunHolder.right,Grip.Trigger);
+            GripHand(0,gunHolder.TransformPoint(gunSupports[index]),gunHolder.forward,-gunHolder.up,Grip.Support);
         }
         internal void FirearmRecoil(float amount) => gunRecoil=Mathf.Max(gunRecoil,Mathf.Clamp(amount,0,1.6f));
         // Where a shot from this eye point leaves the weapon. A shot from elsewhere (the echo of Шквал) keeps its own origin.
         internal Vector3 FirearmMuzzle(Vector3 eye)
         {
             Vector3 muzzle=eye;
-            if(bowHolder && bowHolder.gameObject.activeInHierarchy) muzzle=bowHolder.TransformPoint(Vector3.forward*.3f);
+            if(bowHolder && bowHolder.gameObject.activeInHierarchy) muzzle=bowArrowRenderer.enabled ? bowArrow.position : bowHolder.position;
             else if(gunHolder && gunHolder.gameObject.activeInHierarchy && gunShown>=0) muzzle=gunHolder.TransformPoint(gunMuzzles[gunShown]);
             return (muzzle-eye).sqrMagnitude>6.5f ? eye : muzzle;
         }

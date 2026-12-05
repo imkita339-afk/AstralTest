@@ -22,6 +22,8 @@ import bpy, bmesh, sys, json, math, shutil
 from pathlib import Path
 import numpy as np
 from mathutils import Vector, Matrix
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hero_glove_shapes import add_finger_shapes
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 SRC_GLB, ROOT = Path(argv[0]), Path(argv[1])
@@ -132,6 +134,8 @@ for name in BUDGET:
     ulo = [-hi2[0], lo2[2], -hi2[1]]; uhi = [-lo2[0], hi2[2], -lo2[1]]
     rig['parts'].append({'name': name, 'pivot': unity(pivot), 'min': [round(float(x), 5) for x in ulo], 'max': [round(float(x), 5) for x in uhi],
                          'tris_before': before, 'tris': len(o.data.polygons), 'open_edges': open_edges(o.data)})
+    if name.startswith('Hand'):
+        add_finger_shapes(o)
     objects.append(o)
 
 bpy.ops.object.select_all(action='DESELECT')
@@ -139,7 +143,7 @@ for o in objects: o.select_set(True)
 bpy.context.view_layer.objects.active = objects[0]
 bpy.ops.export_scene.fbx(filepath=str(ART / f'{NAME}.fbx'), use_selection=True, object_types={'MESH'},
                          apply_unit_scale=True, apply_scale_options='FBX_SCALE_ALL', axis_forward='-Z', axis_up='Y',
-                         bake_space_transform=True, add_leaf_bones=False, bake_anim=False, path_mode='STRIP', embed_textures=False, use_tspace=True)
+                         bake_space_transform=True, use_mesh_modifiers=False, add_leaf_bones=False, bake_anim=False, path_mode='STRIP', embed_textures=False, use_tspace=True)
 (ART / f'{NAME}.rig.json').write_text(json.dumps(rig, indent=1), encoding='utf8')
 shutil.copy2(SRC_GLB, SRC / f'{NAME}_source.glb')
 

@@ -13,7 +13,10 @@ namespace Astral
 
         static float Ease(float a,float b,float phase) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,phase));
 
-        public static BladePose Pose(SwordStroke stroke,float phase,bool katana,float length,float arc)
+        public static BladePose Pose(SwordStroke stroke,float phase,bool katana,float length,float arc) =>
+            Pose(stroke,phase,katana,length,arc,SwordMotion.Scabbard,1);
+
+        internal static BladePose Pose(SwordStroke stroke,float phase,bool katana,float length,float arc,BladePose scabbard,float bladeScale)
         {
             switch(stroke.Action)
             {
@@ -21,10 +24,10 @@ namespace Astral
                     return Slash(stroke.Combo,phase,katana,arc);
                 case SwordAction.Charge:
                     if(!katana) return BladePose.Blend(SwordMotion.Ready,LowGuard,Ease(0,.84f,phase));
-                    if(phase<.40f) return BladePose.Blend(SwordMotion.Ready,Sheathed(length,0),Ease(0,.40f,phase));
-                    return Sheathed(length,Ease(.40f,.96f,phase));
+                    if(phase<.40f) return BladePose.Blend(SwordMotion.Ready,Sheathed(scabbard,length,0,bladeScale),Ease(0,.40f,phase));
+                    return Sheathed(scabbard,length,Ease(.40f,.96f,phase),bladeScale);
                 case SwordAction.Thrust:
-                    if(stroke.Blink) return DrawCut(stroke,phase,length,arc);
+                    if(stroke.Blink) return DrawCut(stroke,phase,length,arc,scabbard,bladeScale);
                     if(phase<SwordMotion.ThrustStart)
                         return BladePose.Blend(LowGuard,ThrustGuard,Ease(0,SwordMotion.ThrustStart,phase));
                     if(stroke.Hit && phase>=stroke.ContactPhase)
@@ -40,10 +43,9 @@ namespace Astral
             }
         }
 
-        static BladePose Sheathed(float length,float insertion)
+        static BladePose Sheathed(BladePose pose,float length,float insertion,float bladeScale)
         {
-            var pose=SwordMotion.Scabbard;
-            pose.Grip-=pose.Axis*Mathf.Lerp(length,SwordMotion.EdgeStart,insertion);
+            pose.Grip-=pose.Axis*(Mathf.Lerp(length,SwordMotion.EdgeStart,insertion)*bladeScale);
             return pose;
         }
 
@@ -86,11 +88,11 @@ namespace Astral
             return new BladePose(grip,axis,edge);
         }
 
-        static BladePose DrawCut(SwordStroke stroke,float phase,float length,float arc)
+        static BladePose DrawCut(SwordStroke stroke,float phase,float length,float arc,BladePose sheath,float bladeScale)
         {
             float blink=SwordMotion.BlinkPhase;
-            var closed=Sheathed(length,1);
-            var cracked=Sheathed(length,.92f);
+            var closed=Sheathed(sheath,length,1,bladeScale);
+            var cracked=Sheathed(sheath,length,.92f,bladeScale);
             if(phase<SwordMotion.ThrustStart)
                 return BladePose.Blend(stroke.Combo==0 ? closed : SwordMotion.Ready,cracked,Ease(0,SwordMotion.ThrustStart,phase));
             // The blade clears the mouth as the silhouette disappears. The exit pose already cuts across the route.

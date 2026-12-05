@@ -18,7 +18,9 @@ namespace Astral
         Transform bowHolder,bowArrow;
         Renderer bowArrowRenderer;
         readonly Transform[] bowModels=new Transform[BowCount];
+        readonly Renderer[] bowLimbs=new Renderer[BowCount];
         readonly Vector3[] bowTops=new Vector3[BowCount],bowBottoms=new Vector3[BowCount];
+        readonly float[] bowFronts=new float[BowCount];
         LineRenderer bowString,bowStringGlow,bowPreview,bowPreviewInner;
         EnemyVfxKit.Halo bowTip;
         WeaponMarkVfx weaponMark;
@@ -49,7 +51,7 @@ namespace Astral
         void BuildBows()
         {
             bowHolder=new GameObject("Equipped bow"){layer=2}.transform;
-            bowHolder.SetParent(transform,false);bowHolder.localScale=Vector3.one*BowScale;
+            bowHolder.SetParent(bodyRoot,false);bowHolder.localScale=Vector3.one*BowScale;
             for(int i=0;i<BowCount;i++)
             {
                 var source=BowModelFor((BowStage)i,out var material);
@@ -64,7 +66,8 @@ namespace Astral
                 }
                 var data=Array.Find(bowData.bows,b=>b.name==source.name);
                 bowTops[i]=new Vector3(data.top[0],data.top[1],data.top[2]);bowBottoms[i]=new Vector3(data.bottom[0],data.bottom[1],data.bottom[2]);
-                bowModels[i]=model;model.gameObject.SetActive(false);
+                bowFronts[i]=data.front;
+                bowModels[i]=model;bowLimbs[i]=model.GetComponentInChildren<MeshRenderer>();model.gameObject.SetActive(false);
             }
             bowString=EnemyVfxKit.Ribbon("Bow string",bowHolder,9);bowString.widthMultiplier=.016f;
             bowStringGlow=EnemyVfxKit.Ribbon("Bow string light",bowHolder,9);bowStringGlow.widthMultiplier=.05f;
@@ -100,17 +103,20 @@ namespace Astral
             Vector3 flat=Vector3.ProjectOnPlane(aim,Vector3.up);
             Quaternion yaw=Quaternion.LookRotation(flat.sqrMagnitude>.001f ? flat : Vector3.forward),facing=Quaternion.LookRotation(aim.sqrMagnitude>.001f ? aim : Vector3.forward,Vector3.up);
             float scale=Appearance.Scale;
-            // Carried at the right side. Both poses are turned toward the reticle: seen exactly from behind, a bow is only a line.
-            Vector3 low=new Vector3(.86f,-.1f,.34f),high=new Vector3(1.02f,.22f,.6f);
-            Vector3 grip=bodyRoot.position+yaw*Vector3.Lerp(low,high,bowRaise)*scale;
-            Quaternion carry=Quaternion.Slerp(yaw*Quaternion.Euler(8,62,-14),facing*Quaternion.Euler(-6,-36,-20),bowRaise);
+            // Carry the bow across the hip. At full draw cant the limbs around the shooting axis.
+            Vector3 low=new Vector3(.53f,-.09f,.27f),high=new Vector3(.43f,.16f,.56f);
+            Vector3 grip=Vector3.Lerp(bodyRoot.TransformPoint(low),bodyRoot.position+yaw*high*scale,bowRaise);
+            Quaternion carry=Quaternion.Slerp(bodyRoot.rotation*Quaternion.Euler(8,62,-14),facing*Quaternion.Euler(0,0,-23),bowRaise);
             grip+=carry*Vector3.forward*(.1f*bowTwang*bowTwang);
             bowHolder.SetPositionAndRotation(grip,carry*Quaternion.Euler(6*bowTwang*Mathf.Sin(Time.time*46),0,0));
-            hands[1].position=grip;
+            float lift=Owner.transform.position.y+.04f-bowLimbs[index].bounds.min.y;
+            if(lift>0) bowHolder.position+=Vector3.up*lift;
+            GripHand(1,bowHolder.position,bowHolder.up,bowHolder.right,Grip.Handle);
 
             Vector3 top=bowTops[index],bottom=bowBottoms[index],rest=Vector3.Lerp(bottom,top,Mathf.InverseLerp(bottom.y,top.y,0));
             // The arrow flies along the axis through the grip.
-            Vector3 nock=new Vector3(0,0,rest.z-BowPull*bowPull*(1-.12f*Mathf.Clamp01(-rest.z)));
+            float travel=BowPull*(1-.12f*Mathf.Clamp01(-rest.z));
+            Vector3 nock=rest-Vector3.forward*(travel*bowPull);
             float shiver=bowTwang*.06f*Mathf.Sin(Time.time*95);
             Color tint=BowRules.Tint(Owner.BowNode.Value);
             for(int i=0;i<9;i++)
@@ -126,8 +132,11 @@ namespace Astral
             bowArrowRenderer.enabled=nocked;
             if(nocked)
             {
-                hands[0].position=bowHolder.TransformPoint(nock);
-                Vector3 tip=nock+Vector3.forward*StarArrow.Length;
+                GripHand(0,bowHolder.TransformPoint(nock),bowHolder.up,-bowHolder.right,Grip.String);
+                // Deep bows need a longer shaft so that its point still clears the riser at full draw.
+                float length=Mathf.Max(StarArrow.Length,bowFronts[index]-rest.z+travel+.10f);
+                Vector3 tip=nock+Vector3.forward*length;
+                bowArrow.localScale=new Vector3(1,1,length/StarArrow.Length);
                 bowArrow.localPosition=tip;bowArrow.localRotation=Quaternion.identity;
                 bool full=draw>=BowRules.FullDraw;
                 float beat=full ? .85f+.25f*Mathf.Sin(Time.time*18) : 1;

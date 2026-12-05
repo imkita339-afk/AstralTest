@@ -20,6 +20,8 @@ namespace Astral
         GripPose lastPose,coastFrom;
 
         public bool Holding { get; private set; }
+        internal Transform HeldModel => model && model.gameObject.activeSelf ? model : null;
+        internal bool HasSupportGrip => offhand;
         public Vector3 MainHand => Holding ? grip.position : emptyLead;
         public Vector3 OtherHand => Holding && offhand ? offhand.position : emptySupport;
         public bool LightDrive { get; private set; }

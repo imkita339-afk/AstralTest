@@ -1,8 +1,9 @@
 {
- "version": 1,
+ "version": 2,
  "guns": [
   {
    "name": "Carbine",
+   "support": [0, 0.040, 0.130],
    "muzzle": [
     -0.00099,
     0.0838,
@@ -16,6 +17,7 @@
   },
   {
    "name": "Singularity",
+   "support": [0, 0.065, 0.185],
    "muzzle": [
     -0.00025,
     0.08386,
@@ -29,6 +31,7 @@
   },
   {
    "name": "Squall",
+   "support": [0, 0.014, 0.125],
    "muzzle": [
     0.00029,
     0.06847,
@@ -42,6 +45,7 @@
   },
   {
    "name": "Buckshot",
+   "support": [0, -0.045, 0.150],
    "muzzle": [
     -0.00012,
     0.00275,

@@ -82,7 +82,7 @@ namespace Astral
             robe=OutfitPiece("Robe",bodyRoot,robeHome);
             for(int i=0;i<2;i++)
             {
-                OutfitPiece("Hand"+i,hands[i],Vector3.zero);
+                BindGlove(i,OutfitPiece("Hand"+i,hands[i],Vector3.zero));
                 OutfitPiece("Foot"+i,feet[i],Vector3.down*SoleBelowFoot);
             }
         }

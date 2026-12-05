@@ -43,7 +43,7 @@ namespace Astral
             }
             if(!popped)
             {
-                popped=true;bodyRoot.gameObject.SetActive(false);if(gunHolder) gunHolder.gameObject.SetActive(false);if(bowHolder) bowHolder.gameObject.SetActive(false);soul.gameObject.SetActive(true);
+                popped=true;bodyRoot.gameObject.SetActive(false);soul.gameObject.SetActive(true);
                 if(wasAlive)
                 {
                     DeathBursts++;
