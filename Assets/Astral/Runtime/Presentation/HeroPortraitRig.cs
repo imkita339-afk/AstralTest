@@ -18,6 +18,9 @@ namespace Astral
             var hero=new GameObject("Hero"){layer=31};hero.transform.SetParent(root.transform,false);hero.transform.localPosition=Vector3.up*.85f;
             Visual=hero.AddComponent<NebulaHeroVisual>();Visual.Preview=true;Visual.Initialize(appearance);
             Visual.enabled=false;
+            // The nebula head glows on its own; the robe, gloves and boots need a key light on the portrait layer.
+            var key=new GameObject("Portrait key light"){hideFlags=HideFlags.HideAndDontSave}.AddComponent<Light>();key.transform.SetParent(root.transform,false);
+            key.type=LightType.Directional;key.intensity=1.15f;key.cullingMask=1<<31;key.shadows=LightShadows.None;key.transform.localRotation=Quaternion.Euler(40,-30,0);
             var cameraObject=new GameObject("Portrait camera"){hideFlags=HideFlags.HideAndDontSave};cameraObject.transform.SetParent(root.transform,false);
             camera=cameraObject.AddComponent<Camera>();camera.enabled=false;camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.clear;
             camera.cullingMask=1<<31;camera.orthographic=true;camera.orthographicSize=1.35f;camera.nearClipPlane=.05f;camera.farClipPlane=15;

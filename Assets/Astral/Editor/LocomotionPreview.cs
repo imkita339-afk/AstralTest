@@ -30,8 +30,8 @@ namespace Astral.Editor
             var ik=root.AddComponent<ProceduralFootIK>();ik.AutomaticUpdate=false;
             var silhouette=hero.transform.Find("Nebula silhouette");
             ik.Initialize(root.transform,catalog.FootIK,new[]{
-                new FootRig{Foot=silhouette.Find("Floating foot 0"),Home=new Vector3(-.25f,.18f,.1f),StepGroup=0},
-                new FootRig{Foot=silhouette.Find("Floating foot 1"),Home=new Vector3(.25f,.18f,.1f),StepGroup=1}});
+                new FootRig{Foot=silhouette.Find("Floating foot 0"),Home=new Vector3(-NebulaHeroVisual.FootSpread,.18f,.1f),StepGroup=0},
+                new FootRig{Foot=silhouette.Find("Floating foot 1"),Home=new Vector3(NebulaHeroVisual.FootSpread,.18f,.1f),StepGroup=1}});
             var effects=root.AddComponent<LocomotionEffects>();effects.Initialize();
             ik.FootPlanted+=(point,normal)=>effects.Step(point,normal,Vector3.forward*7);
             var ps=root.GetComponentInChildren<ParticleSystem>();

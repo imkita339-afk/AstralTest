@@ -21,10 +21,10 @@ namespace Astral
             var visual=actor.GetComponentInChildren<NebulaHeroVisual>();
             var feet=visual.GetComponent<ProceduralFootIK>();
             var root=visual.transform.Find("Nebula silhouette");
-            var dust=root.Find("Stellar dust").GetComponent<ParticleSystem>();
+            var dust=root.Find("Nebula head/Stellar dust").GetComponent<ParticleSystem>();
             var orbit=root.Find("Active planet orbit").GetComponent<Renderer>();
             var stream=root.Find("Nebula stream 2");
-            var eye=root.Find("White eye 0");
+            var eye=root.Find("Nebula head/White eye 0");
             var gameCamera=Camera.main;
             Vector3 runStart=actor.transform.position;
             var catalog=AstralSession.Instance.Catalog;

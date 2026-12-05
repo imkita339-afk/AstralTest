@@ -52,23 +52,27 @@ namespace Astral
             if(!Appearance || !Appearance.BodyMaterial || !Appearance.CloudMaterial || !Appearance.OrbitMaterial || !Appearance.EyeMaterial)
             { Debug.LogError("Astral: hero appearance materials are missing. Run Astral Setup.",this); enabled=false;return; }
             characterMotion=new HeroMotionState(GetInstanceID());properties=new MaterialPropertyBlock();initialized=true;previousPosition=transform.position;previewLayer=gameObject.layer;
-            bodyMesh=CreateBodyMesh();footMesh=CreateBodyMesh(true);currentNebula=Appearance.NebulaColor;currentRim=Appearance.RimColor;
+            bodyMesh=CreateBodyMesh();currentNebula=Appearance.NebulaColor;currentRim=Appearance.RimColor;
             bodyRoot=new GameObject("Nebula silhouette").transform;bodyRoot.SetParent(transform,false);
-            body=Sphere("Living core",bodyRoot,new Vector3(0,.03f,0),new Vector3(1.35f,1.23f,1.21f),Appearance.BodyMaterial,bodies,bodyMesh);
+            // The nebula is the head now: the old body ellipsoid with its eyes, scaled down onto the robe's collar.
+            head=BuildHead();
+            body=Sphere("Living core",head,new Vector3(0,.03f,0),new Vector3(1.35f,1.23f,1.21f),Appearance.BodyMaterial,bodies,bodyMesh);
             coreSkin=body.GetComponent<Renderer>();
             mantle=Sphere("Cloud mantle",body,Vector3.zero,Vector3.one*1.055f,Appearance.CloudMaterial,clouds,bodyMesh).GetComponent<Renderer>();
             outerMist=Sphere("Outer mist",body,Vector3.zero,Vector3.one*1.13f,Appearance.CloudMaterial,clouds,bodyMesh).GetComponent<Renderer>();
             for(int i=0;i<2;i++)
             {
                 float side=i==0 ? -1 : 1;
-                hands[i]=Sphere("Floating hand "+i,bodyRoot,new Vector3(side*.79f,-.12f,.02f),new Vector3(.27f,.27f,.29f),Appearance.BodyMaterial,bodies);
-                Sphere("Hand mist",hands[i],Vector3.zero,Vector3.one*1.18f,Appearance.CloudMaterial,clouds);
-                feet[i]=Sphere("Floating foot "+i,bodyRoot,new Vector3(side*.25f,-.68f,.1f),new Vector3(.3f,.19f,.37f),Appearance.BodyMaterial,bodies,footMesh);
-                Sphere("Foot mist",feet[i],Vector3.zero,Vector3.one*1.15f,Appearance.CloudMaterial,clouds,footMesh);
-                eyes[i]=Sphere("White eye "+i,bodyRoot,new Vector3(side*.19f,.10f,.579f),new Vector3(.145f,.32f,.065f),Appearance.EyeMaterial,null);
+                // Empty anchors: the gloves and boots of the outfit hang under them.
+                hands[i]=new GameObject("Floating hand "+i){layer=previewLayer}.transform;hands[i].SetParent(bodyRoot,false);
+                hands[i].localPosition=new Vector3(side*HandSpread,HandHeight,.02f);
+                feet[i]=new GameObject("Floating foot "+i){layer=previewLayer}.transform;feet[i].SetParent(bodyRoot,false);
+                feet[i].localPosition=new Vector3(side*FootSpread,-.72f,.1f);
+                eyes[i]=Sphere("White eye "+i,head,new Vector3(side*.19f,.10f,.579f),new Vector3(.145f,.32f,.065f),Appearance.EyeMaterial,null);
                 eyes[i].localRotation=Quaternion.Euler(-5,side*10,side*-8);
                 eyeRenderers[i]=eyes[i].GetComponent<Renderer>();
             }
+            BuildOutfit();
             for(int i=0;i<wisps.Length;i++)
                 wisps[i]=Sphere("Nebula stream "+i,bodyRoot,new Vector3(0,.1f,-.4f-i*.22f),Vector3.one,Appearance.CloudMaterial,clouds);
             motionTrail=new WorldSpaceMotionTrail();
@@ -77,7 +81,7 @@ namespace Astral
                 inventoryHud=AstralSession.Instance.GetComponent<AstralHUD>();
                 var catalog=AstralSession.Instance.Catalog;
                 footIK=gameObject.AddComponent<ProceduralFootIK>();footIK.AutomaticUpdate=false;
-                footIK.Initialize(Owner.transform,catalog.FootIK,new[]{new FootRig{Foot=feet[0],Home=new Vector3(-.25f,.18f,.1f),StepGroup=0},new FootRig{Foot=feet[1],Home=new Vector3(.25f,.18f,.1f),StepGroup=1}});
+                footIK.Initialize(Owner.transform,catalog.FootIK,new[]{new FootRig{Foot=feet[0],Home=new Vector3(-FootSpread,.18f,.1f),StepGroup=0},new FootRig{Foot=feet[1],Home=new Vector3(FootSpread,.18f,.1f),StepGroup=1}});
                 movementEffects=Owner.gameObject.AddComponent<LocomotionEffects>();movementEffects.Initialize();footIK.FootPlanted+=OnFootPlant;
                 motor=Owner.Motor;
                 if(motor) { motor.Jumped+=OnJump;motor.Landed+=OnLand;motor.Dashed+=OnDash; }
@@ -87,9 +91,10 @@ namespace Astral
             orbitObject.AddComponent<MeshFilter>().sharedMesh=orbitMesh;
             planetOrbit=orbitObject.AddComponent<MeshRenderer>();planetOrbit.sharedMaterial=Appearance.OrbitMaterial;
             planetOrbit.shadowCastingMode=ShadowCastingMode.Off;planetOrbit.receiveShadows=false;
-            var dustObject=new GameObject("Stellar dust"){layer=previewLayer};dustObject.transform.SetParent(bodyRoot,false);
+            var dustObject=new GameObject("Stellar dust"){layer=previewLayer};dustObject.transform.SetParent(head,false);
             dust=dustObject.AddComponent<ParticleSystem>();dust.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
             var main=dust.main;main.loop=false;main.playOnAwake=false;main.startSpeed=0;main.maxParticles=320;main.simulationSpace=ParticleSystemSimulationSpace.Local;
+            main.scalingMode=ParticleSystemScalingMode.Hierarchy;
             var emission=dust.emission;emission.enabled=false;var shape=dust.shape;shape.enabled=false;
             var renderer=dust.GetComponent<ParticleSystemRenderer>();renderer.sharedMaterial=CosmicVisuals.Particles;renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
             dust.Play();
@@ -192,12 +197,14 @@ namespace Astral
                 eyes[i].localRotation=Quaternion.Euler(-7+characterMotion.Hands*7,side*13,-10+side*3+side*run*12+characterMotion.Gaze*7);
                 properties.Clear();properties.SetColor(ColorId,Appearance.EyeColor);eyeRenderers[i].SetPropertyBlock(properties);
                 float swing=side*Mathf.Cos(gait-.30f)*walk;
-                hands[i].localPosition=new Vector3(side*(.845f+Mathf.Sin(time*2+i)*.022f),-.16f+Mathf.Sin(time*2.4f+i*2)*.038f+swing*.047f,.01f-run*.12f+swing*.23f);
+                hands[i].localPosition=new Vector3(side*(HandSpread+Mathf.Sin(time*2+i)*.022f),HandHeight+Mathf.Sin(time*2.4f+i*2)*.038f+swing*.047f,.01f-run*.12f+swing*.23f);
                 hands[i].localPosition+=new Vector3(-side*characterMotion.Hands*.24f,characterMotion.Hands*.3f,characterMotion.Hands*.25f);
                 hands[i].localPosition+=new Vector3(-side*.18f,.12f,.06f)*flinch;
                 if(!footIK)
-                    feet[i].localPosition=airborne ? new Vector3(side*.27f,-.62f,-.08f) : new Vector3(side*(.26f+walk*.026f),-.72f+Mathf.Max(0,side*Mathf.Sin(gait))*walk*.12f,.10f-swing*.20f);
+                    feet[i].localPosition=airborne ? new Vector3(side*FootSpread,-.62f,-.08f) : new Vector3(side*(FootSpread+walk*.02f),-.72f+Mathf.Max(0,side*Mathf.Sin(gait))*walk*.12f,.10f-swing*.20f);
             }
+            PoseGloves(time,walk,gait);
+            TickOutfit(time,run,landingSquash,stepSquash,flinch);
             TickHammerPresentation(time);
             TickSwordPresentation();
             TickFirearmPresentation();
@@ -211,9 +218,10 @@ namespace Astral
                 if(!active) continue;
                 int index=3+i*3;Vector3 point=motionTrail[index];Vector3 tangent=motionTrail[index-2]-motionTrail[index];
                 float taper=1-i*.19f;
-                wisps[i].position=Vector3.Lerp(bodyRoot.position,point,run)+Vector3.up*(.10f+(1-taper)*.32f+Mathf.Sin(time*2-i*.6f)*.055f);
+                wisps[i].position=Vector3.Lerp(head.position,point,run)+Vector3.up*((1-taper)*.2f+Mathf.Sin(time*2-i*.6f)*.055f);
                 if(tangent.sqrMagnitude>.001f) wisps[i].rotation=Quaternion.LookRotation(tangent,Vector3.up);
-                wisps[i].localScale=new Vector3(.58f*run*taper,.31f*run*taper,(.48f+spacing*3)*run);
+                // The streams leave the head, so they are cut to its size.
+                wisps[i].localScale=new Vector3(.58f*run*taper,.31f*run*taper,(.48f+spacing*3)*run)*.62f;
             }
             planetOrbit.enabled=accent.PlanetActive;
             if(accent.PlanetActive)
@@ -228,7 +236,7 @@ namespace Astral
                 bool fastMotion=new Vector2(measuredVelocity.x,measuredVelocity.z).sqrMagnitude>256;
                 bool? grounded=Owner && Owner.IsOwner && motor ? motor.Grounded && !motor.Dashing : fastMotion ? false : (bool?)null;
                 movementEffects.SetTint(Color.Lerp(rim,Appearance.EyeColor,.2f));
-                for(int i=0;i<footIK.Feet.Length;i++) { var home=footIK.Feet[i].Home;home.x=(i==0 ? -1 : 1)*(.26f+walk*.026f);footIK.Feet[i].Home=home; }
+                for(int i=0;i<footIK.Feet.Length;i++) { var home=footIK.Feet[i].Home;home.x=(i==0 ? -1 : 1)*(FootSpread+walk*.02f);footIK.Feet[i].Home=home; }
                 footIK.Tick(deltaTime,measuredVelocity,grounded);
                 bool dashing=Owner && Owner.IsOwner && motor ? motor.Dashing : fastMotion;
                 movementEffects.Motion(bodyRoot.position,DashDirection(),dashing,motor && Owner.IsOwner ? motor.Grounded : Physics.Raycast(Owner.transform.position+Vector3.up*.2f,Vector3.down,.45f,~(1<<2),QueryTriggerInteraction.Ignore));
@@ -294,7 +302,7 @@ namespace Astral
             var camera=Preview ? null : Camera.main;
             if(camera && Vector3.Distance(camera.transform.position,transform.position)>28) count=Mathf.Min(count,50);
             Vector3 across=opening>0 && camera
-                ? bodyRoot.InverseTransformDirection(camera.transform.up*.92f-camera.transform.right*.392f) : Vector3.zero;
+                ? head.InverseTransformDirection(camera.transform.up*.92f-camera.transform.right*.392f) : Vector3.zero;
             for(int i=0;i<count;i++)
             {
                 float y=1-2*((i+.5f)/count),r=Mathf.Sqrt(1-y*y),a=i*2.399963f+time*.06f;
@@ -309,7 +317,8 @@ namespace Astral
                     float displacement=.43f*opening*(1-Mathf.SmoothStep(0,1,Mathf.Abs(side)/.68f));
                     particles[i].position+=across*(Mathf.Sign(side)*displacement);
                 }
-                particles[i].startSize=i%13==0 ? .023f : .013f;
+                // Sizes are in head space (Hierarchy scaling), a bit larger than on the old body to stay visible.
+                particles[i].startSize=i%13==0 ? .034f : .019f;
                 Color tint=i%13==0 ? Appearance.EyeColor : color;tint.a=(i%13==0 ? .72f : .31f)*(.46f+.54f*bank);
                 particles[i].startColor=tint;particles[i].remainingLifetime=1000;particles[i].startLifetime=1000;
             }

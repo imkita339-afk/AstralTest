@@ -70,7 +70,7 @@ namespace Astral.Editor
                     }
                     // Successive MSAA resolves can round a channel to either adjacent 8-bit value.
                     Check(maxChannelDifference<=1,$"Empty and {packedBuild.Fill:P1} field at view {view}, pose {pose}: maximum channel difference {maxChannelDifference}/255");
-                    var bodyRoot=rig.Visual.transform.Find("Nebula silhouette");var body=bodyRoot.Find("Living core");
+                    var bodyRoot=rig.Visual.transform.Find("Nebula silhouette/Nebula head");var body=bodyRoot.Find("Living core");
                     for(int i=0;i<2;i++)
                     {
                         var eye=bodyRoot.Find("White eye "+i);var p=eye.localPosition-body.localPosition;var axes=body.localScale*.5f;
