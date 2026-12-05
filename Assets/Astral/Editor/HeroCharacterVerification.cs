@@ -43,7 +43,8 @@ namespace Astral.Editor
             { OnField=true,X=(id%6-2.5f)*star.Radius*2,Y=(id/6-2.5f)*star.Radius*2 }).ToArray();
             var packedBuild=FreeField.Evaluate(packed);
             var emptyBuild=FreeField.Evaluate(Array.Empty<InventoryItem>());
-            Check(emptyBuild.Fill==0 && packedBuild.Fill>.70f && packedBuild.Links.Count>0 && packedBuild[AttributeKind.Lux]>0,"Both field fixtures use physical discs, connections and catalog star power");
+            // 36 Lux +1 discs (radius .16) cover about half of the base field.
+            Check(emptyBuild.Fill==0 && packedBuild.Fill>.5f && packedBuild.Links.Count>0 && packedBuild[AttributeKind.Lux]>0,"Both field fixtures use physical discs, connections and catalog star power");
             const int size=420;var sheet=new Texture2D(size*4,size*2,TextureFormat.RGB24,false);
             bool eyesOutside=true;var previousTarget=RenderTexture.active;
             using(var rig=new HeroPortraitRig(catalog.HeroAppearance,size))

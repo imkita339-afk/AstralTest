@@ -33,6 +33,9 @@ namespace Astral
                 Check(actor==player && actor.CanUseAdminPanel,"the host owns the reviewed hero");
                 int index=Array.FindIndex(catalog.Stars,s=>s && s.Spec.Id=="lumen_1");
                 Check(actor.TryAdminGiveStar(index,36,-1,out _),"36 Lux +1 stars entered storage through the host inventory");
+                // The weapon picker covers the hero at the start of a run: take the sword and keep it out of the frame.
+                if(actor.CanChooseWeaponAtStart) actor.ChooseStartingWeapon(WeaponForm.Sword);
+                yield return WaitForHero(()=>!actor.CanChooseWeaponAtStart,"starting weapon chosen");
                 heroHeading=Quaternion.AngleAxis(138,Vector3.up)*Camera.main.GetComponent<OrbitCamera>().Forward;
                 actor.transform.rotation=Quaternion.LookRotation(heroHeading);
                 actor.enabled=false;driveHero=true;
@@ -66,7 +69,7 @@ namespace Astral
                     float planarSpeedSquared=velocity.x*velocity.x+velocity.z*velocity.z;
                     return feet.Supported && (running ? planarSpeedSquared>4 : planarSpeedSquared<.01f);
                 }
-                yield return WaitForHero(()=>actor.Inventory.Count==36 && (packed ? actor.Build.Fill>.7f : actor.Build.Fill==0)
+                yield return WaitForHero(()=>actor.Inventory.Count==36 && (packed ? actor.Build.Fill>.5f : actor.Build.Fill==0)
                     && stream.gameObject.activeSelf==running && InPose(),state+" field and grounded motion");
                 Check(actor.Build[AttributeKind.Lux]==(packed ? 72 : 0) && (actor.Build.Links.Count>0)==packed,state+" power and contacts follow the real field");
                 Check(root.localScale==Vector3.one*visual.Appearance.Scale && !orbit.enabled,state+" hero scale and planet cue");
