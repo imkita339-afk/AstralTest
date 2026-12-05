@@ -10,7 +10,7 @@ namespace Astral
 {
     internal sealed partial class HudVerification
     {
-        bool heroReview,driveHero,heroRunning;
+        bool heroReview,driveHero,heroRunning,requestDash;
         Vector3 heroHeading;
 
         IEnumerator ReviewHero()
@@ -18,6 +18,11 @@ namespace Astral
             // The observer inspects the very same network object through its replicated field.
             yield return WaitForHero(()=>RunDirector.Players.Count()==2,"both players spawned");
             var actor=RunDirector.Players.Single(p=>p.IsOwnedByServer);
+            var companion=RunDirector.Players.Single(p=>p!=actor);
+            var companionFeet=companion.GetComponentInChildren<ProceduralFootIK>();
+            // Sample the join before waiting for motion or a network correction.
+            float clearance=GroundClearance(companionFeet);
+            Check(Mathf.Abs(clearance)<=.08f,$"Joining hero spawns on the floor ({clearance:F3} m)");
             var visual=actor.GetComponentInChildren<NebulaHeroVisual>();
             var feet=visual.GetComponent<ProceduralFootIK>();
             var root=visual.transform.Find("Nebula silhouette");
@@ -75,6 +80,9 @@ namespace Astral
                 Check(root.localScale==Vector3.one*visual.Appearance.Scale && !orbit.enabled,state+" hero scale and planet cue");
                 if(restDust<0) restDust=dust.particleCount;
                 Check(restDust>0 && dust.particleCount==restDust,state+" constant stellar dust count "+restDust);
+                clearance=GroundClearance(companionFeet);
+                Check(companionFeet.Supported && Mathf.Abs(clearance)<=.08f,
+                    $"{state} joining hero stands on the floor ({clearance:F3} m)");
                 Debug.Log($"HERO FIELD {state} id={actor.NetworkObjectId} fill={actor.Build.Fill:F4} links={actor.Build.Links.Count} scale={root.localScale.x:F3} grounded={feet.Supported} velocity={feet.Velocity}");
                 if(client) File.WriteAllText(observed,"ok");
                 else
@@ -87,16 +95,58 @@ namespace Astral
                     yield return WaitForHero(()=>File.Exists(observed),state+" remote confirmation");
                 }
             }
+            heroRunning=false;
+            string dashReady=Path.Combine(shared,"StandingDash.ready");
+            string dashSeen=Path.Combine(shared,"StandingDash.seen");
+            yield return WaitForHero(()=>feet.Supported && feet.Velocity.sqrMagnitude<.04f && !stream.gameObject.activeSelf,"rest before the standing dash");
+            var renderedFrame=new WaitForEndOfFrame();
+            if(client)
+            {
+                File.WriteAllText(dashReady,"ready");
+                float deadline=Time.realtimeSinceStartup+15;
+                while(Get<float>(visual,"dashBlend")<=.1f && Time.realtimeSinceStartup<deadline) yield return renderedFrame;
+                Check(Get<float>(visual,"dashBlend")>.1f,"Observer sees the standing dash pose");
+                File.WriteAllText(dashSeen,"ok");
+            }
+            else
+            {
+                yield return WaitForHero(()=>File.Exists(dashReady),"observer ready for the standing dash");
+                // Dash back down the stretch both players just saw the host run through.
+                actor.transform.rotation=Quaternion.LookRotation(-heroHeading);
+                requestDash=true;
+                float peak=0;
+                int dashFrames=0;
+                do
+                {
+                    yield return renderedFrame;
+                    if(actor.Motor.Dashing)
+                    {
+                        dashFrames++;
+                        peak=Mathf.Max(peak,Get<float>(visual,"dashBlend"));
+                    }
+                } while(requestDash || actor.Motor.Dashing);
+                Check(peak>.1f,$"Standing dash enters its pose while the motor is dashing ({dashFrames} frames, blend {peak:F2})");
+                yield return WaitForHero(()=>File.Exists(dashSeen),"observer saw the standing dash");
+                player.enabled=true;
+            }
             driveHero=false;
-            if(!client) player.enabled=true;
             Finish();
+        }
+
+        static float GroundClearance(ProceduralFootIK feet)
+        {
+            const float lift=.25f;
+            Vector3 from=feet.Root.position+Vector3.up*lift;
+            return Physics.Raycast(from,Vector3.down,out var hit,3,feet.Profile.GroundMask,QueryTriggerInteraction.Ignore)
+                ? hit.distance-lift : float.PositiveInfinity;
         }
 
         void DriveHero()
         {
             var catalog=AstralSession.Instance.Catalog;
-            player.Motor.Tick(new MotorInput{Move=heroRunning ? heroHeading : Vector3.zero,Sprint=heroRunning},
+            player.Motor.Tick(new MotorInput{Move=heroRunning ? heroHeading : Vector3.zero,Sprint=heroRunning,DashPressed=requestDash},
                 catalog.MoveSpeed,catalog.SprintMultiplier,catalog.JumpHeight,catalog.DashSpeed,catalog.DashCooldown,Time.deltaTime);
+            requestDash=false;
         }
 
         IEnumerator WaitForHero(Func<bool> ready,string label)

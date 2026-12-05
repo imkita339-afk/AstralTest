@@ -72,7 +72,11 @@ namespace Astral
         {
             response.Approved=Manager.ConnectedClientsIds.Count<4;
             response.CreatePlayerObject=response.Approved;
-            response.Position=RunDirector.Instance && RunDirector.Instance.IsSpawned ? SectorWorld.Instance.SurfacePoint(RunDirector.Instance.SafePosition+Vector3.right*(request.ClientNetworkId%4)*1.5f,2) : new Vector3((request.ClientNetworkId%4)*2,3,0);
+            var run=RunDirector.Instance;
+            // Publish a grounded position even before the joining owner sends its first movement tick.
+            response.Position=run && run.IsSpawned && SectorWorld.Instance && SectorWorld.Instance.Layout!=null
+                ? run.PlayerSpawnPosition(request.ClientNetworkId,1.5f)
+                : new Vector3((request.ClientNetworkId%4)*2,3,0);
             response.Rotation=Quaternion.identity;
             response.Reason="Экспедиция уже заполнена (4 игрока).";
         }

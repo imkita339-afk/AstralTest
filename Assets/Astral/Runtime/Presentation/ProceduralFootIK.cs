@@ -69,7 +69,10 @@ namespace Astral
             Supported=grounded ?? RootSupported(velocity);
             float planarSpeed=new Vector2(velocity.x,velocity.z).magnitude;
             Vector3 travelDirection=planarSpeed>.1f ? new Vector3(velocity.x,0,velocity.z)/planarSpeed : Vector3.zero;
-            float duration=Mathf.Clamp(Profile.StepDuration/(1+planarSpeed*.06f),.09f,.3f);
+            // Quicker steps at speed: a swing never lasts longer than the body needs to cover one full stride,
+            // so a small character patters instead of stretching its feet far behind it.
+            float longest=planarSpeed>.1f ? 2*Profile.MaximumReach*.78f/planarSpeed : 1;
+            float duration=Mathf.Clamp(Mathf.Min(Profile.StepDuration/(1+planarSpeed*.06f),longest),.085f,.3f);
             // A stance lasts one swing of the opposite foot. Match its travel with half a stride
             // on either side of the body, instead of chasing a target left behind in world space.
             float strideReach=Mathf.Clamp(Mathf.Max(Profile.StepDistance,planarSpeed*duration*.5f),Profile.StepDistance,Profile.MaximumReach*.78f);
@@ -157,7 +160,7 @@ namespace Astral
                 }
             }
         }
-        bool RootSupported(Vector3 velocity)
+        internal bool RootSupported(Vector3 velocity)
         {
             return velocity.y<.8f && Physics.Raycast(Root.position+Vector3.up*.25f,Vector3.down,.5f,Profile.GroundMask,QueryTriggerInteraction.Ignore);
         }

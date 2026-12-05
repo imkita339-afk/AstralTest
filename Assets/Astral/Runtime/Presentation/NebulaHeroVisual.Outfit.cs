@@ -18,8 +18,8 @@ namespace Astral
         const float RootHeight=.92f;
         // Nebula head: its width in world units and how far its lower edge sinks into the collar.
         const float HeadWidth=.74f,HeadSink=.035f;
-        // Idle hands: distance from the axis and height relative to the silhouette root.
-        const float HandSpread=.73f,HandHeight=-.13f;
+        // Resting gloves hang just outside the robe at waist height (relative to the silhouette root).
+        const float HandSpread=.56f,HandHeight=-.27f;
         // Boots: distance from the axis; the sole floats a little under the Foot IK point.
         public const float FootSpread=.2f;
         const float SoleBelowFoot=.09f;
@@ -56,7 +56,7 @@ namespace Astral
             float collar=LoadOutfit() ? (V(Part("Robe").pivot).y*OutfitScale-RootHeight) : -.02f;
             // Rest height of the body ellipsoid is 1.17 (see Tick); its centre is .03 above the head root.
             float centre=collar-HeadSink+1.17f*headScale*.5f;
-            root.localPosition=new Vector3(0,centre-.03f*headScale,0);root.localScale=Vector3.one*headScale;
+            root.localPosition=headHome=new Vector3(0,centre-.03f*headScale,0);root.localScale=Vector3.one*headScale;
             return root;
         }
 
@@ -84,27 +84,6 @@ namespace Astral
             {
                 OutfitPiece("Hand"+i,hands[i],Vector3.zero);
                 OutfitPiece("Foot"+i,feet[i],Vector3.down*SoleBelowFoot);
-            }
-        }
-
-        // The robe breathes and squashes with the body under the head; the cape lifts a little on the run.
-        void TickOutfit(float time,float run,float landing,float step,float flinch)
-        {
-            if(!robe) return;
-            float squash=landing*.6f+step*.25f+flinch*.5f;
-            robe.localScale=Vector3.Scale(Vector3.one*OutfitScale,new Vector3(1+.06f*squash+Mathf.Sin(time*1.8f)*.006f,1-.1f*squash+jumpStretch*.05f,1+.06f*squash+run*.04f));
-            robe.localPosition=robeHome+Vector3.down*(.03f*squash);
-            robe.localRotation=Quaternion.Euler(-run*5,0,Mathf.Sin(time*1.4f+.6f)*.8f);
-        }
-
-        // Relaxed gloves: fingers dip toward the ground at rest and swing with the hand.
-        void PoseGloves(float time,float walk,float gait)
-        {
-            for(int i=0;i<2;i++)
-            {
-                float side=i==0 ? -1 : 1;
-                float swing=Mathf.Cos(gait-.3f)*walk*side;
-                hands[i].localRotation=Quaternion.Euler(-swing*25+characterMotion.Hands*-35,-side*characterMotion.Hands*50,side*(-22+Mathf.Sin(time*1.7f+i)*4));
             }
         }
     }

@@ -67,7 +67,7 @@ namespace Astral
             var first=new RunFloorState{RunSeed=runSeed,Stage=0,LocalFloor=1,Biome=choices[index].Id,Mode=mode,Revision=Floor.Value.Revision+1};
             AssignZone(ref first,first);
             PublishFloor(first);
-            foreach(var p in Players) { p.PendingReward.Value=0;p.ResetRunEconomy();p.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(new Vector3((p.OwnerClientId%4)*2,0,0),3)); }
+            foreach(var p in Players) { p.PendingReward.Value=0;p.ResetRunEconomy();p.TeleportOwnerClientRpc(PlayerSpawnPosition(p.OwnerClientId,2)); }
         }
         // Quick start (-astralBoss [karax|anomalies]): the last floor of a mycelium stage (Cibarius), of a star cemetery stage (Karax)
         // or of a waste chute stage (the three anomalies).
@@ -225,7 +225,15 @@ namespace Astral
             Remaining.Value=count;
             Phase.Value=RunPhase.Combat;
         }
-        public Vector3 SafePosition => SectorWorld.Instance.Position(ActiveEncounters.Value!=0 ? ActiveRoom.Value : 0)+Vector3.up*2;
+        int SafeRoom => ActiveEncounters.Value!=0 ? ActiveRoom.Value : 0;
+        public Vector3 SafePosition => SectorWorld.Instance.Position(SafeRoom)+Vector3.up*2;
+
+        internal Vector3 PlayerSpawnPosition(ulong clientId,float spacing)
+        {
+            var world=SectorWorld.Instance;
+            Vector3 slot=world.Position(SafeRoom)+Vector3.right*((clientId%4)*spacing);
+            return world.FindOpenPoint(SafeRoom,slot,.55f,CharacterMotor.CapsuleSkinWidth);
+        }
         public bool NextSector(AstralPlayer initiator=null)
         {
             if(!IsServer || !initiator || !initiator.IsSpawned || initiator.Health.Value<=0 ||
@@ -258,7 +266,7 @@ namespace Astral
             }
             AssignZone(ref next,Floor.Value);
             next.Revision++;PublishFloor(next);
-            foreach(var p in Players) { p.MergeStarsForFloor();p.TeleportOwnerClientRpc(SectorWorld.Instance.SurfacePoint(new Vector3((p.OwnerClientId%4)*2,0,0),3)); p.Recover(.3f); }
+            foreach(var p in Players) { p.MergeStarsForFloor();p.TeleportOwnerClientRpc(PlayerSpawnPosition(p.OwnerClientId,2)); p.Recover(.3f); }
             return true;
         }
         // Endless mode: the second floor of a stage previews the next biome near its exit; the

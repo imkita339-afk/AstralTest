@@ -21,10 +21,10 @@ MonoBehaviour:
   MaximumGroundAngle: 55
   MaximumFootTilt: 30
   StepDistance: 0.3
-  StepHeight: 0.14
+  StepHeight: 0.12
   StepDuration: 0.2
   VelocityPrediction: 0.065
   AirReturnSpeed: 12
   RotationSpeed: 16
-  MaximumReach: 0.85
+  MaximumReach: 0.62
   DrawGizmos: 0

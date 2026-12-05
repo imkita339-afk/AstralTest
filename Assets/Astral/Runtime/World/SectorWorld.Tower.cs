@@ -118,11 +118,11 @@ namespace Astral
             }
             return result;
         }
-        public Vector3 FindOpenPoint(int room,Vector3 desired,float radius)
+        public Vector3 FindOpenPoint(int room,Vector3 desired,float radius,float clearance=.1f)
         {
             var grid=Navigation(room,radius);
             int cell=NearestCell(desired,grid);
-            return cell<0 ? grid.Center+Vector3.up*.1f : SurfacePoint(grid.Center+CellPoint(cell),.1f);
+            return cell<0 ? grid.Center+Vector3.up*clearance : SurfacePoint(grid.Center+CellPoint(cell),clearance);
         }
         public Vector3 ReachablePoint(Vector3 from,Vector3 target,float radius)
         {

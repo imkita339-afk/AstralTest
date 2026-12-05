@@ -15,11 +15,13 @@ namespace Astral
         void PlayOwnMovement(GameSound sound, float strength = 1)
             => GameplayAudio.Play(sound, NetworkObjectId, transform.position, true, strength);
 
-        // The owner's motor already presented the movement in its input frame.
-        [ClientRpc(Delivery = RpcDelivery.Unreliable)]
+        // The owner already presented the move. Observers use the same cue for its pose and sound.
+        [ClientRpc]
         void RemoteMovementSoundClientRpc(GameSound sound, byte strength)
         {
-            if (!IsOwner) GameplayAudio.Play(sound, NetworkObjectId, transform.position, false, strength / 255f);
+            if (IsOwner) return;
+            if (sound == GameSound.Dash) heroVisual.ObserveDash(Catalog.Movement.DashDuration);
+            GameplayAudio.Play(sound, NetworkObjectId, transform.position, false, strength / 255f);
         }
 
         void OnLocalLanding(float speed)

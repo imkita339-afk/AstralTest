@@ -51,7 +51,9 @@ namespace Astral.Editor
             if(!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             string previousScene=EditorSceneManager.GetActiveScene().path;
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
-            results.Clear();garbage.Clear();movement=ScriptableObject.CreateInstance<MovementProfile>();feetProfile=ScriptableObject.CreateInstance<FootIKProfile>();garbage.Add(movement);garbage.Add(feetProfile);
+            results.Clear();garbage.Clear();
+            movement=ScriptableObject.CreateInstance<MovementProfile>();garbage.Add(movement);
+            feetProfile=AssetDatabase.LoadAssetAtPath<GameCatalog>(PrototypeSetup.CatalogPath).FootIK;
             try
             {
                 var floor=Box("Verification floor",new Vector3(0,-.5f,0),new Vector3(80,1,80));

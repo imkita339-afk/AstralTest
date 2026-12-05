@@ -7,12 +7,18 @@ namespace Astral
     internal struct ActionPulse
     {
         double began;
+#if UNITY_EDITOR
+        internal static double? OfflineClock;
+        static double Now => OfflineClock ?? Time.timeAsDouble;
+#else
+        static double Now => Time.timeAsDouble;
+#endif
         float peak, duration, hold;
 
         // hold: seconds the pulse stays at its crest (a hit-stop) before the release.
         public void Play(float amplitude, float seconds, float startsIn = 0, float hold = 0)
         {
-            began = Time.timeAsDouble + startsIn;
+            began = Now + startsIn;
             peak = amplitude;
             duration = seconds;
             this.hold = Mathf.Max(0, hold);
@@ -24,7 +30,7 @@ namespace Astral
             {
                 if (duration <= 0) return 0;
                 const float crest = .16f;
-                float elapsed = (float)(Time.timeAsDouble - began);
+                float elapsed = (float)(Now - began);
                 if (elapsed > crest * duration) elapsed = Mathf.Max(crest * duration, elapsed - hold);
                 float t = elapsed / duration;
                 if (t < 0 || t >= 1) return 0;

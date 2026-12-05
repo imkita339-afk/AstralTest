@@ -36,6 +36,7 @@ namespace Astral
         float jumpStretch;
         HeroMotionState characterMotion;
         bool remoteGrounded,remoteDashing;
+        float remoteDashUntil;
         Mesh orbitMesh,bodyMesh,footMesh;
         Color currentNebula,currentRim;
         Vector3 previousPosition;
@@ -80,9 +81,7 @@ namespace Astral
             {
                 inventoryHud=AstralSession.Instance.GetComponent<AstralHUD>();
                 var catalog=AstralSession.Instance.Catalog;
-                footIK=gameObject.AddComponent<ProceduralFootIK>();footIK.AutomaticUpdate=false;
-                footIK.Initialize(Owner.transform,catalog.FootIK,new[]{new FootRig{Foot=feet[0],Home=new Vector3(-FootSpread,.18f,.1f),StepGroup=0},new FootRig{Foot=feet[1],Home=new Vector3(FootSpread,.18f,.1f),StepGroup=1}});
-                movementEffects=Owner.gameObject.AddComponent<LocomotionEffects>();movementEffects.Initialize();footIK.FootPlanted+=OnFootPlant;
+                AttachLocomotion(Owner.transform,catalog.FootIK);
                 motor=Owner.Motor;
                 if(motor) { motor.Jumped+=OnJump;motor.Landed+=OnLand;motor.Dashed+=OnDash; }
             }
@@ -126,26 +125,31 @@ namespace Astral
             if(!initialized) return;
             if(TickDeath(time,deltaTime)) return;
             var accent=Owner && !Preview ? HeroBuildAccent.From(Owner.Build) : PreviewAccent;
-            bool airborne=Preview ? PreviewAirborne : Owner && Owner.IsOwner && motor ? !motor.Grounded : footIK && !footIK.Supported;
-            bool action=Preview ? PreviewAction : Owner && (Time.time-Owner.LastActionTime<.65f || (Owner.IsOwner && motor ? motor.Dashing : remoteDashing));
-            if(Preview) { speed=PreviewSpeed;jumpStretch=airborne ? .6f : 0; }
-            characterMotion.Tick(time,deltaTime,speed,airborne || action);
+            if(Preview) { speed=PreviewSpeed;measuredVelocity=PreviewVelocity; }
+            bool localMotor=!Preview && Owner && Owner.IsOwner && motor;
+            bool dashing=Preview ? PreviewAction && speed>12 : localMotor ? motor.Dashing : Time.time<remoteDashUntil;
+            bool onGround=Preview ? !PreviewAirborne : localMotor ? motor.Grounded
+                : !footIK || !Owner || !Owner.IsSpawned || footIK.RootSupported(measuredVelocity);
+            bool feetFree=!onGround || dashing;
+            bool action=Preview ? PreviewAction : Owner && Time.time-Owner.LastActionTime<.65f;
+            if(Preview && !footIK) jumpStretch=PreviewAirborne ? .6f : 0;
+            characterMotion.Tick(time,deltaTime,speed,feetFree || action);
             float run=Mathf.Clamp01(speed/10);
             float gait=footIK ? footIK.GaitPhase : time*(3+speed*.7f);
-            float walk=airborne ? 0 : Mathf.Clamp01(speed/3);
+            float walk=feetFree ? 0 : Mathf.Clamp01(speed/3);
             bodyRoot.localScale=Vector3.one*Appearance.Scale;
-            bodyRoot.localPosition=Vector3.up*(Mathf.Sin(time*2.1f)*Appearance.BobHeight+Mathf.Cos(gait*2)*walk*.037f);
             float landingSquash=landingCompression.Value;
-            float stepSquash=airborne ? 0 : stepCompression.Value;
-            bodyRoot.localPosition-=Vector3.up*(.035f*stepSquash);
-            jumpStretch=Mathf.MoveTowards(jumpStretch,0,deltaTime*5);
-            body.localScale=new Vector3((1.36f+Mathf.Sin(time*1.8f)*.015f)*(1+landingSquash*.1f-jumpStretch*.035f),(1.17f-run*.065f)*(1-landingSquash*.18f+jumpStretch*.1f),(1.20f+run*.16f)*(1+landingSquash*.1f));
-            body.localScale=Vector3.Scale(body.localScale,new Vector3(1+.021f*stepSquash,1-.047f*stepSquash,1+.021f*stepSquash));
-            bodyRoot.localRotation=Quaternion.Euler(run*13+characterMotion.Hands*8,Mathf.Sin(gait)*walk*3+characterMotion.Gaze*9,Mathf.Sin(time*1.4f)*1.5f+Mathf.Cos(gait)*walk*4+characterMotion.Balance*7);
-            if(Owner && !Preview) ApplyActionPose(airborne,landingSquash);
+            float stepSquash=feetFree ? 0 : stepCompression.Value;
+            jumpStretch=Mathf.MoveTowards(jumpStretch,0,deltaTime*4);
+            var pose=ReadPose(time,deltaTime,run,walk,gait,feetFree,dashing,landingSquash,stepSquash);
+            PoseBody(ref pose);
+            float climb=pose.Rise*pose.Air*.07f;
+            body.localScale=new Vector3((1.36f+Mathf.Sin(time*1.8f)*.015f)*(1+landingSquash*.12f-jumpStretch*.04f-climb*.4f),(1.17f-run*.05f)*(1-landingSquash*.2f+jumpStretch*.11f+climb),(1.20f+run*.12f)*(1+landingSquash*.12f));
+            body.localScale=Vector3.Scale(body.localScale,new Vector3(1+.025f*stepSquash,1-.055f*stepSquash,1+.025f*stepSquash));
+            if(Owner && !Preview || footIK) ApplyActionPose(feetFree,landingSquash);
             float hurt=Owner && !Preview ? Owner.IncomingDamage.Impact(Time.unscaledTime) : 0;
             float flinch=0;
-            if(hurt>0 && !AstralSession.Instance.ReducedEffects)
+            if(hurt>0 && !ReducedEffects)
             {
                 flinch=hurt;
                 Vector3 from=transform.InverseTransformDirection(Owner.IncomingDamage.TowardSource);
@@ -197,14 +201,12 @@ namespace Astral
                 eyes[i].localRotation=Quaternion.Euler(-7+characterMotion.Hands*7,side*13,-10+side*3+side*run*12+characterMotion.Gaze*7);
                 properties.Clear();properties.SetColor(ColorId,Appearance.EyeColor);eyeRenderers[i].SetPropertyBlock(properties);
                 float swing=side*Mathf.Cos(gait-.30f)*walk;
-                hands[i].localPosition=new Vector3(side*(HandSpread+Mathf.Sin(time*2+i)*.022f),HandHeight+Mathf.Sin(time*2.4f+i*2)*.038f+swing*.047f,.01f-run*.12f+swing*.23f);
-                hands[i].localPosition+=new Vector3(-side*characterMotion.Hands*.24f,characterMotion.Hands*.3f,characterMotion.Hands*.25f);
-                hands[i].localPosition+=new Vector3(-side*.18f,.12f,.06f)*flinch;
                 if(!footIK)
-                    feet[i].localPosition=airborne ? new Vector3(side*FootSpread,-.62f,-.08f) : new Vector3(side*(FootSpread+walk*.02f),-.72f+Mathf.Max(0,side*Mathf.Sin(gait))*walk*.12f,.10f-swing*.20f);
+                    feet[i].localPosition=feetFree ? new Vector3(side*FootSpread,-.62f,-.08f) : new Vector3(side*(FootSpread+walk*.02f),-.72f+Mathf.Max(0,side*Mathf.Sin(gait))*walk*.12f,.10f-swing*.20f);
             }
-            PoseGloves(time,walk,gait);
-            TickOutfit(time,run,landingSquash,stepSquash,flinch);
+            PoseHead(ref pose);
+            PoseHands(ref pose,flinch);
+            PoseRobe(ref pose,flinch);
             TickHammerPresentation(time);
             TickSwordPresentation();
             TickFirearmPresentation();
@@ -233,34 +235,51 @@ namespace Astral
             UpdateDust(time,rim,opening);
             if(footIK && deltaTime>0)
             {
-                bool fastMotion=new Vector2(measuredVelocity.x,measuredVelocity.z).sqrMagnitude>256;
-                bool? grounded=Owner && Owner.IsOwner && motor ? motor.Grounded && !motor.Dashing : fastMotion ? false : (bool?)null;
                 movementEffects.SetTint(Color.Lerp(rim,Appearance.EyeColor,.2f));
                 for(int i=0;i<footIK.Feet.Length;i++) { var home=footIK.Feet[i].Home;home.x=(i==0 ? -1 : 1)*(FootSpread+walk*.02f);footIK.Feet[i].Home=home; }
-                footIK.Tick(deltaTime,measuredVelocity,grounded);
-                bool dashing=Owner && Owner.IsOwner && motor ? motor.Dashing : fastMotion;
-                movementEffects.Motion(bodyRoot.position,DashDirection(),dashing,motor && Owner.IsOwner ? motor.Grounded : Physics.Raycast(Owner.transform.position+Vector3.up*.2f,Vector3.down,.45f,~(1<<2),QueryTriggerInteraction.Ignore));
+                footIK.Tick(deltaTime,measuredVelocity,!feetFree);
+                movementEffects.Motion(bodyRoot.position,DashDirection(),dashing,onGround);
                 if(Owner && !Owner.IsOwner)
                 {
-                    if(footIK.Supported && !remoteGrounded && measuredVelocity.y<0) OnLand(-measuredVelocity.y);
-                    if(!footIK.Supported && remoteGrounded && measuredVelocity.y>2) OnJump(1);
+                    if(onGround && !remoteGrounded && measuredVelocity.y<0) OnLand(-measuredVelocity.y);
+                    if(!onGround && remoteGrounded && measuredVelocity.y>2) OnJump(1);
                     if(dashing && !remoteDashing) OnDash();
-                    remoteGrounded=footIK.Supported;remoteDashing=dashing;
+                    remoteGrounded=onGround;remoteDashing=dashing;
                 }
             }
         }
         void OnFootPlant(Vector3 point,Vector3 normal)
         {
-            if(!movementEffects || !Owner || !Owner.IsSpawned || Owner.Health.Value<=0) return;
+            if(!movementEffects || !Preview && (!Owner || !Owner.IsSpawned || Owner.Health.Value<=0)) return;
             var sound=LocomotionEffects.StepSound(footIK.PlantedHit);
             float weight=Mathf.Lerp(.48f,1,Mathf.InverseLerp(0,9,Vector3.ProjectOnPlane(measuredVelocity,normal).magnitude));
-            stepCompression.Play(AstralSession.Instance.ReducedEffects ? weight*.35f : weight,.115f);
+            stepCompression.Play(ReducedEffects ? weight*.35f : weight,.115f);
             movementEffects.SurfaceStep(point,normal,measuredVelocity,sound);
-            GameplayAudio.Play(sound,Owner.NetworkObjectId,point,Owner.IsOwner,weight);
+            if(Owner) GameplayAudio.Play(sound,Owner.NetworkObjectId,point,Owner.IsOwner,weight);
         }
+        Transform Ground => Owner ? Owner.transform : footIK ? footIK.Root : transform;
+        static bool ReducedEffects => AstralSession.Instance && AstralSession.Instance.ReducedEffects;
+        public Vector3 PreviewVelocity;
+        void AttachLocomotion(Transform ground,FootIKProfile profile)
+        {
+            footIK=gameObject.AddComponent<ProceduralFootIK>();footIK.AutomaticUpdate=false;
+            footIK.Initialize(ground,profile,new[]{new FootRig{Foot=feet[0],Home=new Vector3(-FootSpread,.18f,.1f),StepGroup=0},new FootRig{Foot=feet[1],Home=new Vector3(FootSpread,.18f,.1f),StepGroup=1}});
+            movementEffects=ground.gameObject.AddComponent<LocomotionEffects>();movementEffects.Initialize();footIK.FootPlanted+=OnFootPlant;
+        }
+#if UNITY_EDITOR
+        public static double? OfflineClock { set => ActionPulse.OfflineClock=value; }
+        public void AttachPreviewLocomotion(Transform ground,FootIKProfile profile)
+        {
+            if(Preview && !footIK) AttachLocomotion(ground,profile);
+        }
+        public void PreviewJump() => OnJump(1);
+        public void PreviewLand(float impact) => OnLand(impact);
+        public void PreviewDash() => OnDash();
+#endif
         Vector3 DashDirection() => motor && Owner && Owner.IsOwner ? motor.DashDirection : measuredVelocity.sqrMagnitude>1 ? measuredVelocity.normalized : transform.forward;
-        void OnJump(int count) { jumpStretch=1;if(movementEffects) movementEffects.Jump(Owner.transform.position,count); }
-        void OnLand(float speed) { landingCompression.Play(Mathf.InverseLerp(3.5f,18,speed),.18f);if(movementEffects) movementEffects.Land(Owner.transform.position,motor ? motor.GroundNormal : Vector3.up,speed); }
+        void OnJump(int count) { jumpStretch=1;if(movementEffects) movementEffects.Jump(Ground.position,count); }
+        void OnLand(float speed) { landingCompression.Play(Mathf.InverseLerp(2.5f,13,speed),.24f);if(movementEffects) movementEffects.Land(Ground.position,motor ? motor.GroundNormal : Vector3.up,speed); }
+        internal void ObserveDash(float duration) => remoteDashUntil=Time.time+duration;
         void OnDash()
         {
             launchDirection=DashDirection();
@@ -273,7 +292,7 @@ namespace Astral
             weaponDirection=direction.sqrMagnitude>.001f ? direction.normalized : transform.forward;
             weaponLean.Play(degrees,seconds);
         }
-        void ApplyActionPose(bool airborne,float landing)
+        void ApplyActionPose(bool feetFree,float landing)
         {
             Vector3 travel=Vector3.ProjectOnPlane(measuredVelocity,Vector3.up);
             float speedSquared=travel.sqrMagnitude;
@@ -281,15 +300,14 @@ namespace Astral
             else if(!moving && speedSquared>.60f)
             {
                 moving=true;
-                bool dashing=Owner.IsOwner && motor ? motor.Dashing : speedSquared>256;
-                if(!airborne && !dashing)
+                if(!feetFree)
                 {
                     launchDirection=travel.normalized;
                     launchLean.Play(8,.15f);
                 }
             }
-            if(Owner.HammerBusy) return;
-            float amount=AstralSession.Instance.ReducedEffects ? .35f : 1;
+            if(Owner && Owner.HammerBusy) return;
+            float amount=ReducedEffects ? .35f : 1;
             Vector3 lean=transform.InverseTransformDirection(launchDirection*launchLean.Value+weaponDirection*weaponLean.Value)*amount;
             bodyRoot.localPosition+=lean*.008f-Vector3.up*(landing*.12f*amount);
             bodyRoot.localRotation*=Quaternion.Euler(lean.z,0,-lean.x);

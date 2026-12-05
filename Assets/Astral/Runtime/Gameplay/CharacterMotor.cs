@@ -69,12 +69,13 @@ namespace Astral
         float surgeFrom,surgeDuration;
         float vertical,clock,lastGrounded=-100,jumpUntil=-100,dashUntil=-100,nextDash,ignoreGroundUntil,airborneTime;
         bool jumpHeld,wasDashing;
+        internal const float CapsuleSkinWidth=.035f;
         const int TerrainMask=~(1<<2);
         public void Initialize(MovementProfile profile)
         {
             Profile=profile;capsule=GetComponent<CharacterController>();
             capsule.slopeLimit=profile.SlopeLimit;capsule.stepOffset=Mathf.Min(profile.StepHeight,capsule.height-.05f);
-            capsule.skinWidth=.035f;capsule.minMoveDistance=0;
+            capsule.skinWidth=CapsuleSkinWidth;capsule.minMoveDistance=0;
         }
         public void ResetMotion()
         {
