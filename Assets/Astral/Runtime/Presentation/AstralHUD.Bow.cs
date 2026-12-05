@@ -27,8 +27,7 @@ namespace Astral
             }
             if(Player.BowPlacing) { LabelShadow(new Rect(center.x-260,y,520,26),"Отпусти ПКМ · "+BowRules.SpecialName(stage)+"     ЛКМ · отмена",centered);return; }
             if(stage==BowStage.Star) return;
-            if(Player.ChaseLoaded.Value) { LabelShadow(new Rect(center.x-220,y,440,26),"Тетива натянута · попади в цель",centered);return; }
-            if(stage==BowStage.Chase && Player.TryMarkedEnemy(WeaponMarkKind.Chase,out _)) { LabelShadow(new Rect(center.x-220,y,440,26),"Рывок к цели натянет тетиву",centered);return; }
+            if(stage==BowStage.Chase && Player.ChaseMarks.Count>0) { LabelShadow(new Rect(center.x-220,y,440,26),"Целей "+Player.ChaseMarks.Count+" · рывок выпускает 6 стрел",centered);return; }
             string ready=(BowRules.Zoned(stage) ? "Удержи ПКМ · " : "ПКМ · ")+BowRules.SpecialName(stage);
             if(stage==BowStage.Hail && Player.GunAmmo.Value<BowRules.HailArrows) ready="Град стрел · нужно "+BowRules.HailArrows+" стрелы";
             DrawSpecialStatus(center,y,BowRules.SpecialName(stage),BowRules.SpecialCost(stage),BowRules.SpecialCooldown(stage),ready,tint);

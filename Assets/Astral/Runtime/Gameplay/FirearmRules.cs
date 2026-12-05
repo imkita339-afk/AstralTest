@@ -9,7 +9,7 @@ namespace Astral
     // Tempest: III Шквал bursts: the middle round flies straight, the outer two bow out in a random plane and
     // converge on it at the aim point. Beam: III Картечь, short instant laser pellets.
     // Arrow, Beacon and StarRay belong to the bows (BowRules).
-    public enum FirearmRound : byte { Comet, Rift, Tempest, Beam, MarkComet, Arrow, Beacon, StarRay }
+    public enum FirearmRound : byte { Comet, Rift, Tempest, Beam, MarkComet, Arrow, Beacon, StarRay, ChaseMarker, ChaseArrow }
 
     public readonly struct RoundBallistics
     {
@@ -20,6 +20,13 @@ namespace Astral
         public RoundBallistics(float speed,float gravity,float radius,int pierce=0,float pierceFactor=1)
         { Speed=speed;Gravity=gravity;Radius=radius;Pierce=pierce;PierceFactor=pierceFactor; }
         public bool Hitscan => Speed<=0;
+        public Vector3 Step(ref Vector3 velocity,float dt)
+        {
+            Vector3 acceleration=Vector3.down*Gravity;
+            Vector3 step=(velocity+acceleration*(dt*.5f))*dt;
+            velocity+=acceleration*dt;
+            return step;
+        }
     }
     // III Шквал: an outer round flies a quadratic arc from the muzzle to the aim point, bowing out by Bow at its middle,
     // then keeps going straight along the arc's last heading. Server and clients evaluate the same arc.
@@ -118,6 +125,8 @@ namespace Astral
             FirearmRound.Tempest => TempestRound,
             FirearmRound.Beam or FirearmRound.StarRay => BeamRound,
             FirearmRound.Arrow => ArrowRound,
+            FirearmRound.ChaseMarker => new RoundBallistics(58,3,.32f,BowRules.ChaseArrows-1),
+            FirearmRound.ChaseArrow => new RoundBallistics(36,38,.18f),
             FirearmRound.Beacon => BeaconRound,
             _ => CometRound
         };

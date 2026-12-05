@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Astral
 {
-    public enum ActivityStation { None, Merchant, Altar, TrapChest, Trial }
+    public enum ActivityStation { None, Merchant, Altar, TrapChest, Trial, Planetarium }
 
     // Deterministic trap arena of a Traps room, laid out on the room floor itself: a chest on a dais, rings of
     // spike plates around it and two laser fences sweeping round the dais in opposite directions. The fences
@@ -51,6 +51,7 @@ namespace Astral
         public TrapCourse Traps { get; private set; }=new TrapCourse();
         public Vector3 MerchantPosition { get; private set; }
         public Vector3 AltarPosition { get; private set; }
+        public Vector3 PlanetariumPosition { get; private set; }
         // The trial's sigil: the waves start only when a hero activates it.
         public Vector3 TrialPosition { get; private set; }
         public int MerchantRoom => Layout==null ? -1 : Layout.Merchant;
@@ -60,8 +61,15 @@ namespace Astral
         public bool NearStation(ActivityStation station,Vector3 point,float reach)
         {
             if(Layout==null) return false;
-            Vector3 target=station==ActivityStation.Merchant ? MerchantPosition : station==ActivityStation.Altar ? AltarPosition : station==ActivityStation.Trial ? TrialPosition : Traps.Chest;
-            int room=station==ActivityStation.Merchant ? MerchantRoom : station==ActivityStation.Altar ? RoomOfKind(RoomKind.Altar) : station==ActivityStation.Trial ? RoomOfKind(RoomKind.Trial) : Traps.Room;
+            (int room,Vector3 target)=station switch
+            {
+                ActivityStation.Merchant => (MerchantRoom,MerchantPosition),
+                ActivityStation.Altar => (RoomOfKind(RoomKind.Altar),AltarPosition),
+                ActivityStation.Trial => (RoomOfKind(RoomKind.Trial),TrialPosition),
+                ActivityStation.TrapChest => (Traps.Room,Traps.Chest),
+                ActivityStation.Planetarium => (RoomOfKind(RoomKind.Planetarium),PlanetariumPosition),
+                _ => (-1,Vector3.zero)
+            };
             if(room<0) return false;
             Vector3 d=point-target;
             return Mathf.Abs(d.y)<3 && new Vector2(d.x,d.z).magnitude<reach;
@@ -79,7 +87,7 @@ namespace Astral
             var kind=Layout.Rooms[room].Kind;
             Vector3 d;
             if(kind==RoomKind.Traps) d=point-TrapArenaCenter(room);
-            else if(kind==RoomKind.Trial) { d=point-Position(room);d.y=0;return d.magnitude<7.5f; }
+            else if(kind==RoomKind.Trial || kind==RoomKind.Planetarium) { d=point-Position(room);d.y=0;return d.magnitude<7.5f; }
             else return false;
             d.y=0;return d.magnitude<TrapArenaRadius;
         }
@@ -108,11 +116,14 @@ namespace Astral
             { material=CosmicVisuals.Material(color,true);glowMaterials[color]=material;TrackWorldMaterial(material); }
             return material;
         }
-        GameObject GlowPrimitive(PrimitiveType type,string label,Vector3 position,Vector3 scale,Color color)
+        GameObject GlowPrimitive(PrimitiveType type,string label,Vector3 position,Vector3 scale,Color color) =>
+            ActivityPrimitive(type,label,position,scale,Glow(color));
+        GameObject ActivityPrimitive(PrimitiveType type,string label,Vector3 position,Vector3 scale,Material material,bool solid=false)
         {
             var go=GameObject.CreatePrimitive(type);go.name=label;go.transform.SetParent(generated,false);
             go.transform.localPosition=position;go.transform.localScale=scale;
-            Destroy(go.GetComponent<Collider>());go.GetComponent<Renderer>().sharedMaterial=Glow(color);
+            if(!solid) Destroy(go.GetComponent<Collider>());
+            go.GetComponent<Renderer>().sharedMaterial=material;
             return go;
         }
         Transform ModuleRoot(int room)
@@ -124,7 +135,7 @@ namespace Astral
         void BuildActivityRooms()
         {
             glowMaterials.Clear();Traps=new TrapCourse();
-            MerchantPosition=AltarPosition=TrialPosition=new Vector3(0,-1000,0);
+            MerchantPosition=AltarPosition=TrialPosition=PlanetariumPosition=new Vector3(0,-1000,0);
             if(Layout==null) return;
             for(int room=0;room<Layout.Rooms.Count;room++)
             {
@@ -135,11 +146,44 @@ namespace Astral
                 if(kind==RoomKind.Merchant) BuildMerchant(room);
                 else if(kind==RoomKind.Altar) BuildAltar(room);
                 else if(kind==RoomKind.Trial) BuildTrialMarker(room);
+                else if(kind==RoomKind.Planetarium) BuildPlanetarium(room);
                 else if(kind==RoomKind.Elite) BuildEliteMarker(room);
                 else if(kind==RoomKind.Traps) BuildTrapCourse(room);
                 biome=saved;generated=root;
             }
             Physics.SyncTransforms();
+        }
+
+        void BuildPlanetarium(int room)
+        {
+            PlanetariumPosition=SurfacePoint(Position(room));
+            Vector3 center=PlanetariumPosition+Vector3.up*2.35f;
+            Color brass=new Color(.72f,.52f,.29f),sun=new Color(1,.79f,.43f);
+            var metal=CosmicVisuals.Material(brass);metal.SetFloat("_Metallic",.62f);metal.SetFloat("_Glossiness",.65f);TrackWorldMaterial(metal);
+            var stone=CosmicVisuals.Material(new Color(.16f,.14f,.21f));TrackWorldMaterial(stone);
+            ActivityPrimitive(PrimitiveType.Cylinder,"Orrery foot",PlanetariumPosition+Vector3.up*.13f,new Vector3(3.1f,.13f,3.1f),stone,true);
+            ActivityPrimitive(PrimitiveType.Cylinder,"Brass lip",PlanetariumPosition+Vector3.up*.29f,new Vector3(2.86f,.035f,2.86f),metal);
+            ActivityPrimitive(PrimitiveType.Cylinder,"Orrery dial",PlanetariumPosition+Vector3.up*.41f,new Vector3(2.65f,.09f,2.65f),stone,true);
+            ActivityPrimitive(PrimitiveType.Cylinder,"Orrery spindle",PlanetariumPosition+Vector3.up*1.33f,new Vector3(.22f,.86f,.22f),metal);
+            var lamp=CosmicVisuals.Material(sun);lamp.SetColor("_EmissionColor",sun*.7f);TrackWorldMaterial(lamp);
+            ActivityPrimitive(PrimitiveType.Sphere,"Orrery sun",center,Vector3.one*.73f,lamp);
+            for(int i=0;i<5;i++)
+            {
+                var axis=new GameObject("Planet orbit "+(i+1)).transform;
+                axis.SetParent(generated,false);axis.localPosition=center;axis.localRotation=Quaternion.Euler(12+i*4,i*64,0);
+                float radius=1.05f+i*.53f;
+                var orbit=new GameObject("Orbit").AddComponent<LineRenderer>();
+                orbit.transform.SetParent(axis,false);orbit.useWorldSpace=false;orbit.sharedMaterial=metal;orbit.generateLightingData=true;
+                orbit.widthMultiplier=.023f;CosmicVisuals.Ring(orbit,Vector3.zero,radius);
+                var carrier=new GameObject("Planet arm").transform;carrier.SetParent(axis,false);
+                carrier.localRotation=Quaternion.Euler(0,i*71,0);
+                var motion=carrier.gameObject.AddComponent<ActivitySpin>();motion.Speed=20-i*3;motion.LocalAxis=true;
+                var surface=KaraxArenaVisual.CreatePlanetMaterial(i);
+                surface.SetVector("_Sun",generated.TransformPoint(center));TrackWorldMaterial(surface);polishResources.Own(surface.mainTexture);
+                var sphere=ActivityPrimitive(PrimitiveType.Sphere,"Orbiting planet",Vector3.zero,Vector3.one*(.30f+i*.09f),surface);
+                sphere.transform.SetParent(carrier,false);sphere.transform.localPosition=Vector3.right*radius;
+            }
+            AccentLight(center,sun,10,.85f);
         }
 
         void BuildMerchant(int room)
@@ -296,12 +340,13 @@ namespace Astral
     sealed class ActivitySpin : MonoBehaviour
     {
         public float Speed=20,Bob;
+        public bool LocalAxis;
         Vector3 origin;
         void Start() { origin=transform.localPosition; }
         void Update()
         {
             if(AstralSession.Instance && AstralSession.Instance.ReducedEffects) return;
-            transform.Rotate(0,Speed*Time.deltaTime,0,Space.World);
+            transform.Rotate(0,Speed*Time.deltaTime,0,LocalAxis ? Space.Self : Space.World);
             if(Bob>0) transform.localPosition=origin+Vector3.up*Mathf.Sin(Time.time*1.6f)*Bob;
         }
     }

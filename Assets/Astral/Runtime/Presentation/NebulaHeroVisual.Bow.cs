@@ -24,6 +24,7 @@ namespace Astral
         LineRenderer bowString,bowStringGlow,bowPreview,bowPreviewInner;
         EnemyVfxKit.Halo bowTip;
         WeaponMarkVfx weaponMark;
+        readonly WeaponMarkVfx[] chaseMarkViews=new WeaponMarkVfx[BowRules.ChaseArrows];
         int bowShown=-1;
         float bowRaise,bowPull,bowTwang,bowRemoteDraw;
 
@@ -87,7 +88,7 @@ namespace Astral
             if(bowShown!=index) { for(int i=0;i<BowCount;i++) bowModels[i].gameObject.SetActive(i==index);bowShown=index; }
             float dt=Time.deltaTime;
             bowRemoteDraw=Owner.BowDrawn.Value ? Mathf.Min(1,bowRemoteDraw+dt/Mathf.Max(.1f,Owner.GunInterval)) : 0;
-            float draw=Owner.IsOwner ? Owner.BowDraw : Owner.ChaseLoaded.Value ? 1 : bowRemoteDraw;
+            float draw=Owner.BowDrawing ? Owner.BowDraw : bowRemoteDraw;
             if(Owner.WellActive) draw=1;
             bool empty=Owner.GunReloading || Owner.GunAmmo.Value<=0;
             if(empty) draw=0;
@@ -152,6 +153,15 @@ namespace Astral
 
         void TickWeaponMark()
         {
+            for(int i=0;i<chaseMarkViews.Length;i++)
+            {
+                if(i<Owner.ChaseMarks.Count && Owner.TryResolveMark(Owner.ChaseMarks[i],out var prey))
+                {
+                    if(chaseMarkViews[i]==null || !chaseMarkViews[i].Alive) chaseMarkViews[i]=new WeaponMarkVfx();
+                    chaseMarkViews[i].Tick(prey,WeaponMarkKind.Chase,(float)(Owner.ChaseMarks[i].Ends-Owner.CombatTime),Owner.RoundTint(FirearmRound.ChaseArrow));
+                }
+                else chaseMarkViews[i]?.Hide();
+            }
             var mark=Owner.MarkedEnemy.Value;
             if(mark.Kind==WeaponMarkKind.None || !Owner.TryMarkedEnemy(mark.Kind,out var enemy)) { weaponMark?.Hide();return; }
             if(weaponMark==null || !weaponMark.Alive) weaponMark=new WeaponMarkVfx();
@@ -174,6 +184,7 @@ namespace Astral
         }
         void DisposeBow()
         {
+            foreach(var view in chaseMarkViews) view?.Destroy();
             weaponMark?.Destroy();bowTip?.Destroy();
             if(bowPreview) { Destroy(bowPreview.gameObject);Destroy(bowPreviewInner.gameObject); }
         }

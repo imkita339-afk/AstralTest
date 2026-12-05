@@ -18,8 +18,8 @@ MonoBehaviour:
   AirburstModel: {fileID: 8908685460581419786, guid: aacd659930e0e334c8d99cfac520b6e5, type: 3}
   RicochetModel: {fileID: 165535221088017606, guid: 1fe512d445148c94198ab7d07c348b9a, type: 3}
   SpinModel: {fileID: 1902182803514401673, guid: 7d9fcd0a4a801014caf99f2bd0e94c09, type: 3}
-  Reach: 4.15
-  Arc: 115
+  Reach: 5.6
+  Arc: 132
   Windup: 0.42
   Recovery: 0.63
   ComboWindow: 1.7
@@ -27,18 +27,18 @@ MonoBehaviour:
   ChargeLimit: 8
   ChargeWindup: 0.32
   ChargeRecovery: 0.65
-  FallRadius: 3.5
-  FallSpeed: 22
-  ThrowRange: 11
-  ThrowFlight: 0.65
-  ThrowReturn: 0.65
+  FallRadius: 4.8
+  FallSpeed: 30
+  ThrowRange: 14
+  ThrowFlight: 0.5
+  ThrowReturn: 0.5
   ThrowCurve: 0.8
-  ThrowHitRadius: 1
+  ThrowHitRadius: 1.35
   ThrowReturnGrace: 1.5
-  ThrowBlastRadius: 3.6
+  ThrowBlastRadius: 4.8
   BlastReturnMultiplier: 2.4
-  AxeReach: 5.2
-  AxeRadius: 5.2
-  RicochetRadius: 8
-  RicochetSpeed: 19
+  AxeReach: 6.9
+  AxeRadius: 7.5
+  RicochetRadius: 10
+  RicochetSpeed: 27
   RicochetCount: 4

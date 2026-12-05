@@ -84,9 +84,9 @@ namespace Astral
             if(mode=="client") yield return Until(()=>Signaled("hostRolled"),90);
             Check(player.TreasureStars.Count==0 && player.PendingReward.Value==0,"treasure is awarded on personal entry");
             yield return EnterTreasure();
-            yield return Until(()=>player.TreasureStars.Count>=2 && VisibleTreasureStars==player.TreasureStars.Count);
+            yield return Until(()=>player.TreasureStars.Count>=1 && VisibleTreasureStars==player.TreasureStars.Count);
             var rolled=TreasureSnapshot();
-            Check(rolled.Length<=3 && rolled.All(s=>!s.Collected && session.Catalog.Stars[s.Definition].Spec.Kind==ItemKind.Star &&
+            Check(rolled.Length<=StarProgression.MaxTreasureStars && rolled.All(s=>!s.Collected && session.Catalog.Stars[s.Definition].Spec.Kind==ItemKind.Star &&
                 session.Catalog.Stars[s.Definition].Spec.Rarity>=1 && session.Catalog.Stars[s.Definition].Spec.Rarity<=3) &&
                 player.PendingReward.Value==0 && !AstralHUD.CapturesInput && run.IsCleared(SectorWorld.Instance.Layout.Treasure),
                 "entered treasure with free movement and personal world stars: "+
@@ -123,6 +123,63 @@ namespace Astral
                 player.Inventory.Select(i=>i.InstanceId).Distinct().Count()==rolled.Length,"all personal finds remain stored after another visit");
         }
 
+        IEnumerator PlanetariumReward(bool solo)
+        {
+            var world=SectorWorld.Instance;int revision=run.Floor.Value.Revision;
+            int planetarium=world.RoomOfKind(RoomKind.Planetarium);
+            string StationState() => $"{mode} at {player.transform.position}, orrery {world.PlanetariumPosition}, " +
+                $"phase {run.Phase.Value}, room {world.RoomAt(player.transform.position,3)} of {planetarium}, " +
+                $"cleared {run.IsCleared(planetarium)}, pending {player.PendingReward.Value}, claimed {player.PlanetariumClaimed.Value}";
+            Call(player,"OpenPlanetariumServerRpc",revision);
+            Check(!player.PlanetariumClaimed.Value,"The planetarium cannot be opened from the treasure room");
+            if(!solo)
+            {
+                Signal(mode+"TreasureDone");yield return Until(()=>Signaled((mode=="host" ? "client" : "host")+"TreasureDone"),60);
+            }
+            if(player.IsServer)
+                foreach(var explorer in RunDirector.Players)
+                    explorer.TeleportOwnerClientRpc(world.SurfacePoint(world.PlanetariumPosition+Vector3.right*(explorer.IsOwner ? 2.9f : -2.9f),.12f));
+            yield return Until(()=>run.IsCleared(planetarium) && run.Phase.Value==RunPhase.Sanctuary &&
+                world.NearStation(ActivityStation.Planetarium,player.transform.position,AstralPlayer.StationReach),detail:StationState);
+            Check(true,"The planetarium is accessible without a fight");
+            yield return Wait(.4f);
+            if(solo) yield return Capture("Planetarium-room");
+            player.Interact();yield return Until(()=>player.PendingReward.Value==1 && player.RewardIndices.Length==5,detail:StationState);
+            var planets=player.RewardIndices;
+            Check(player.RewardSource.Value==RoomKind.Planetarium && !player.BossRewardClaimed.Value &&
+                planets.Distinct().Count()==5 && planets.All(i=>session.Catalog.Stars[i].Spec.Kind==ItemKind.Planet),"A personal planetarium offers five distinct planets independently of the boss");
+            hud.SetBoardOpen(false);player.Interact();
+            Check(player.PendingReward.Value==1 && player.RewardIndices.SequenceEqual(planets),"Returning to the orrery keeps the same five planets");
+            if(solo)
+            {
+                yield return Capture("Planetarium-choice-1440");
+                Screen.SetResolution(1280,720,FullScreenMode.Windowed);yield return Capture("Planetarium-choice-1280");
+                // Exercise full text wrapping using real catalog entries with the longest descriptions.
+                var offers=player.Offers.Value;
+                var longest=Enumerable.Range(0,session.Catalog.Stars.Length).Where(i=>session.Catalog.Stars[i].Spec.Kind==ItemKind.Planet)
+                    .OrderByDescending(i=>session.Catalog.Stars[i].Description.Length).Take(5);
+                player.Offers.Value=new Unity.Collections.FixedString128Bytes(string.Join(",",longest));
+                yield return Capture("Planetarium-long-descriptions-1280");
+                player.Offers.Value=offers;
+            }
+            else
+            {
+                Signal(mode+"PlanetDraft");yield return Until(()=>Signaled((mode=="host" ? "client" : "host")+"PlanetDraft"),60);
+                if(mode=="client")
+                {
+                    yield return Until(()=>Signaled("hostPlanetTaken"),60);
+                    Check(player.PendingReward.Value==1 && !player.PlanetariumClaimed.Value && player.RewardIndices.SequenceEqual(planets),"Host selection preserves the client's open draft");
+                }
+            }
+            int prior=player.Inventory.Count;
+            player.TakeReward(planets[2]);player.TakeReward(planets[2]);
+            yield return Until(()=>player.PendingReward.Value==0 && player.Inventory.Count==prior+1);
+            Call(player,"OpenPlanetariumServerRpc",revision);
+            Check(player.PlanetariumClaimed.Value && player.PendingReward.Value==0 && !player.Inventory.Last().OnField &&
+                player.Inventory.Last().Spec.Id==session.Catalog.Stars[planets[2]].Spec.Id,"The chosen planet reaches storage once and the room cannot reroll");
+            if(!solo) Signal(mode+"PlanetTaken");
+            hud.SetBoardOpen(false);Screen.SetResolution(1440,900,FullScreenMode.Windowed);
+        }
         IEnumerator TreasureNextFloor()
         {
             var world=SectorWorld.Instance;int revision=run.Floor.Value.Revision;
@@ -141,8 +198,8 @@ namespace Astral
             hud.SetBoardOpen(false);
             Position(player.gameObject,world.PortalPosition);player.Interact();
             yield return Until(()=>run.Floor.Value.Revision!=revision && run.Phase.Value==RunPhase.Sanctuary);
-            Check(player.TreasureStars.Count==0,"the lift clears the previous floor's personal slots");
-            yield return EnterTreasure();yield return Until(()=>player.TreasureStars.Count>=2);
+            Check(player.TreasureStars.Count==0 && !player.PlanetariumClaimed.Value && world.RoomOfKind(RoomKind.Planetarium)>=0,"the lift resets personal rewards and supplies a new planetarium");
+            yield return EnterTreasure();yield return Until(()=>player.TreasureStars.Count>=1);
             yield return WalkNear(player.TreasureStars[0].Position,1.6f);
             player.CollectTreasureStarServerRpc(revision,0);yield return Wait(.3f);
             Check(!player.TreasureStars[0].Collected && player.Inventory.Count==stars+1,"replayed request from the first floor cannot consume a new floor's star");

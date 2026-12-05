@@ -295,7 +295,7 @@ namespace Astral
         }
         IEnumerator RewardTransfer()
         {
-            yield return Until(()=>player.TreasureStars.Count>=2,label:"reward/room");
+            yield return Until(()=>player.TreasureStars.Count>=1,label:"reward/room");
             var star=player.TreasureStars[0];
             var definition=session.Catalog.Stars[star.Definition].Spec.Id;
             ScreenCapture.CaptureScreenshot(Path.Combine(output,"reward-in-room.png"));

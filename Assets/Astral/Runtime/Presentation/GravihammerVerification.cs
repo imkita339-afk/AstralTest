@@ -167,16 +167,20 @@ namespace Astral
             Check(player.Inventory.Count==0 && player.Build.Fill==0 && player.Build.ActivePlanets.Count==0,"empty field and storage; own attributes cannot activate planets");
             var stats=player.Stats;
             foreach(AttributeKind kind in Enum.GetValues(typeof(AttributeKind))) Same(player.Stats[kind],5,"own "+kind);
-            Same(player.MaxHealth,120,"base 60 plus Totum health");Same(player.MaxFlow,60,"base 20 plus Lux mana");Same(session.Catalog.FlowRegen,3,"mana regeneration");Same(player.HammerRate,.525f,"Reson attack rate");
+            Same(player.MaxHealth,120,"base 60 plus Totum health");Same(player.MaxFlow,60,"base 20 plus Lux mana");Same(session.Catalog.FlowRegen,3,"mana regeneration");
+            var spec=player.HammerSpec;
+            Same(player.HammerRate,.525f*(spec.Windup+spec.Recovery)/HammerLightMotion.CycleLength(spec.Windup,spec.Recovery),"Reson attack rate with faster contact");
             Same(CombatDamage.HammerOrdinary(false).Evaluate(stats),25,"ordinary formula");Same(CombatDamage.HammerSpecial(false).Evaluate(stats),36.66667f,"special formula");Same(CombatDamage.FallingHammer.Evaluate(stats),40,"fall formula");
             Same(CombatDamage.Boomerang.Evaluate(stats),41.66667f,"boomerang formula");Same(CombatDamage.Airburst.Evaluate(stats),20,"explosion formula");Same(CombatDamage.HammerOrdinary(true).Evaluate(stats),30,"axe ordinary formula");Same(CombatDamage.HammerSpecial(true).Evaluate(stats),46.66667f,"axe special formula");
             Check(player.HammerSpec.Model && player.HammerSpec.AxeModel && player.HammerSpec.Model!=player.HammerSpec.AxeModel,"separate axe prefab; original hammer retained");
-            Check(player.TryAdminHammerTargets(false,out _),"host spawns training targets");origin=player.transform.position;SingleTarget();yield return Wait(.3f);
+            Check(player.TryAdminHammerTargets(false,out _),"host spawns training targets");origin=player.transform.position;SingleTarget(5.5f);yield return Wait(.3f);
             player.TryAdminEquipHammer(HammerBranch.Universal,out _);var target=Targets[0];float hp=target.Health.Value;
             for(int i=0;i<4;i++)
             {
                 Check(player.TryBeginHammer(false,Vector3.forward),"ordinary begins "+i);Check(player.Hammer.Value.Action==HammerAction.Light && player.Hammer.Value.Combo==i%2,"two-swing combo "+i);
                 Same((float)(player.Hammer.Value.Ends-player.Hammer.Value.Began),1/player.HammerRate,"ordinary scheduled interval "+i);
+                Same((float)(player.Hammer.Value.HitAt-player.Hammer.Value.Began)*(1-HammerLightMotion.DriveShare),
+                    spec.Windup*.68f/(.525f*(spec.Windup+spec.Recovery)),"ordinary preparation duration "+i);
                 Check(!player.TryBeginHammer(false,Vector3.forward),"duplicate ordinary input during windup rejected "+i);yield return Idle();
             }
             Same(Damage(target,hp),4*25,"four ordinary contacts apply the displayed damage");
@@ -189,7 +193,7 @@ namespace Astral
             Check(!player.TryReleaseHammer(true,Vector3.forward),"duplicate release rejected");Same(player.Flow.Value,mana-30,"duplicate release has no cost");yield return Idle();Same(Damage(target,hp),36.66667f,"ground special exact damage");
             yield return Charged(HammerBranch.Universal);mana=player.Flow.Value;Check(player.InterruptHammer(),"full charge can be cancelled");Same(player.Flow.Value,mana,"full charge cancellation has no mana cost");
             yield return Charged(HammerBranch.Universal);player.Flow.Value=29;Check(!player.TryReleaseHammer(true,Vector3.forward),"insufficient mana rejects execution");Same(player.Flow.Value,29,"rejected execution keeps mana");yield return Wait(.2f);
-            Position(player.gameObject,origin+Vector3.up*4);player.Motor.ResetMotion();player.TryAdminEquipHammer(HammerBranch.Universal,out _);
+            SingleTarget(4);Position(player.gameObject,origin+Vector3.up*4);player.Motor.ResetMotion();player.TryAdminEquipHammer(HammerBranch.Universal,out _);
             Check(player.TryBeginHammer(false,Vector3.forward) && player.Hammer.Value.Action==HammerAction.Light,"airborne LMB remains ordinary");player.CancelHammerCombat();yield return Wait(.2f);
             yield return Charged(HammerBranch.Universal);Position(player.gameObject,origin+Vector3.up*4);player.Motor.ResetMotion();hp=target.Health.Value;
             Check(player.TryReleaseHammer(true,Vector3.forward) && player.Hammer.Value.Action==HammerAction.Falling,"fully charged airborne RMB starts plunge");yield return Idle();Same(Damage(target,hp),40,"plunge resolves once on landing");
@@ -212,10 +216,13 @@ namespace Astral
             Check(player.HammerFlightHits-hits==5,"ricochet hits exactly five unique targets, never on return");foreach(var enemy in Targets) Same(1000-enemy.Health.Value,41.66667f,"ricochet per-target formula");
             SingleTarget(4);yield return Charged(HammerBranch.ChargedThrow,HammerMastery.Ricochet);hits=player.HammerFlightHits;player.TryReleaseHammer(true,Vector3.forward);yield return Idle();
             Check(player.HammerFlightHits-hits==1,"ricochet with no additional visible target returns without re-hitting its first target");
-            SingleTarget();yield return Charged(HammerBranch.Axe);hp=target.Health.Value;mana=player.Flow.Value;player.TryReleaseHammer(true,Vector3.back);Same(player.Flow.Value,mana-35,"axe special costs 35");yield return Idle();Same(Damage(target,hp),46.66667f,"axe circular special hits behind aim");
+            SingleTarget(7);yield return Charged(HammerBranch.Axe);hp=target.Health.Value;mana=player.Flow.Value;player.TryReleaseHammer(true,Vector3.back);Same(player.Flow.Value,mana-35,"axe special costs 35");yield return Idle();Same(Damage(target,hp),46.66667f,"axe circular special hits at seven metres behind aim");
             player.TryAdminEquipHammerMastery(HammerMastery.Spin,out _);player.TryAdminHammerResources(out _);hud.SetAdminOpen(false);
             player.HandleHammerButtons(false,true,true,false,Vector3.forward);
             yield return Hold(player.HammerSpec.FullCharge+.35f);Check(player.HammerSpin,"continued charged hold starts spin");Same(player.HammerMoveFactor,.65f,"spin slows movement by 35 percent");
+            var ribbon=player.GetComponentsInChildren<LineRenderer>().First(r=>r.name=="Axe sweep 0" && r.enabled);
+            float reach=Vector3.ProjectOnPlane(ribbon.GetPosition(ribbon.positionCount-1)-player.transform.position,Vector3.up).magnitude;
+            Same(reach,player.AxeSweepRadius,"outer edge of the spin matches its server radius");
             int ticks=player.HammerSpinTicks;hp=target.Health.Value;mana=player.Flow.Value;double at=player.CombatTime;
             yield return Hold(.9f);int dealt=player.HammerSpinTicks-ticks;Check(dealt>=1 && dealt<=2,"spin rate capped at two contacts per second");Same(Damage(target,hp),dealt*46.66667f*.5f,"spin damage uses bounded ticks");
             Check(player.Flow.Value<mana-8 && player.Flow.Value>mana-16,"spin drains 15 per second with normal regen");yield return Capture("Axe-spin");player.HandleHammerButtons(false,false,false,true,Vector3.forward);Check(!player.HammerSpin,"release stops spin");yield return Wait(.2f);

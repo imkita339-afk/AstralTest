@@ -128,9 +128,7 @@ namespace Astral
             sphere.layer=2;sphere.transform.SetParent(root.transform,false);
             sphere.transform.localScale=Vector3.one*KaraxArena.PlanetSizes[i]*2;
             view.Body=sphere.transform;
-            view.Material=new Material(planetShader ? planetShader : Shader.Find("Standard"));
-            view.Material.mainTexture=PlanetTexture(i);
-            view.Material.SetColor(TintId,KaraxArena.PlanetColors[i]);
+            view.Material=CreatePlanetMaterial(i);
             var r=sphere.GetComponent<Renderer>();r.sharedMaterial=view.Material;r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             if(i==5)
             {
@@ -162,6 +160,15 @@ namespace Astral
             return view;
         }
 
+        // The arena and the planetarium both own the returned material and its generated surface.
+        internal static Material CreatePlanetMaterial(int i)
+        {
+            LoadShaders();
+            var material=new Material(planetShader ? planetShader : Shader.Find("Standard"));
+            material.mainTexture=PlanetTexture(i);
+            material.SetColor(TintId,KaraxArena.PlanetColors[i]);
+            return material;
+        }
         static Texture2D PlanetTexture(int i)
         {
             const int w=128,h=64;

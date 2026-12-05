@@ -29,6 +29,9 @@ namespace Astral
         public readonly NetworkVariable<int> PendingReward=new NetworkVariable<int>();
         public readonly NetworkVariable<ItemKind> RewardKind=new NetworkVariable<ItemKind>();
         public readonly NetworkVariable<bool> BossRewardClaimed=new NetworkVariable<bool>();
+        public readonly NetworkVariable<bool> PlanetariumClaimed=new NetworkVariable<bool>();
+        public readonly NetworkVariable<RoomKind> RewardSource=new NetworkVariable<RoomKind>();
+        public readonly NetworkVariable<int> RewardDraft=new NetworkVariable<int>();
         public readonly NetworkVariable<WeaponForm> Form=new NetworkVariable<WeaponForm>();
         public readonly NetworkVariable<WeaponTechnique> Technique=new NetworkVariable<WeaponTechnique>();
         public WeaponTechnique ActiveTechnique => Evolution.Value>=2 ? Technique.Value : WeaponTechnique.Strike;
@@ -50,7 +53,6 @@ namespace Astral
         float nextAttack, serverNextAttack, serverNextDash;
         float invulnerableUntil, guardUntil, parryUntil, nextGuard, nextInteract, nextDrone;
         int reportedVictories;
-        int rewardDraft;
         bool profileReceived;
         Transform visual, drone;
         void Awake()
@@ -58,6 +60,7 @@ namespace Astral
             Items=new NetworkList<InventoryItemState>();
             SwordEchoes=new NetworkList<SwordStroke>();
             ImprintMarks=new NetworkList<ImprintMark>();
+            ChaseMarks=new NetworkList<WeaponMark>();
             TreasureStars=new NetworkList<TreasureStarState>(null,NetworkVariableReadPermission.Owner);
             controller=GetComponent<CharacterController>();
             Motor=GetComponent<CharacterMotor>() ?? gameObject.AddComponent<CharacterMotor>();Motor.Initialize(Catalog.Movement);
@@ -139,22 +142,24 @@ namespace Astral
             if(ApplyDirectInventoryMove(id,x,y,onField)) PublishBoard();
         }
         public void MoveStar(int id,Cell cell) => MoveItem(id,(cell.X-3)*.38f,(cell.Y-3)*.38f,cell.X>=0 && cell.Y>=0);
-        void OfferBossPlanets()
+        void OfferPlanets(RoomKind source)
         {
             if(!IsServer || PendingReward.Value>0) return;
-            RewardKind.Value=ItemKind.Planet;PendingReward.Value=1;GenerateOffers();
+            RewardSource.Value=source;RewardKind.Value=ItemKind.Planet;PendingReward.Value=1;GenerateOffers();
         }
         void GenerateOffers()
         {
-            var rng=new System.Random(RunDirector.Instance.Seed.Value^((int)OwnerClientId*397)^(++rewardDraft*31));
+            RewardDraft.Value++;
+            var rng=new System.Random(RunDirector.Instance.Seed.Value^((int)OwnerClientId*397)^(RewardDraft.Value*31));
             var indices=StarProgression.Draft(Catalog.Stars.Select(s=>s.Spec).ToArray(),RewardKind.Value,rng);
             Offers.Value=new FixedString128Bytes(string.Join(",",indices));
         }
         public int[] RewardIndices => Offers.Value.ToString().Split(',').Where(s=>int.TryParse(s,out _)).Select(int.Parse).ToArray();
-        public void TakeReward(int index) => TakeRewardServerRpc(index);
-        [ServerRpc] void TakeRewardServerRpc(int index)
+        public void TakeReward(int index) => TakeRewardServerRpc(index,RewardDraft.Value);
+        [ServerRpc] void TakeRewardServerRpc(int index,int draft)
         {
-            if(RunDirector.Instance.Phase.Value!=RunPhase.Sanctuary || PendingReward.Value==0 || !RewardIndices.Contains(index) || index<0 || index>=Catalog.Stars.Length) return;
+            if(RunDirector.Instance.Phase.Value!=RunPhase.Sanctuary || draft!=RewardDraft.Value || PendingReward.Value==0 || !RewardIndices.Contains(index) || index<0 || index>=Catalog.Stars.Length) return;
+            if(RewardSource.Value==RoomKind.Planetarium) PlanetariumClaimed.Value=true;
             CompleteReward();StoreReward(index);
         }
         void StoreReward(int index)

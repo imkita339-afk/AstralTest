@@ -27,7 +27,7 @@ namespace Astral
         float range,traveled,born,endedAt=-1,seed,nextEmit,holdUntil,arcTime;
         TempestArc arc;
         int floor;
-        bool reduced;
+        bool reduced,followsBeacon;
         LineRenderer trail,sheath;
         EnemyVfxKit.Halo core,glow;
         Transform arrow;
@@ -53,7 +53,9 @@ namespace Astral
             var go=new GameObject("Firearm round / "+family){layer=2};
             if(SectorWorld.Instance && SectorWorld.Instance.EffectsRoot) go.transform.SetParent(SectorWorld.Instance.EffectsRoot,false);
             var e=go.AddComponent<FirearmRoundVfx>();
-            e.owner=owner;e.key=Key(owner,id);e.family=family;e.ballistics=FirearmRules.Ballistics(family);e.tint=tint;
+            e.owner=owner;e.key=Key(owner,id);e.ballistics=FirearmRules.Ballistics(family);e.tint=tint;
+            e.followsBeacon=family==FirearmRound.Arrow;
+            e.family=family is FirearmRound.ChaseMarker or FirearmRound.ChaseArrow ? FirearmRound.Arrow : family;
             e.position=origin;e.velocity=velocity;e.range=range;e.born=Time.time;e.seed=(seed%1000)/1000f*Mathf.PI*2;
             e.muzzleOffset=muzzle-origin;e.reduced=PlanetVfxStyle.Reduced;e.arc=arc;
             e.floor=RunDirector.Instance ? RunDirector.Instance.Floor.Value.Revision : -1;
@@ -245,9 +247,8 @@ namespace Astral
             }
             else
             {
-                if(family==FirearmRound.Arrow) owner.BendArrow(ref velocity,position,dt);
-                velocity+=Vector3.down*ballistics.Gravity*dt;
-                step=velocity*dt;
+                if(followsBeacon) owner.BendArrow(ref velocity,position,dt);
+                step=ballistics.Step(ref velocity,dt);
             }
             float length=step.magnitude;
             if(traveled+length>range+.5f) { step*=Mathf.Max(0,range+.5f-traveled)/Mathf.Max(.0001f,length);length=step.magnitude; }

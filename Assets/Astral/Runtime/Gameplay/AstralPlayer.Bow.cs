@@ -13,8 +13,8 @@ namespace Astral
         public readonly NetworkVariable<bool> BowDrawn=new NetworkVariable<bool>();
         public readonly NetworkVariable<int> WellShots=new NetworkVariable<int>();
         public readonly NetworkVariable<double> WellEnds=new NetworkVariable<double>();
-        // The string is already drawn: a dash toward the chosen enemy did it (III Погоня).
-        public readonly NetworkVariable<bool> ChaseLoaded=new NetworkVariable<bool>();
+        public NetworkList<WeaponMark> ChaseMarks;
+        GunVolley chaseMarker;
 
         public bool HasBow => Form.Value==WeaponForm.Bow;
         const int BowStageCode=-9,CarbineCode=-10;
@@ -23,15 +23,15 @@ namespace Astral
         // Every weapon change starts clean: full quiver, no marks, no cooldown left from the previous weapon.
         void ResetBow()
         {
-            BowNode.Value=BowStage.Star;BowDrawn.Value=false;WellShots.Value=0;ChaseLoaded.Value=false;ClearMark();
-            SpecialReadyAt.Value=0;bowServerDraw=-1;chaseTarget=null;gunServerArmed=false;echoUntil=0;
+            BowNode.Value=BowStage.Star;BowDrawn.Value=false;WellShots.Value=0;ClearChaseMarks();ClearMark();
+            SpecialReadyAt.Value=0;bowServerDraw=-1;gunServerArmed=false;echoUntil=0;
         }
 
         // Owner-side input state (also read by the HUD and the hero visual of the local player).
         bool bowDrawing,bowPlacing,bowWaitRelease;
         float bowDrawBegan,bowLocalNext;
         public bool BowDrawing => HasBow && bowDrawing;
-        public float BowDraw => !HasBow ? 0 : ChaseLoaded.Value ? 1 : bowDrawing ? Mathf.Clamp01((Time.time-bowDrawBegan)/GunInterval) : 0;
+        public float BowDraw => BowDrawing ? Mathf.Clamp01((Time.time-bowDrawBegan)/GunInterval) : 0;
         public bool BowPlacing => HasBow && bowPlacing;
         public Vector3 BowPlace { get; private set; }
         public Vector3 BowPlaceFacing { get; private set; }=Vector3.forward;
@@ -112,17 +112,15 @@ namespace Astral
         {
             float began=bowServerDraw;bowServerDraw=-1;BowDrawn.Value=false;
             if(!BowAllowed || began<0 || GunAmmo.Value<=0 || GunReloading || !ValidAim(aim) || !float.IsFinite(draw)) return;
-            bool chase=ChaseLoaded.Value;
             // A little tolerance: owner and server clocks see the same draw with network jitter.
-            draw=chase ? 1 : Mathf.Clamp01(Mathf.Min(draw,(Time.time-began+.12f)/GunInterval));
-            ChaseLoaded.Value=false;
+            draw=Mathf.Clamp01(Mathf.Min(draw,(Time.time-began+.12f)/GunInterval));
             NotePlanetAim(aim);MarkAction();
             var spec=Gun;var rng=new System.Random((int)(seed&0x7fffffff));
             Vector3 origin=GunEye,line=Scatter(aim.normalized,2.6f*(1-draw),rng);
             Vector3 up=Vector3.Cross(line,Vector3.Cross(Vector3.up,line));
             float damage=spec.Shot.Evaluate(Stats)*Mathf.Lerp(BowRules.WeakDamage,1,draw),power=Mathf.Lerp(BowRules.WeakSpeed,1,draw);
-            int arrows=BowNode.Value==BowStage.Volley ? Mathf.Min(3,GunAmmo.Value) : 1;
-            var volley=new GunVolley{Pellets=arrows,PelletCap=3,Origin=origin,RepeatFactor=BowRules.VolleyRepeat,FlowGain=0,ChaseArrow=chase,PlanetAttack=BeginPlanetAttack(false,line)};
+            int arrows=BowRules.ShootsVolley(BowNode.Value) ? Mathf.Min(3,GunAmmo.Value) : 1;
+            var volley=new GunVolley{Pellets=arrows,PelletCap=3,Origin=origin,RepeatFactor=BowRules.VolleyRepeat,FlowGain=0,PlanetAttack=BeginPlanetAttack(false,line)};
             GunAmmo.Value-=arrows;
             BowShotClientRpc(origin,line,draw);
             for(int i=0;i<arrows;i++)
@@ -168,36 +166,55 @@ namespace Astral
         }
 
         // ---------------------------------------------------------------- III Погоня
-        AstralEnemy chaseTarget;
         [ServerRpc] void BowChaseServerRpc(Vector3 aim)
         {
-            if(!BowAllowed || !ValidAim(aim) || !SpecialReady || Flow.Value<BowRules.ChaseCost) return;
-            AstralEnemy best=null;float bestAngle=float.PositiveInfinity;
-            foreach(var enemy in AstralEnemy.Snapshot)
+            if(!ValidAim(aim) || !SpendBowSpecial(BowStage.Chase)) return;
+            ClearChaseMarks();
+            NotePlanetAim(aim);
+            Vector3 origin=GunEye;
+            chaseMarker=new GunVolley{Pellets=1,PelletCap=1,Origin=origin,FlowGain=0,
+                PlanetAttack=BeginPlanetAttack(true,aim,BowRules.ChaseCost)};
+            BowThrowClientRpc(origin);
+            LaunchGunRound(chaseMarker,FirearmRound.ChaseMarker,origin,aim.normalized,0,(uint)Random.Range(1,int.MaxValue),range:BowRules.ChaseRange);
+        }
+        void ClearChaseMarks()
+        {
+            chaseMarker=null;
+            if(ChaseMarks.Count>0) ChaseMarks.Clear();
+        }
+        void AddChaseMark(GunVolley marker,AstralEnemy enemy)
+        {
+            if(marker!=chaseMarker || !BowAllowed || BowNode.Value!=BowStage.Chase || ChaseMarks.Count>=BowRules.ChaseArrows) return;
+            ChaseMarks.Add(new WeaponMark{Kind=WeaponMarkKind.Chase,Target=enemy.NetworkObjectId,Began=CombatTime,Ends=CombatTime+BowRules.ChaseTime});
+        }
+        void ChaseDashServer()
+        {
+            if(!BowAllowed || BowNode.Value!=BowStage.Chase || ChaseMarks.Count==0) return;
+            var targets=new List<AstralEnemy>(ChaseMarks.Count);
+            foreach(var mark in ChaseMarks)
+                if(TryResolveMark(mark,out var enemy)) targets.Add(enemy);
+            var marker=chaseMarker;
+            ClearChaseMarks();
+            if(targets.Count==0 || marker==null) return;
+
+            Vector3 center=GunEye;
+            var volley=new GunVolley{Pellets=BowRules.ChaseArrows,PelletCap=BowRules.ChaseArrows,Origin=center,
+                Move=DamageMove.Special,FlowGain=0,PlanetAttack=marker.PlanetAttack};
+            var ballistics=FirearmRules.Ballistics(FirearmRound.ChaseArrow);
+            float damage=Gun.Shot.Evaluate(Stats);
+            for(int i=0;i<BowRules.ChaseArrows;i++)
             {
-                if(!enemy || !enemy.IsSpawned || enemy.Health.Value<=0) continue;
-                if(!enemy.TryBodySector(GunEye,aim.normalized,BowRules.ChaseRange,BowRules.ChaseCone,out var contact,out _)) continue;
-                float angle=Vector3.Angle(aim,contact-GunEye);
-                if(angle<bestAngle) { bestAngle=angle;best=enemy; }
+                var target=targets[i%targets.Count];
+                Vector3 point=target.ClosestDamageCenter(center);
+                Vector3 side=Vector3.Cross(Vector3.up,point-center).normalized;
+                float spread=i/(BowRules.ChaseArrows-1f)-.5f;
+                Vector3 origin=center+side*(spread*.72f);
+                Vector3 offset=point-origin;
+                float flight=Mathf.Clamp(.36f+offset.magnitude/50,.38f,1.3f)+i*.055f;
+                Vector3 velocity=offset/flight+Vector3.up*(ballistics.Gravity*flight*.5f);
+                LaunchGunRound(volley,FirearmRound.ChaseArrow,origin,velocity.normalized,damage,(uint)Random.Range(1,int.MaxValue),
+                    power:velocity.magnitude/ballistics.Speed,range:offset.magnitude+ballistics.Gravity*flight*flight*.5f+3,target:target);
             }
-            // Nobody under the reticle: the special is not spent.
-            if(!best || !SpendBowSpecial(BowStage.Chase)) return;
-            BeginPlanetAttack(true,aim,BowRules.ChaseCost);
-            chaseTarget=best;ChaseLoaded.Value=false;SetMark(best,WeaponMarkKind.Chase,BowRules.ChaseTime);
-            PlayerSoundClientRpc(GameSound.Blink,best.CombatCenter);
-        }
-        void ChaseDashServer(Vector3 direction)
-        {
-            if(!HasBow || BowNode.Value!=BowStage.Chase || !TryMarkedEnemy(WeaponMarkKind.Chase,out var enemy) || enemy!=chaseTarget) return;
-            Vector3 toward=Vector3.ProjectOnPlane(enemy.ClosestDamageCenter(transform.position)-transform.position,Vector3.up);
-            if(Vector3.Angle(direction,toward)>BowRules.ChaseDashCone || GunAmmo.Value<=0 || GunReloading) return;
-            ClearMark();ChaseLoaded.Value=true;
-        }
-        void ReturnChaseDash(AstralEnemy enemy,GunVolley volley)
-        {
-            if(enemy!=chaseTarget) return;
-            chaseTarget=null;volley.ChaseArrow=false;serverNextDash=0;
-            DashReturnedClientRpc(enemy.CombatCenter);
         }
         [ClientRpc] void DashReturnedClientRpc(Vector3 from)
         {

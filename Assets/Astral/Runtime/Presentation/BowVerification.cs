@@ -101,13 +101,15 @@ namespace Astral
             foreach(BowStage stage in Enum.GetValues(typeof(BowStage)))
             {
                 player.TryAdminEquipBow(stage,out _);yield return new WaitForSeconds(.4f);Stand();Ready();yield return new WaitForSeconds(1.2f);yield return Shot("bow-"+stage+"-carry");
-                player.ChaseLoaded.Value=true;yield return new WaitForSeconds(.6f);yield return Shot("bow-"+stage+"-drawn");
-                orbit.enabled=false;Camera.main.transform.position=player.transform.position+forward*2.6f+Vector3.Cross(Vector3.up,forward)*2.4f+Vector3.up*1.9f;Camera.main.transform.LookAt(player.transform.position+Vector3.up*1.2f);yield return null;yield return Shot("bow-"+stage+"-front");orbit.enabled=true;player.ChaseLoaded.Value=false;
+                Call("BowDrawServerRpc",true);yield return new WaitForSeconds(.85f);yield return Shot("bow-"+stage+"-drawn");
+                orbit.enabled=false;Camera.main.transform.position=player.transform.position+forward*2.6f+Vector3.Cross(Vector3.up,forward)*2.4f+Vector3.up*1.9f;Camera.main.transform.LookAt(player.transform.position+Vector3.up*1.2f);yield return null;yield return Shot("bow-"+stage+"-front");orbit.enabled=true;Call("BowDrawServerRpc",false);
                 yield return new WaitForSeconds(.3f);
                 float before=Health;int ammo=player.GunAmmo.Value;
                 yield return Loose("bow-"+stage+"-shot",1,.07f);yield return new WaitForSeconds(.7f);
                 Check(Health<before,stage+": a full draw hits ("+(before-Health).ToString("0.#")+")");
-                Check(player.GunAmmo.Value==ammo-(stage==BowStage.Volley ? 3 : 1),stage+": arrows spent");
+                bool triple=stage is BowStage.Volley or BowStage.Well or BowStage.Chase;
+                Check(player.GunAmmo.Value==ammo-(triple ? 3 : 1),stage+": ordinary arrows spent");
+                if(BowRules.Tier(stage)==3) Check(BowRules.Parent(stage)==(triple ? BowStage.Volley : BowStage.Hail),stage+": evolution parent");
             }
             // A weak draw is weaker.
             player.TryAdminEquipBow(BowStage.Star,out _);yield return new WaitForSeconds(.3f);Ready();
@@ -145,15 +147,7 @@ namespace Astral
             yield return new WaitForSeconds(1.5f);
 
             player.TryAdminEquipBow(BowStage.Chase,out _);yield return new WaitForSeconds(.3f);Ready();Stand();yield return new WaitForSeconds(.3f);
-            Call("BowChaseServerRpc",AimAt(targets[0]));yield return new WaitForSeconds(.3f);yield return Shot("special-Chase-mark");
-            Check(player.TryMarkedEnemy(WeaponMarkKind.Chase,out var prey),"Погоня marks an enemy");
-            Call("WeaponDashServer",forward);yield return new WaitForSeconds(.2f);Check(player.ChaseLoaded.Value,"A dash toward it draws the string");
-            if(prey)
-            {
-                Put(player,"serverNextDash",Time.time+50);
-                Call("BowDrawServerRpc",true);Call("BowReleaseServerRpc",AimAt(prey),0f,5u);yield return new WaitForSeconds(.15f);yield return Shot("special-Chase-return");yield return new WaitForSeconds(.5f);
-                Check(Convert.ToSingle(typeof(AstralPlayer).GetField("serverNextDash",Any).GetValue(player))<Time.time,"The hit returns the dash");
-            }
+            yield return ChaseShots(session);
 
             // ---- guns
             player.TryAdminEquipFirearm(2,FirearmTuning.None,out _);yield return new WaitForSeconds(.4f);Ready();Stand();
@@ -191,6 +185,62 @@ namespace Astral
         sealed class EvolutionPreview : MonoBehaviour { public AstralHUD Hud;void OnGUI() => Hud.DrawEvolutionForReview(); }
 
         // ---------------------------------------------------------------- walls
+        IEnumerator ChaseShots(AstralSession session)
+        {
+            Dummies(session);
+            while(targets.Count<7)
+            {
+                var go=Instantiate(session.EnemyPrefab,origin,Quaternion.identity);
+                var enemy=go.GetComponent<AstralEnemy>();enemy.RoleIndex=0;go.GetComponent<NetworkObject>().Spawn();
+                enemy.TrainingTarget.Value=true;enemy.HealthCap.Value=5000;enemy.Health.Value=5000;targets.Add(enemy);
+            }
+            var serial=typeof(AstralPlayer).GetField("gunRoundSerial",Any);
+            int Shots() => (int)serial.GetValue(player);
+            Vector3 line=(forward+Vector3.up*.35f).normalized,side=Vector3.Cross(Vector3.up,forward);
+            int before=Shots();Call("WeaponDashServer",-forward);
+            Check(Shots()==before,"A dash before a marker hit fires nothing");
+            foreach(int bodies in new[]{1,2,4,7})
+            {
+                Ready();
+                for(int i=0;i<targets.Count;i++)
+                    targets[i].transform.position+=Eye+line*(5+i*2.6f)+(i<bodies ? Vector3.zero : side*8)-targets[i].CombatCenter;
+                Physics.SyncTransforms();
+                Call("BowChaseServerRpc",line);yield return new WaitForSeconds(.8f);
+                int count=Mathf.Min(bodies,6);
+                Check(player.ChaseMarks.Count==count && Enumerable.Range(0,count).Select(i=>player.ChaseMarks[i].Target).Distinct().Count()==count,"Marker crossed "+bodies+" enemies and marked "+count);
+                if(bodies==7) yield return Shot("special-Chase-mark");
+                // Separate the marked bodies so the six independent impacts can be counted without interception.
+                for(int i=0;i<count;i++)
+                    targets[i].transform.position+=Eye+Quaternion.AngleAxis((i-(count-1)*.5f)*16,Vector3.up)*forward*9+Vector3.up*2-targets[i].CombatCenter;
+                Physics.SyncTransforms();
+                var health=targets.Select(e=>e.Health.Value).ToArray();
+                before=Shots();Put(player,"serverNextDash",0f);Call("DashServerRpc",-forward,-forward);
+                Check(Shots()==before+6 && player.ChaseMarks.Count==0,"One backwards dash spends all marks on exactly six arrows");
+                Call("WeaponDashServer",forward);Check(Shots()==before+6,"Spent marks cannot launch a second volley");
+                if(bodies==7) { yield return new WaitForSeconds(.17f);yield return Shot("special-Chase-flight"); }
+                yield return new WaitForSeconds(1.45f);
+                for(int i=0;i<count;i++)
+                {
+                    int share=6/count+(i<6%count ? 1 : 0);
+                    Check(Mathf.Abs(health[i]-targets[i].Health.Value-player.Gun.Shot.Evaluate(player.Stats)*share)<.1f,"Ballistic share of "+share+" arrows for target "+i+" of "+count);
+                }
+                Check((float)typeof(AstralPlayer).GetField("serverNextDash",Any).GetValue(player)<Time.time,"A hit on the assigned target returns the dash");
+            }
+            Ready();
+            targets[0].transform.position+=Eye+line*8-targets[0].CombatCenter;
+            var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.transform.SetPositionAndRotation(Eye+line*3,Quaternion.LookRotation(line));
+            wall.transform.localScale=new Vector3(3,3,.4f);Physics.SyncTransforms();
+            Call("BowChaseServerRpc",line);yield return new WaitForSeconds(.65f);before=Shots();Call("WeaponDashServer",forward);
+            Check(player.ChaseMarks.Count==0 && Shots()==before,"A wall intercepts the marker and a miss leaves the dash empty");
+            Destroy(wall);yield return null;Ready();
+            Call("BowChaseServerRpc",line);yield return new WaitForSeconds(.75f);
+            Check(player.ChaseMarks.Count>0,"A clear shot arms the dash");
+            yield return new WaitForSeconds(BowRules.ChaseTime);before=Shots();Call("WeaponDashServer",forward);
+            Check(player.ChaseMarks.Count==0 && Shots()==before,"Expired marks cannot launch arrows");
+            Dummies(session);
+        }
+
         IEnumerator Walls(AstralHUD hud)
         {
             var run=RunDirector.Instance;var world=SectorWorld.Instance;var camera=Camera.main;
@@ -243,8 +293,8 @@ namespace Astral
         // ----------------------------------------------------------------
         IEnumerator Shot(string name)
         {
-            yield return new WaitForEndOfFrame();var shot=ScreenCapture.CaptureScreenshotAsTexture();
-            File.WriteAllBytes(Path.Combine(output,name+".png"),shot.EncodeToPNG());Destroy(shot);
+            ScreenCapture.CaptureScreenshot(Path.Combine(output,name+".png"));
+            yield return new WaitForEndOfFrame();
         }
         void Check(bool condition,string text)
         {

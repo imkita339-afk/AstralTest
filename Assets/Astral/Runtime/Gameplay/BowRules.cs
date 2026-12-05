@@ -4,8 +4,8 @@ using UnityEngine;
 namespace Astral
 {
     // Every node of the bow line. The carbine (WeaponForm.Firearm) is the third stage II choice of the bow.
-    //   I Star -> II Volley  -> III Well · Barrier · Glade
-    //          -> II Hail    -> III Chase
+    //   I Star -> II Volley  -> III Well · Chase
+    //          -> II Hail    -> III Barrier · Glade
     //          -> II Карабин -> III Сингулярность · Шквал · Картечь (FirearmRules)
     public enum BowStage : byte { Star, Volley, Hail, Barrier, Well, Chase, Glade }
     // What a mark on an enemy means for the owner's next shots.
@@ -36,7 +36,8 @@ namespace Astral
         public const float GladeRadius=2.2f,GladeTime=5,GladeStep=.5f,GladeSpeed=3.4f,GladeSeek=16,GladeCost=30,GladeCooldown=11;
         public const float WellCost=28,WellCooldown=9,WellTime=2.6f,WellLift=15f,WellInterval=.24f,WellSpread=2.2f;
         public const int WellShots=3,WellRays=3;
-        public const float ChaseCost=16,ChaseCooldown=7,ChaseTime=4,ChaseRange=30,ChaseCone=9,ChaseDashCone=60;
+        public const float ChaseCost=16,ChaseCooldown=7,ChaseTime=4,ChaseRange=30;
+        public const int ChaseArrows=6;
         public static readonly DamageFormula HailWave=new DamageFormula(9,gravis:.4f,lux:.4f);
         public static readonly DamageFormula GladeWave=new DamageFormula(5,gravis:.25f,lux:.25f);
         public static readonly DamageFormula WellRay=new DamageFormula(8,gravis:.35f,reson:.25f);
@@ -50,10 +51,11 @@ namespace Astral
         public static int Tier(BowStage stage) => stage==BowStage.Star ? 1 : stage==BowStage.Volley || stage==BowStage.Hail ? 2 : 3;
         public static BowStage Parent(BowStage stage) => stage switch
         {
-            BowStage.Chase => BowStage.Hail,
-            BowStage.Barrier or BowStage.Well or BowStage.Glade => BowStage.Volley,
+            BowStage.Well or BowStage.Chase => BowStage.Volley,
+            BowStage.Barrier or BowStage.Glade => BowStage.Hail,
             _ => BowStage.Star
         };
+        public static bool ShootsVolley(BowStage stage) => stage==BowStage.Volley || Parent(stage)==BowStage.Volley;
         public static string Label(BowStage stage) => (Tier(stage)==3 ? "III · " : Tier(stage)==2 ? "II · " : "I · ")+Name(stage);
         public static float SpecialCost(BowStage stage) => stage switch
         {
@@ -79,7 +81,7 @@ namespace Astral
             BowStage.Hail => "Град стрел в круге 5 м",
             BowStage.Barrier => "Полоса града замедляет",
             BowStage.Well => "Взлёт и три залпа лучей",
-            BowStage.Chase => "Рывок натягивает тетиву",
+            BowStage.Chase => "Шесть стрел при рывке",
             BowStage.Glade => "Град преследует врагов",
             _ => "Натяни и отпусти тетиву"
         };
@@ -88,8 +90,8 @@ namespace Astral
             BowStage.Volley => "ЛКМ — три стрелы веером. ПКМ — маячок: если он прикрепился к врагу, стрелы летят к нему.",
             BowStage.Hail => "ЛКМ — выстрел с натяжением. ПКМ — выбери круг 5 м, отпусти: на него упадут три волны стрел.",
             BowStage.Barrier => "ПКМ — град длинной полосой поперёк прицела. Полоса остаётся на земле и замедляет врагов на 30%.",
-            BowStage.Well => "ПКМ — взмываешь в воздух и получаешь три выстрела. Каждый бьёт тремя мгновенными лучами.",
-            BowStage.Chase => "ПКМ — выбери врага на 4 с. Рывок к нему сразу натягивает тетиву, а попадание возвращает рывок.",
+            BowStage.Well => "ЛКМ — три стрелы веером. ПКМ поднимает тебя в воздух и даёт три выстрела тройным лучом.",
+            BowStage.Chase => "ЛКМ — три стрелы веером. Стрела на ПКМ отмечает до шести врагов на 4 с. Рывок делит шесть стрел между отмеченными целями. Попадание по своей цели возвращает рывок.",
             BowStage.Glade => "ПКМ — град стрел 5 секунд медленно преследует ближайших врагов.",
             _ => "Удерживай ЛКМ, чтобы натянуть тетиву, и отпусти для выстрела. Полное натяжение — полный урон и дальность."
         };

@@ -26,6 +26,7 @@ namespace Astral
             RoomKind.Altar => "А",
             RoomKind.Elite => "Э",
             RoomKind.Traps => "Л",
+            RoomKind.Planetarium => "Пл",
             _ => ""
         };
 
@@ -76,6 +77,8 @@ namespace Astral
             string prompt=null;Vector3 p=Player.transform.position;
             if(world.NearStation(ActivityStation.Merchant,p,AstralPlayer.StationReach)) prompt="E · Торговец звёзд";
             else if(world.NearStation(ActivityStation.Altar,p,AstralPlayer.StationReach)) prompt="E · Алтарь жертв";
+            else if(world.NearStation(ActivityStation.Planetarium,p,AstralPlayer.StationReach))
+                prompt=Player.PlanetariumClaimed.Value ? "Планета уже выбрана" : run.Phase.Value==RunPhase.Sanctuary ? "E · Выбрать планету" : "Сначала закончи бой";
             else if(!run.TrapChestOpened.Value && world.NearStation(ActivityStation.TrapChest,p,2.8f)) prompt="E · Открыть сундук";
             else if(!run.TrialStarted(world.RoomOfKind(RoomKind.Trial)) && world.NearStation(ActivityStation.Trial,p,AstralPlayer.StationReach))
                 prompt=run.ActiveEncounters.Value!=0 ? "Сначала закончи бой" : "E · Начать испытание: "+RunDirector.TrialWaves+" волны на время";
@@ -93,8 +96,9 @@ namespace Astral
                 line="Испытание · волна "+trial.Wave+"/"+trial.Waves+" · "+clock+" · "+(trial.Flawless ? "без урона" : "урон получен");
             }
             else if(trial.Finished && now-trial.FinishedAt<6)
-                line="Испытание пройдено"+(trial.InTime ? " · в срок: звезда" : " · не в срок")+(trial.Flawless ? " · без урона: бонус" : "");
-            else if(run.EliteEnemy.Value!=ulong.MaxValue) line="Элитный враг · гарантированная награда";
+                line="Испытание пройдено"+(trial.InTime ? " · в срок" : " · не в срок")+
+                    (trial.InTime && StarProgression.RoomBonusStar(run.Floor.Value.TopologySeed,trial.Room) ? " · получена звезда" : "")+(trial.Flawless ? " · без урона: бонус" : "");
+            else if(run.EliteEnemy.Value!=ulong.MaxValue) line="Элитный враг · пыль и шанс получить звезду";
             else
             {
                 int room=world.EncounterRoomAt(Player.transform.position);
@@ -103,6 +107,7 @@ namespace Astral
                 else if(kind==RoomKind.Traps && !run.TrapChestOpened.Value) line="Арена ловушек · проберись к сундуку между шипами и лазерами";
                 else if(kind==RoomKind.Merchant) line="Торговец звёзд · пыль, звёзды и обмен";
                 else if(kind==RoomKind.Altar) line="Алтарь · жертва за звезду или благословение";
+                else if(kind==RoomKind.Planetarium) line="Планетарий · одна планета из пяти";
             }
             if(line==null) return;
             Fill(new Rect(width*.5f-330,168,660,36),new Color(.018f,.013f,.045f,.78f));

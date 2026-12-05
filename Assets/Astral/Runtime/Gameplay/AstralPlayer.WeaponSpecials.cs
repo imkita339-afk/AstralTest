@@ -29,15 +29,21 @@ namespace Astral
 
         internal Color RoundTint(FirearmRound family)
         {
-            Color tint=family==FirearmRound.Arrow || family==FirearmRound.Beacon || family==FirearmRound.StarRay ? BowRules.Tint(BowNode.Value) : FirearmRules.RoundTint(family);
+            Color tint=family is FirearmRound.Arrow or FirearmRound.Beacon or FirearmRound.StarRay or FirearmRound.ChaseMarker or FirearmRound.ChaseArrow ? BowRules.Tint(BowNode.Value) : FirearmRules.RoundTint(family);
             tint.a=PlanetVfxStyle.Opacity(this);return tint;
         }
 
         // ---------------------------------------------------------------- marks
         public bool TryMarkedEnemy(WeaponMarkKind kind,out AstralEnemy enemy)
         {
-            enemy=null;var mark=MarkedEnemy.Value;
-            if(kind==WeaponMarkKind.None || mark.Kind!=kind || CombatTime>=mark.Ends || !NetworkManager) return false;
+            var mark=MarkedEnemy.Value;
+            enemy=null;
+            return kind!=WeaponMarkKind.None && mark.Kind==kind && TryResolveMark(mark,out enemy);
+        }
+        internal bool TryResolveMark(WeaponMark mark,out AstralEnemy enemy)
+        {
+            enemy=null;
+            if(CombatTime>=mark.Ends || !NetworkManager) return false;
             return NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(mark.Target,out var body) && body.TryGetComponent(out enemy) && enemy.Health.Value>0;
         }
         void SetMark(AstralEnemy enemy,WeaponMarkKind kind,float seconds)
@@ -82,7 +88,7 @@ namespace Astral
                 echoEye=GunEye;echoUntil=Time.time+FirearmRules.EchoTime;
                 GunEchoClientRpc(echoEye,direction,true);
             }
-            ChaseDashServer(direction);
+            ChaseDashServer();
         }
         [ClientRpc] void GunEchoClientRpc(Vector3 eye,Vector3 facing,bool appears)
         {

@@ -28,7 +28,15 @@ namespace Astral
             var run=RunDirector.Instance;
             if(!run || !run.BossDropReady.Value || BossRewardClaimed.Value || Health.Value<=0 || PendingReward.Value>0 || run.Phase.Value!=RunPhase.Sanctuary) return;
             if(Vector3.Distance(transform.position,run.BossDropPosition.Value)>2.8f) return;
-            BossRewardClaimed.Value=true;OfferBossPlanets();
+            BossRewardClaimed.Value=true;OfferPlanets(RoomKind.Boss);
+        }
+
+        [ServerRpc] void OpenPlanetariumServerRpc(int revision)
+        {
+            var run=RunDirector.Instance;
+            if(!run || run.Floor.Value.Revision!=revision || run.Phase.Value!=RunPhase.Sanctuary || PlanetariumClaimed.Value ||
+                PendingReward.Value!=0 || !AtStation(ActivityStation.Planetarium)) return;
+            OfferPlanets(RoomKind.Planetarium);
         }
     }
 }

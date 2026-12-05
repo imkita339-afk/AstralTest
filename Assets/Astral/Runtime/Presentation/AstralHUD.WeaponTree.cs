@@ -26,6 +26,7 @@ namespace Astral
         enum TreeMode { Evolution, Admin }
 
         readonly List<WeaponTreeNode> weaponTree=new List<WeaponTreeNode>();
+        static readonly BowStage[] BowLeaves={BowStage.Well,BowStage.Chase,BowStage.Barrier,BowStage.Glade};
         GUIStyle treeName,treeCaption,treeBadge,treeBadgeLarge,treeState,treeStateLeft,treeNameLeft,treeCaptionLeft,treeDetailTitle,treeDetailBody;
         int treeHover=-1;
 
@@ -103,8 +104,8 @@ namespace Astral
                     }
                     int root=Bow(BowStage.Star,-1);
                     int volley=Bow(BowStage.Volley,root);
-                    Bow(BowStage.Barrier,volley);Bow(BowStage.Well,volley);Bow(BowStage.Glade,volley);
-                    Bow(BowStage.Chase,Bow(BowStage.Hail,root));
+                    int hail=Bow(BowStage.Hail,root);
+                    foreach(var stage in BowLeaves) Bow(stage,BowRules.Parent(stage)==BowStage.Volley ? volley : hail);
                     int carbine=TreeAdd(WeaponPortraits.Firearm(FirearmModel.Carbine),root,"Карабин","Кометная метка",
                         FirearmDetail(2,FirearmTuning.None),FirearmRules.Tint(FirearmModel.Carbine),Player.ChooseCarbine,()=>Player.TryAdminEquipFirearm(2,FirearmTuning.None,out adminMessage));
                     if(Player.HasFirearm) current=carbine;

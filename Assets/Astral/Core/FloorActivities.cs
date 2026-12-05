@@ -9,9 +9,9 @@ namespace Astral.Core
     public sealed partial class FloorLayout
     {
         static readonly RoomKind[] ActivityKinds={RoomKind.Trial,RoomKind.Altar,RoomKind.Elite,RoomKind.Traps};
-        public static bool IsActivity(RoomKind kind) => kind==RoomKind.Trial || kind==RoomKind.Altar || kind==RoomKind.Elite || kind==RoomKind.Traps;
+        public static bool IsActivity(RoomKind kind) => kind==RoomKind.Trial || kind==RoomKind.Altar || kind==RoomKind.Elite || kind==RoomKind.Traps || kind==RoomKind.Planetarium;
         // Rooms without a fight on entry: the party simply walks in.
-        public static bool IsPeaceful(RoomKind kind) => kind==RoomKind.Start || kind==RoomKind.Treasure || kind==RoomKind.Merchant || kind==RoomKind.Altar || kind==RoomKind.Traps;
+        public static bool IsPeaceful(RoomKind kind) => kind==RoomKind.Start || kind==RoomKind.Treasure || kind==RoomKind.Merchant || kind==RoomKind.Altar || kind==RoomKind.Traps || kind==RoomKind.Planetarium;
 
         bool IsTip(int i) => i>0 && i!=End && i!=Treasure && rooms[i].Neighbors.Count==1;
 
@@ -64,9 +64,9 @@ namespace Astral.Core
             for(int at=Start,guard=0;at!=End && at>=0 && guard<rooms.Count;guard++) { at=NextOnPath(at,End);if(at>=0) route.Add(at); }
             var pool=Enumerable.Range(1,rooms.Count-1).Where(i=>rooms[i].Kind==RoomKind.Combat).ToList();
             int wanted=rooms.Count<=10 ? 2 : rooms.Count<=13 ? 3 : 4;
-            wanted=Math.Min(wanted,pool.Count-2);
-            if(wanted<=0) return;
-            var kinds=ActivityKinds.OrderBy(_=>rng.Next()).Take(wanted).ToArray();
+            // Reserve a quiet site for the planetarium and at least two ordinary fights.
+            wanted=Math.Min(wanted,pool.Count-3);
+            var kinds=new[]{RoomKind.Planetarium}.Concat(ActivityKinds.OrderBy(_=>rng.Next()).Take(wanted)).ToArray();
             foreach(var kind in kinds)
             {
                 int best=-1;double bestScore=double.MinValue;

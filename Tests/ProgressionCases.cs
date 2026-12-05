@@ -83,7 +83,7 @@ static class ProgressionCases
         for(int seed=0;seed<1000;seed++)
         {
             var finds=StarProgression.RollTreasureStars(treasurePool,new Random(seed));
-            if(finds.Length<2 || finds.Length>3 || !finds.SequenceEqual(StarProgression.RollTreasureStars(treasurePool,new Random(seed))))
+            if(finds.Length<1 || finds.Length>2 || !finds.SequenceEqual(StarProgression.RollTreasureStars(treasurePool,new Random(seed))))
                 throw new Exception("Invalid or unstable treasure count at seed "+seed);
             treasureCounts[finds.Length]++;
             foreach(int index in finds)
@@ -93,8 +93,10 @@ static class ProgressionCases
                 treasureQualities[find.Rarity]++;
             }
         }
-        check(treasureCounts[2]>0 && treasureCounts[3]>0 && treasureQualities[1]>treasureQualities[2] && treasureQualities[2]>treasureQualities[3] && treasureQualities[3]>0,
-            "Personal treasure rolls produce two or three reproducible catalog stars, weighted across qualities I–III");
+        check(treasureCounts[2]>=225 && treasureCounts[2]<=275 && treasureQualities[1]>treasureQualities[2] && treasureQualities[2]>treasureQualities[3] && treasureQualities[3]>0,
+            "Personal treasure rolls give one star plus a 25% chance of a second, weighted across qualities I–III");
+        int bonus=Enumerable.Range(1,10000).Count(seed=>StarProgression.RoomBonusStar(seed,4));
+        check(bonus>4800 && bonus<5200,"Half of the seeded activity rewards give a bonus star");
         var weighted=Enumerable.Range(1,5).Select(r=>new ItemSpec{Rarity=r}).ToArray();var counts=new int[5];
         for(int seed=0;seed<10000;seed++) counts[StarProgression.Draft(weighted,ItemKind.Star,new Random(seed),1)[0]]++;
         check(counts[0]>counts[1] && counts[1]>counts[2] && counts[2]>counts[3] && counts[3]>counts[4],"Increasing rarity lowers the measured drop chance across ten thousand seeded draws");

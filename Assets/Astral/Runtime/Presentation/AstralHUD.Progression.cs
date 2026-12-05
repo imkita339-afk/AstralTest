@@ -16,6 +16,8 @@ namespace Astral
             GUI.DrawTextureWithTexCoords(rect,planetAtlas,new Rect(index%4*.25f,index<4 ? .5f : 0,.25f,.5f),true);return true;
         }
         GUIStyle attributeNumber,rewardTitle,rewardCopy;
+        Vector2[] rewardScroll;
+        int shownDraft=-1;
         readonly AttributeKind[] overviewOrder={AttributeKind.Gravis,AttributeKind.Reson,AttributeKind.Totum,AttributeKind.Lux};
         void AttributeIcon(Rect rect,AttributeKind kind)
         {
@@ -77,7 +79,7 @@ namespace Astral
             {
                 if(hammer)
                 {
-                    float rate=actual ? Player.HammerRate : GravihammerRules.AttacksPerSecond(stats.Reson+points)-Player.HammerRate;
+                    float rate=actual ? Player.HammerRate : Player.HammerRateAt(stats.Reson+points)-Player.HammerRate;
                     Effect("Темп",(actual ? "" : "+")+rate.ToString("0.###")+" уд/с");
                 }
                 else Effect("Темп","+"+(points*(Player.UsesMagazine ? FirearmRules.RatePerReson : StarProgression.AttackPerPoint)*100).ToString("0.#")+"%");
@@ -172,28 +174,46 @@ namespace Astral
             if(indices.Length==0) return;
             if(rewardTitle==null)
             {
-                rewardTitle=new GUIStyle(heading){fontSize=25,alignment=TextAnchor.MiddleCenter};
-                rewardCopy=new GUIStyle(small){fontSize=16};rewardCopy.normal.textColor=ink;
+                rewardTitle=new GUIStyle(heading){fontSize=25,alignment=TextAnchor.MiddleCenter,wordWrap=true};
+                rewardCopy=new GUIStyle(body){fontSize=18,alignment=TextAnchor.UpperLeft,wordWrap=true,richText=false,
+                    clipping=TextClipping.Clip,padding=new RectOffset()};rewardCopy.normal.textColor=ink;
                 if(centeredHeading==null) centeredHeading=new GUIStyle(heading){alignment=TextAnchor.MiddleCenter};
             }
             Fill(new Rect(0,0,width,height),new Color(.008f,.005f,.022f,.96f));
-            float fullWidth=1216,left=(width-fullWidth)*.5f,top=Mathf.Max(125,height*.5f-260);
-            Text(left,top-76,fullWidth,48,"Награда босса · выбери одну планету",centeredHeading ?? heading);
-            Text(left,top-25,fullWidth,28,"Один предмет отправится в Хранилище. Остальные варианты исчезнут.",centered);
+            if(shownDraft!=Player.RewardDraft.Value || rewardScroll==null || rewardScroll.Length!=indices.Length)
+            { shownDraft=Player.RewardDraft.Value;rewardScroll=new Vector2[indices.Length]; }
+            const float gap=14,inset=18;
+            float fullWidth=Mathf.Min(width-64,1480),cardWidth=(fullWidth-gap*(indices.Length-1))/indices.Length;
+            float cardHeight=Mathf.Min(596,height-154),left=(width-fullWidth)*.5f,top=(height-cardHeight+68)*.5f;
+            string source=Player.RewardSource.Value==RoomKind.Planetarium ? "Планетарий" : "Награда босса";
+            Text(left,top-84,fullWidth,48,source+" · выбери одну планету",centeredHeading ?? heading);
+            Text(left,top-37,fullWidth,28,"Выбранная планета отправится в Хранилище.",centered);
             bool chosen=false;
             for(int i=0;i<indices.Length;i++)
             {
                 int index=indices[i];if(index<0 || index>=Session.Catalog.Stars.Length) continue;
-                var asset=Session.Catalog.Stars[index];var spec=asset.Spec;float x=left+i*246;
-                var card=new Rect(x,top+22,232,490);
+                var asset=Session.Catalog.Stars[index];var spec=asset.Spec;float x=left+i*(cardWidth+gap);
+                var card=new Rect(x,top,cardWidth,cardHeight);
                 var shade=new Rect(card.x+5,card.y+9,card.width,card.height);Fill(shade,new Color(0,0,0,.35f));
                 Fill(card,new Color(.035f,.026f,.068f,.98f));
-                DrawNode(new Vector2(x+116,top+96),new InventoryItem(-100-i,spec,new Cell(-1,-1)),spec.Kind==ItemKind.Planet ? 40 : 25+spec.Power*7);
-                Text(x+12,top+158,208,64,spec.Name,rewardTitle);
-                Text(x+16,top+220,200,24,"Редкость "+spec.Rarity+" / 5",centered);
+                DrawNode(new Vector2(card.center.x,top+74),new InventoryItem(-100-i,spec,new Cell(-1,-1)),spec.Kind==ItemKind.Planet ? 40 : 25+spec.Power*7);
+                float column=card.width-2*inset;
+                Text(x+inset,top+128,column,62,spec.Name,rewardTitle);
+                Text(x+inset,top+186,column,26,"Редкость "+spec.Rarity+" / 5",centered);
                 string copy=spec.Kind==ItemKind.Planet ? PlanetNeeds(spec)+"\n\n"+asset.Description : "Даёт "+spec.Attribute+" +"+spec.Power+".\n\n"+AttributeBonus(spec.Attribute,spec.Power);
-                InlineText(new Rect(x+16,top+254,200,196),copy,rewardCopy);
-                if(Click(new Rect(x+16,top+460,200,38),"Забрать",false,!chosen && RunDirector.Instance.Phase.Value==RunPhase.Sanctuary))
+                foreach(var attribute in overviewOrder) copy=copy.Replace("{"+attribute+"}",attribute.ToString());
+                var content=new GUIContent(copy);
+                var area=new Rect(x+inset,top+230,column,cardHeight-302);
+                if(rewardCopy.CalcHeight(content,column)<=area.height) GUI.Label(area,content,rewardCopy);
+                else
+                {
+                    float textWidth=column-22;
+                    var page=new Rect(0,0,textWidth,Mathf.Ceil(rewardCopy.CalcHeight(content,textWidth))+2);
+                    rewardScroll[i]=BeginOrganicScrollView(area,rewardScroll[i],page);
+                    GUI.Label(page,content,rewardCopy);
+                    GUI.EndScrollView();
+                }
+                if(Click(new Rect(x+inset,card.yMax-54,column,38),"Забрать",false,!chosen && RunDirector.Instance.Phase.Value==RunPhase.Sanctuary))
                 { chosen=true;Player.TakeReward(index);developmentOpen=false;selected=-1; }
             }
         }

@@ -126,7 +126,7 @@ namespace Astral
                 player.TryAdminEquipBow(stage,out _);player.GunAmmo.Value=5;yield return new WaitForSeconds(.25f);
                 var bow=body.Find("Equipped bow");var limbs=bow.Find(stage.ToString()).GetComponent<Renderer>();
                 Check(limbs.gameObject.activeInHierarchy && limbs.bounds.min.y>=player.transform.position.y+.025f && Fitted(right,bow.up),"Carried bow clears the floor: "+stage);
-                player.ChaseLoaded.Value=true;yield return new WaitForSeconds(.32f);
+                player.BowDrawn.Value=true;yield return new WaitForSeconds(.9f);
                 var arrow=bow.Find("Star arrow");Vector3 nock=arrow.TransformPoint(Vector3.back*StarArrow.Length);
                 Check(arrow.GetComponent<Renderer>().enabled && Near(nock,left.position) && Near(nock,bow.Find("Bow string").GetComponent<LineRenderer>().GetPosition(4)) &&
                     Weight(gloves[0],"Index")>Weight(gloves[0],"Little")+.25f,"Glove, string and arrow meet at full draw: "+stage);

@@ -17,13 +17,14 @@ namespace Astral.Core
             _ => 40
         };
         public static float DropWeight(int rarity) => rarity<=1 ? 100 : rarity==2 ? 35 : rarity==3 ? 12 : rarity==4 ? 4 : 1;
-        public const int MaxTreasureStars=3;
+        public const int MaxTreasureStars=2;
+        public static bool RoomBonusStar(int floorSeed,int room) => new Random(TowerRoute.Seed(floorSeed,room,0,81)).Next(2)==0;
         public static int[] RollTreasureStars(IReadOnlyList<ItemSpec> specs,Random rng)
         {
             var pool=Enumerable.Range(0,specs.Count)
                 .Where(i=>specs[i] is {Kind:ItemKind.Star,Power:1 or 2 or 3,Rarity:>=1 and <=3}).ToList();
             if(pool.Count==0) return Array.Empty<int>();
-            var stars=new int[rng.Next(2,MaxTreasureStars+1)];
+            var stars=new int[rng.Next(4)==0 ? MaxTreasureStars : 1];
             for(int i=0;i<stars.Length;i++) stars[i]=DrawWeighted(specs,pool,rng);
             return stars;
         }

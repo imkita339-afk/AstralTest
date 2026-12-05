@@ -9,6 +9,12 @@ namespace Astral
     {
         public const float HammerFaceOffset=.99f,AxeEdgeOffset=2.13f;
         public const float WindAngle=98,FollowAngle=89;
+        // Keep the loaded pose and its preparation. Compress only the accelerating stroke and follow-through.
+        public const float StrikeDuration=.55f,PrepareShare=.68f;
+        public const float ContactScale=PrepareShare+(1-PrepareShare)*StrikeDuration;
+        public const float DriveShare=(1-PrepareShare)*StrikeDuration/ContactScale;
+        public static float CycleLength(float windup,float recovery) =>
+            windup+recovery-windup*(1-ContactScale)*(1+FollowAngle/WindAngle);
         public readonly struct Sample
         {
             public readonly Vector3 FacePosition,FaceNormal,ShaftDirection,FaceVelocity,BodyShift;
@@ -46,7 +52,7 @@ namespace Astral
         public static Sample Evaluate(double now,double began,double hitAt,double ends,int combo,bool axe)
         {
             float windup=(float)Math.Max(.0001,hitAt-began),recovery=(float)Math.Max(.0001,ends-hitAt);
-            float before=windup*.32f,after=before*FollowAngle/WindAngle;
+            float before=windup*DriveShare,after=before*FollowAngle/WindAngle;
             float settle=Mathf.Min(.075f,recovery*.1f),prepare=windup-before,recoverAt=windup+after+settle;
             float elapsed=Mathf.Clamp((float)(now-began),0,windup+recovery),sign=(combo&1)==0 ? 1 : -1;
             Arc(elapsed,windup,before,after,out float angle,out float angularSpeed);

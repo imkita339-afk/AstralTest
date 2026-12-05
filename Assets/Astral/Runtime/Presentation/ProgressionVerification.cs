@@ -40,7 +40,15 @@ namespace Astral
         void Finish(int code) { running=false;File.AppendAllText(Path.Combine(output,mode+".txt"),"RESULT "+code+" / checks "+checks+"\n");Application.Quit(code); }
         void Check(bool pass,string label) { if(!pass) throw new Exception(label);checks++;File.AppendAllText(Path.Combine(output,mode+".txt"),"PASS "+label+"\n"); }
         static IEnumerator Wait(float seconds) { float until=Time.time+seconds;while(Time.time<until) yield return null; }
-        static IEnumerator Until(Func<bool> ready,float seconds=25) { float until=Time.realtimeSinceStartup+seconds;while(!ready()) { if(Time.realtimeSinceStartup>until) throw new Exception("Condition timed out");yield return null; } }
+        static IEnumerator Until(Func<bool> ready,float seconds=25,Func<string> detail=null)
+        {
+            float until=Time.realtimeSinceStartup+seconds;
+            while(!ready())
+            {
+                if(Time.realtimeSinceStartup>until) throw new Exception(detail?.Invoke() ?? "Condition timed out");
+                yield return null;
+            }
+        }
         void Signal(string name) => File.WriteAllText(Path.Combine(output,name+".ready"),"ready");
         bool Signaled(string name) => File.Exists(Path.Combine(output,name+".ready"));
         static object Call(object target,string method,params object[] args) => target.GetType().GetMethod(method,Hidden).Invoke(target,args);
@@ -93,9 +101,10 @@ namespace Astral
             yield return StartingWeapon(solo);
             if(!solo) yield return Until(()=>RunDirector.Players.Length==2,90);
             yield return TreasureRoom(solo);
-            if(solo) { yield return TreasureNextFloor();yield break; }
+            if(solo) { yield return PlanetariumReward(true);yield return TreasureNextFloor();yield break; }
             if(Environment.GetCommandLineArgs().Contains("-astral-treasure-only"))
             {
+                yield return PlanetariumReward(false);
                 Signal(mode+"Finished");
                 yield return Until(()=>Signaled((mode=="host" ? "client" : "host")+"Finished"));
                 yield return Wait(.5f);yield break;

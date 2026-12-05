@@ -75,10 +75,11 @@ namespace Astral
             if(!model) return;
             bool visible=owner.IsSpawned && owner.Health.Value>0 && owner.Form.Value==Astral.Core.WeaponForm.Heavy;
             model.gameObject.SetActive(visible);Holding=visible;LightDrive=false;GroundPlanted=false;
-            if(!visible) { wasVisible=coasting=false;return; }
+            if(!visible) { HideSweepRibbons();wasVisible=coasting=false;return; }
 
             var state=owner.Hammer.Value;double now=owner.PresentationTime;
             var action=owner.HammerBusy ? state.Action : HammerAction.Idle;
+            if(!axe || (action!=HammerAction.Spin && action!=HammerAction.Heavy)) HideSweepRibbons();
             var carrier=transform.parent;
             Vector3 previousPivot=pivot;
             pivot=transform.position;carrierScale=Mathf.Max(.001f,Mathf.Abs(transform.lossyScale.y));
@@ -178,7 +179,7 @@ namespace Astral
             if(!swing.Driving && now<state.HitAt)
             {
                 // The hands draw the haft down and out while the heavy head still lags.
-                float load=Mathf.Clamp01((float)((now-state.Began)/((state.HitAt-state.Began)*.68)));
+                float load=Mathf.Clamp01((float)((now-state.Began)/((state.HitAt-state.Began)*(1-HammerLightMotion.DriveShare))));
                 pose.Grip=Vector3.Lerp(rest.Grip,cut.Grip,Ease(load/.90f));
                 pose.Grip.y-=Mathf.Sin(load*Mathf.PI)*.14f;
             }

@@ -21,8 +21,11 @@ static class HammerPolishProbe
                 trace.WriteLine("axe,reson,combo,seconds,x,y,z,normalX,normalY,normalZ,finiteDerivativeAlignment,bodyYaw,bodyPitch,weight");
                 foreach(bool axe in new[]{false,true}) foreach(float reson in new[]{5f,100f,400f}) foreach(int combo in new[]{0,1})
                 {
-                    double rate=.5*(1+reson/100),end=1/rate,hit=.42/(rate*(.42+.63));
-                    double before=hit*.32,after=before*68/75,epsilon=before*.0005;
+                    double rate=.5*(1+reson/100),tempo=1/(rate*(.42+.63));
+                    double hit=.42*tempo*HammerLightMotion.ContactScale,end=tempo*HammerLightMotion.CycleLength(.42f,.63f);
+                    double before=hit*HammerLightMotion.DriveShare,after=before*HammerLightMotion.FollowAngle/HammerLightMotion.WindAngle,epsilon=before*.0005;
+                    Check(Math.Abs(hit-before-.42*tempo*.68)<.00001,"loaded preparation retains its original duration");
+                    Check(Math.Abs(before-.42*tempo*.32*.55)<.00001,"striking phase takes 55% of its former duration");
                     Check(Sample(0,hit,end,combo,axe).Weight==0,"starts continuously at idle");
                     var finished=Sample(end,hit,end,combo,axe);
                     Check(finished.Weight==0 && Math.Abs(finished.BodyYaw)<.0001f,"finishes without accumulated body offset");

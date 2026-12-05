@@ -19,7 +19,10 @@ namespace Astral
         public float HammerMoveFactor => !HammerBusy ? 1 : HammerSpin ? GravihammerRules.SpinMoveFactor : Hammer.Value.Action==HammerAction.Charge ? .72f : CombatTime<Hammer.Value.HitAt ? .42f : .6f;
         public float HammerCharge => HammerSpec && Hammer.Value.Action==HammerAction.Charge ? Mathf.Clamp01((float)(CombatTime-Hammer.Value.Began)/HammerSpec.FullCharge) : 0;
         public bool HammerReady => HammerCharge>=1;
-        public float HammerRate => GravihammerRules.AttacksPerSecond(Stats[AttributeKind.Reson])*PlanetOrdinaryRate;
+        public float HammerRate => HammerRateAt(Stats[AttributeKind.Reson]);
+        internal float HammerRateAt(float reson) => GravihammerRules.AttacksPerSecond(reson)*PlanetOrdinaryRate*
+            (HammerSpec.Windup+HammerSpec.Recovery)/HammerLightMotion.CycleLength(HammerSpec.Windup,HammerSpec.Recovery);
+        internal float AxeSweepRadius => HammerSpec.AxeRadius+MeleeReachPadding;
         public float HammerSpecialCost => GravihammerRules.Cost(HammerSpecialization.Value!=HammerBranch.Universal);
         public CombatStats HammerStats
         {
@@ -45,7 +48,7 @@ namespace Astral
         int hammerRightSequence;
         float nextHammerPrimary,nextHammerSpecial,nextHammerHeartbeat;
         const int HammerWorldMask=~(1<<2);
-        float HammerTempo => 1/(HammerRate*(HammerSpec.Windup+HammerSpec.Recovery));
+        float HammerTempo => 1/(GravihammerRules.AttacksPerSecond(Stats.Reson)*PlanetOrdinaryRate*(HammerSpec.Windup+HammerSpec.Recovery));
         static bool ValidHammerMastery(HammerMastery mastery,HammerBranch branch) => branch==HammerBranch.Axe ? mastery==HammerMastery.Spin : branch==HammerBranch.ChargedThrow && (mastery==HammerMastery.Airburst || mastery==HammerMastery.Ricochet);
         Vector3 localHammerAim;
         internal Vector3 HammerChargeAim => IsOwner && hammerRight && localHammerAim.sqrMagnitude>.5f ? localHammerAim : Hammer.Value.Aim;
@@ -143,7 +146,7 @@ namespace Astral
                 hammerPlanetAttack=BeginPlanetAttack(false,aim);
                 hammerCombo=CombatTime<=hammerComboUntil ? (hammerCombo+1)%2 : 0;
                 state.Action=HammerAction.Light;state.Combo=hammerCombo;
-                state.HitAt=state.Began+HammerSpec.Windup*HammerTempo;
+                state.HitAt=state.Began+HammerSpec.Windup*HammerTempo*HammerLightMotion.ContactScale;
                 state.Ends=state.Began+1/HammerRate;
                 hammerComboUntil=state.Ends+HammerSpec.ComboWindow;
                 serverNextAttack=Time.time+(float)(state.Ends-state.Began);
@@ -174,6 +177,12 @@ namespace Astral
             state.Sequence=++hammerSequence;state.Began=CombatTime;state.Aim=HammerPlanar(aim);state.Strength=1;state.Origin=transform.position;state.Resolved=false;
             state.Action=spin ? HammerAction.Spin : HammerSpecialization.Value==HammerBranch.ChargedThrow ? HammerAction.Throw : !HammerIsAxe && !HammerLanding(out _) ? HammerAction.Falling : HammerAction.Heavy;
             state.HitAt=CombatTime+HammerSpec.ChargeWindup/PlanetSpecialRate;state.Ends=state.HitAt+HammerSpec.ChargeRecovery/PlanetSpecialRate;
+            if(state.Action==HammerAction.Heavy)
+            {
+                float prepare=HammerIsAxe ? .23f : .22f;
+                state.HitAt=state.Began+HammerSpec.ChargeWindup*(prepare+(1-prepare)*HammerLightMotion.StrikeDuration)/PlanetSpecialRate;
+                state.Ends=state.HitAt+HammerSpec.ChargeRecovery/PlanetSpecialRate;
+            }
             if(spin)
             {
                 state.Ends=CombatTime+3600;hammerSpinSample=CombatTime;hammerNextSpinHit=CombatTime+.12;
@@ -262,10 +271,9 @@ namespace Astral
             Vector3 point=state.Action==HammerAction.Falling ? state.Point : transform.position;
             float damage=spin ? CombatDamage.SpinTick.Evaluate(HammerStats) : state.Action==HammerAction.Light ? HammerOrdinaryDamage :
                 state.Action==HammerAction.Falling ? CombatDamage.FallingHammer.Evaluate(HammerStats) : HammerSpecialDamage;
-            float radius=state.Action==HammerAction.Falling ? HammerSpec.FallRadius : HammerIsAxe ? (state.Action==HammerAction.Light ? HammerSpec.AxeReach : HammerSpec.AxeRadius) : HammerSpec.Reach;
-            float drawnRadius=radius;
-            radius+=MeleeReachPadding;
             bool light=state.Action==HammerAction.Light;
+            float radius=HammerIsAxe && !light ? AxeSweepRadius : MeleeReachPadding+
+                (state.Action==HammerAction.Falling ? HammerSpec.FallRadius : HammerIsAxe ? HammerSpec.AxeReach : HammerSpec.Reach);
             Vector3 swingOrigin=point+Vector3.up*.92f;
             Quaternion swingFrame=light ? Quaternion.LookRotation(state.Aim) : Quaternion.identity;
             var found=new List<(AstralEnemy Enemy,Vector3 Contact,float Skin,float Order)>();
@@ -330,7 +338,7 @@ namespace Astral
             {
                 state.GroundContact=HammerStrikeSurface(point,state.Aim,out state.GroundNormal);
                 if(found.Count>0) PlayerSoundClientRpc(GameSound.HammerHit,found[0].Contact);
-                HammerWaveClientRpc(state.GroundContact,state.GroundNormal,point,drawnRadius,
+                HammerWaveClientRpc(state.GroundContact,state.GroundNormal,point,radius,
                     state.Action==HammerAction.Falling ? HammerContact.Plunge : HammerContact.Ground,state.HitAt,state.Sequence);
             }
         }

@@ -46,6 +46,12 @@ namespace Astral
         void TickBow()
         {
             bool running=RunDirector.Instance && !RunDirector.Ended(RunDirector.Instance.Phase.Value);
+            if(chaseMarker!=null)
+            {
+                if(!running || !HasBow || BowNode.Value!=BowStage.Chase || Health.Value<=0) ClearChaseMarks();
+                else for(int i=ChaseMarks.Count-1;i>=0;i--)
+                    if(!TryResolveMark(ChaseMarks[i],out _)) ChaseMarks.RemoveAt(i);
+            }
             for(int i=bowZones.Count-1;i>=0;i--) if(!running || !TickBowZone(bowZones[i])) bowZones.RemoveAt(i);
             if(WellShots.Value>0 && (!HasBow || CombatTime>=WellEnds.Value)) WellShots.Value=0;
             if(BowDrawn.Value && (!HasBow || Health.Value<=0)) { BowDrawn.Value=false;bowServerDraw=-1; }

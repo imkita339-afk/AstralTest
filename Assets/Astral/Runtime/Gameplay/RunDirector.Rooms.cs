@@ -71,7 +71,7 @@ namespace Astral
                 ClearedRooms.Value|=1<<site;
                 foreach(var p in players) p.Recover(.15f);
             }
-            else if(kind==RoomKind.Merchant || kind==RoomKind.Altar || kind==RoomKind.Traps) ClearedRooms.Value|=1<<site;
+            else if(FloorLayout.IsPeaceful(kind)) ClearedRooms.Value|=1<<site;
             // The trial is optional: the room stays open until a hero activates its sigil (BeginTrial).
             else if(kind==RoomKind.Trial) ClearedRooms.Value|=1<<site;
             else if(kind==RoomKind.Elite) StartElite(site,entrant,players);
@@ -178,7 +178,7 @@ namespace Astral
                 if(p.Health.Value<=0) continue;
                 int dust=DustEconomy.TrialDust+(trial.Flawless ? DustEconomy.TrialFlawlessDust : 0);
                 p.AddDust(dust);
-                if(trial.InTime) p.GrantRewardStar(trial.Flawless ? 3 : 2,site*31+1);
+                if(trial.InTime && StarProgression.RoomBonusStar(Floor.Value.TopologySeed,site)) p.GrantRewardStar(trial.Flawless ? 3 : 2,site*31+1);
                 if(trial.Flawless) p.Recover(.3f);
             }
         }
@@ -224,7 +224,8 @@ namespace Astral
                 {
                     EliteEnemy.Value=ulong.MaxValue;EliteDefeated.Value=true;
                     SpawnDust(fallen.position,DustEconomy.EliteDust,6);
-                    foreach(var p in players) if(p.Health.Value>0) p.GrantRewardStar(2,fallen.room*31+2);
+                    if(StarProgression.RoomBonusStar(Floor.Value.TopologySeed,fallen.room))
+                        foreach(var p in players) if(p.Health.Value>0) p.GrantRewardStar(2,fallen.room*31+2);
                 }
                 else SpawnDust(fallen.position,DustEconomy.EnemyDust(Floor.Value.EncounterSeed,killSerial++,Floor.Value.GlobalFloor),1);
             }
@@ -318,7 +319,7 @@ namespace Astral
             {
                 if(p.Health.Value<=0) continue;
                 p.AddDust(DustEconomy.TrapChestDust);
-                p.GrantRewardStar(2,world.Traps.Room*31+3);
+                if(StarProgression.RoomBonusStar(Floor.Value.TopologySeed,world.Traps.Room)) p.GrantRewardStar(2,world.Traps.Room*31+3);
             }
             return true;
         }

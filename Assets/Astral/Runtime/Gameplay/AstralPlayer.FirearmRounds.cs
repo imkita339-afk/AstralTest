@@ -23,8 +23,7 @@ namespace Astral
             public float RepeatFactor=1,FlowGain=3;
             // The mark this shot leaves on the enemy it strikes.
             public WeaponMarkKind Leaves;
-            // The arrow drawn by a dash toward the chosen enemy (III Погоня).
-            public bool ChaseArrow;
+            public bool DashReturned;
             public readonly Dictionary<AstralEnemy,int> Struck=new Dictionary<AstralEnemy,int>();
         }
         sealed class GunRound
@@ -36,7 +35,7 @@ namespace Astral
             public GunVolley Volley;
             public Vector3 Position,Velocity;
             public float Traveled,Damage,Range;
-            public AstralEnemy LastStruck;
+            public AstralEnemy ChaseTarget;
             public readonly List<AstralEnemy> Passed=new List<AstralEnemy>(2);
             // III Шквал outer rounds: the arc they fly before going straight.
             public TempestArc Arc;
@@ -49,14 +48,14 @@ namespace Astral
         const int GunWorldMask=~(1<<2);
 
         // focus/bow: when bow is set, the round flies a TempestArc to focus before going straight.
-        void LaunchGunRound(GunVolley volley,FirearmRound family,Vector3 origin,Vector3 direction,float damage,uint seed,Vector3 focus=default,Vector3 bow=default,float power=1)
+        void LaunchGunRound(GunVolley volley,FirearmRound family,Vector3 origin,Vector3 direction,float damage,uint seed,Vector3 focus=default,Vector3 bow=default,float power=1,float range=0,AstralEnemy target=null)
         {
             var ballistics=FirearmRules.Ballistics(family);
             var round=new GunRound
             {
                 Id=++gunRoundSerial,Family=family,Spec=Gun,Ballistics=ballistics,Volley=volley,Position=origin,
                 Velocity=direction*ballistics.Speed*power,Damage=damage,PierceLeft=ballistics.Pierce,
-                Range=Gun.MaxRange*power
+                Range=range>0 ? range : Gun.MaxRange*power,ChaseTarget=target
             };
             if(bow.sqrMagnitude>.0001f)
             {
@@ -92,8 +91,7 @@ namespace Astral
             else
             {
                 if(round.Family==FirearmRound.Arrow) BendArrow(ref round.Velocity,from,dt);
-                round.Velocity+=Vector3.down*b.Gravity*dt;
-                step=round.Velocity*dt;
+                step=b.Step(ref round.Velocity,dt);
             }
             float length=step.magnitude,remaining=round.Range-round.Traveled;
             bool expires=length>=remaining;
@@ -113,26 +111,25 @@ namespace Astral
                 wallDistance=hit.distance;wallNormal=hit.normal;
             }
             Vector3 bodyEnd=float.IsPositiveInfinity(wallDistance) ? to : from+direction*wallDistance;
-            AstralEnemy target=null;float targetAlong=float.PositiveInfinity;
-            foreach(var enemy in AstralEnemy.Snapshot)
+            // Resolve every pierced body before the first wall, including neighbours crossed in one frame.
+            float traveledBeforeStep=round.Traveled;
+            while(true)
             {
-                if(!enemy || !enemy.IsSpawned || enemy.Health.Value<=0 || round.Passed.Contains(enemy)) continue;
-                if(!enemy.TryBodySegment(from,bodyEnd,b.Radius,out var contact)) continue;
-                float along=Mathf.Clamp(Vector3.Dot(contact-from,direction),0,length);
-                if(along<targetAlong) { targetAlong=along;target=enemy; }
-            }
-
-            if(target)
-            {
+                AstralEnemy target=null;float targetAlong=float.PositiveInfinity;
+                foreach(var enemy in AstralEnemy.Snapshot)
+                {
+                    if(!enemy || !enemy.IsSpawned || enemy.Health.Value<=0 || round.Passed.Contains(enemy)) continue;
+                    if(!enemy.TryBodySegment(from,bodyEnd,b.Radius,out var contact)) continue;
+                    float along=Mathf.Clamp(Vector3.Dot(contact-from,direction),0,length);
+                    if(along<targetAlong) { targetAlong=along;target=enemy; }
+                }
+                if(!target) break;
                 Vector3 point=from+direction*targetAlong;
-                round.Traveled+=targetAlong;
+                round.Traveled=traveledBeforeStep+targetAlong;
                 bool pierce=round.PierceLeft>0;
                 StrikeWithGunRound(round,target,point,pierce);
                 if(!pierce) return false;
                 round.PierceLeft--;round.Passed.Add(target);round.Damage*=b.PierceFactor;
-                // The pierced body does not stop the rest of this step.
-                round.Position=point+direction*.05f;
-                return round.Traveled<round.Range;
             }
             if(!float.IsPositiveInfinity(wallDistance))
             {
@@ -140,7 +137,7 @@ namespace Astral
                 GunRoundEventClientRpc(round.Id,point,wallNormal,GunRoundEvent.Wall,default,false,false);
                 return false;
             }
-            round.Position=to;round.Traveled+=length;
+            round.Position=to;round.Traveled=traveledBeforeStep+length;
             if(expires)
             {
                 GunRoundEventClientRpc(round.Id,to,round.Velocity.normalized,GunRoundEvent.Expired,default,false,false);
@@ -162,7 +159,14 @@ namespace Astral
 
         void StrikeWithGunRound(GunRound round,AstralEnemy enemy,Vector3 point,bool pierce)
         {
-            bool counted=StrikeGunVolley(round.Volley,round.Spec,enemy,point,round.Damage,round.Traveled,out bool first);
+            bool counted=false,first=false;
+            if(round.Family==FirearmRound.ChaseMarker) AddChaseMark(round.Volley,enemy);
+            else counted=StrikeGunVolley(round.Volley,round.Spec,enemy,point,round.Damage,round.Traveled,out first);
+            if(counted && round.Family==FirearmRound.ChaseArrow && round.ChaseTarget==enemy && !round.Volley.DashReturned && HasBow && BowNode.Value==BowStage.Chase)
+            {
+                round.Volley.DashReturned=true;serverNextDash=0;
+                DashReturnedClientRpc(point);
+            }
             GunRoundEventClientRpc(round.Id,point,round.Velocity.normalized,pierce ? GunRoundEvent.Pierce : GunRoundEvent.Body,
                 counted ? new WeaponContact(enemy,point) : default,counted,first);
         }
@@ -181,7 +185,6 @@ namespace Astral
             if(dealt<=0) return false;
             if(marked) BlowCometMark(enemy,point,volley.PlanetAttack);
             if(volley.Leaves==WeaponMarkKind.Comet && enemy.IsSpawned && enemy.Health.Value>0) SetMark(enemy,WeaponMarkKind.Comet,FirearmRules.MarkTime);
-            if(volley.ChaseArrow) ReturnChaseDash(enemy,volley);
             if(count==0)
             {
                 if(volley.Hits++==0) { first=true;Flow.Value=Mathf.Min(MaxFlow,Flow.Value+volley.FlowGain); }
@@ -201,7 +204,7 @@ namespace Astral
         // ---------------- clients ----------------
         [ClientRpc] void GunRoundLaunchClientRpc(int id,Vector3 origin,Vector3 velocity,byte family,float range,uint seed,Vector3 focus,Vector3 bow)
         {
-            Vector3 muzzle=heroVisual ? heroVisual.FirearmMuzzle(origin) : origin;
+            Vector3 muzzle=(FirearmRound)family==FirearmRound.ChaseArrow || !heroVisual ? origin : heroVisual.FirearmMuzzle(origin);
             Color tint=RoundTint((FirearmRound)family);
             var arc=bow.sqrMagnitude>.0001f ? new TempestArc(origin,focus,bow,FirearmRules.Ballistics((FirearmRound)family).Speed) : default;
             FirearmRoundVfx.Launch(this,id,(FirearmRound)family,origin,muzzle,velocity,range,seed,tint,arc);

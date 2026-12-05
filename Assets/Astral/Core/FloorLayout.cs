@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Astral.Core
 {
     // Activity rooms follow the original kinds so existing ordinals stay stable.
-    public enum RoomKind { Start, Combat, Treasure, Boss, Exit, Merchant, Trial, Altar, Elite, Traps }
+    public enum RoomKind { Start, Combat, Treasure, Boss, Exit, Merchant, Trial, Altar, Elite, Traps, Planetarium }
 
     public sealed class FloorRoom
     {
@@ -137,6 +137,8 @@ namespace Astral.Core
             leaves.Remove(End);
             Treasure=leaves[rng.Next(leaves.Count)];
             rooms[Treasure].Kind=RoomKind.Treasure;
+            leaves.Remove(Treasure);
+            rooms[leaves[rng.Next(leaves.Count)]].Kind=RoomKind.Planetarium;
         }
         public int At(int x,int z)
         {

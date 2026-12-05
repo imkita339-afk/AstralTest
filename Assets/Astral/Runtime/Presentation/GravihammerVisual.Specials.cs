@@ -5,7 +5,8 @@ namespace Astral
 {
     public sealed partial class GravihammerVisual
     {
-        const float SpinSpeed=435;
+        const float SpinSpeed=700;
+        readonly LineRenderer[] sweepRibbons=new LineRenderer[3];
         internal bool GroundPlanted { get; private set; }
         GravihammerWorldVisual contactEffects;
         int plantSequence=-1;
@@ -42,8 +43,9 @@ namespace Astral
             if((plunge && !state.Resolved) || (!plunge && now<state.HitAt))
             {
                 var loaded=Raised;loaded.Weapon=Quaternion.Euler(-62,17,-18);loaded.Grip+=new Vector3(0,.035f,.055f);
-                if(drive<.22f) return GripPose.Blend(Raised,loaded,Ease(drive/.22f));
-                float release=(drive-.22f)/.78f;
+                float brace=plunge ? .22f : .22f/(.22f+.78f*HammerLightMotion.StrikeDuration);
+                if(drive<brace) return GripPose.Blend(Raised,loaded,Ease(drive/brace));
+                float release=(drive-brace)/(1-brace);
                 if(release>.26f) trail=plunge ? HammerTrail.Plunge : HammerTrail.Slam;
                 return GripPose.Blend(loaded,planted,release*release);
             }
@@ -80,7 +82,7 @@ namespace Astral
             }
             else
             {
-                float wind=(float)(state.HitAt-state.Began),drive=wind*.77f,follow=drive*(200f/160f);
+                float wind=(float)(state.HitAt-state.Began),drive=wind*.77f*HammerLightMotion.StrikeDuration/(.23f+.77f*HammerLightMotion.StrikeDuration),follow=drive*(200f/160f);
                 engage=Ease(age/(wind*.28f));
                 float toHit=Mathf.Clamp01((age-wind+drive)/drive);
                 float after=Mathf.Clamp01((age-wind)/follow);
@@ -92,7 +94,44 @@ namespace Astral
                 Vector3.zero,turn*new Vector3(0,-.105f,-.085f));
             sweep.Body=Quaternion.AngleAxis(aimTurn-17,Vector3.up)*Quaternion.Euler(11,0,-8);
             if(engage>.45f && recover<.08f) trail=spin ? HammerTrail.Spin : HammerTrail.Blade;
+            if(trail!=HammerTrail.None) DrawSweepRibbons(aimTurn,engage*(1-recover));
+            else HideSweepRibbons();
             return GripPose.Blend(GripPose.Blend(Raised,sweep,engage),rest,recover);
+        }
+
+        void HideSweepRibbons()
+        {
+            foreach(var ribbon in sweepRibbons) if(ribbon) ribbon.enabled=false;
+        }
+
+        void DrawSweepRibbons(float turn,float strength)
+        {
+            bool reduced=PlanetVfxStyle.Reduced;
+            float opacity=PlanetVfxStyle.Opacity(owner)*strength;
+            Vector3 center=owner.transform.position+Vector3.up*.92f;
+            float radius=owner.AxeSweepRadius;
+            for(int i=0;i<sweepRibbons.Length;i++)
+            {
+                var ribbon=sweepRibbons[i];
+                if(reduced && i>0) { if(ribbon) ribbon.enabled=false;continue; }
+                if(!ribbon)
+                {
+                    ribbon=sweepRibbons[i]=EnemyVfxKit.Ribbon("Axe sweep "+i,transform,36);
+                    ribbon.widthCurve=new AnimationCurve(new Keyframe(0,0),new Keyframe(.42f,.78f),new Keyframe(.72f,1),new Keyframe(1,0));
+                }
+                ribbon.enabled=true;
+                ribbon.widthMultiplier=(i==0 ? 1.12f : i==1 ? .76f : .17f)*(reduced ? .55f : 1);
+                ribbon.startColor=new Color(.85f,.045f,.025f,.28f*opacity);
+                ribbon.endColor=new Color(1,i==2 ? .56f : .21f,.075f,(reduced ? .48f : .85f)*opacity);
+                for(int k=0;k<ribbon.positionCount;k++)
+                {
+                    float t=k/(ribbon.positionCount-1f);
+                    float angle=(turn+i*125-(1-t)*(i==0 ? 185 : 132))*Mathf.Deg2Rad;
+                    float reach=radius*(i==0 ? Mathf.Lerp(.27f,1,t) : i==1 ? Mathf.Lerp(.20f,.83f,t) : Mathf.Lerp(.68f,.97f,t));
+                    Vector3 offset=new Vector3(Mathf.Sin(angle)*reach,Mathf.Sin(t*Mathf.PI)*.34f+(i-1)*.14f,Mathf.Cos(angle)*reach);
+                    ribbon.SetPosition(k,center+frame*offset);
+                }
+            }
         }
 
         GripPose Throw(HammerState state,double now,GripPose rest,ref HammerTrail trail)

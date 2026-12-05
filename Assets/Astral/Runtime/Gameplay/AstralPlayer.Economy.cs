@@ -28,6 +28,7 @@ namespace Astral
         {
             if(!IsServer) return;
             MerchantBought.Value=0;AltarUsed.Value=0;Blessed.Value=false;blessingBank=0;
+            PlanetariumClaimed.Value=false;PendingReward.Value=0;Offers.Value=default;
         }
         internal void AddDust(int amount) { if(IsServer && amount>0) Dust.Value+=amount; }
 
@@ -56,6 +57,12 @@ namespace Astral
         {
             var world=SectorWorld.Instance;var run=RunDirector.Instance;
             if(!world || !run || Health.Value<=0) return false;
+            if(!PlanetariumClaimed.Value && world.NearStation(ActivityStation.Planetarium,transform.position,StationReach))
+            {
+                if(PendingReward.Value>0) AstralSession.Instance.GetComponent<AstralHUD>().SetBoardOpen(true);
+                else OpenPlanetariumServerRpc(run.Floor.Value.Revision);
+                return true;
+            }
             if(world.NearStation(ActivityStation.Merchant,transform.position,StationReach)) { AstralHUD.RequestStation(ActivityStation.Merchant);return true; }
             if(world.NearStation(ActivityStation.Altar,transform.position,StationReach)) { AstralHUD.RequestStation(ActivityStation.Altar);return true; }
             if(!run.TrapChestOpened.Value && world.NearStation(ActivityStation.TrapChest,transform.position,2.8f)) { OpenTrapChestServerRpc();return true; }

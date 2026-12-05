@@ -150,7 +150,7 @@ static class Program
             void Require(bool value,string message) { if(!value) throw new Exception($"Floor {seed}/{count}: {message}"); }
             Require(rooms.Count==count && rooms.Select(r=>(r.X,r.Z)).Distinct().Count()==count,"unique room cells");
             Require(rooms[0].Kind==RoomKind.Start && rooms[0].X==0 && rooms[0].Z==0,"safe start at spawn");
-            Require(rooms.Count(r=>r.Kind==RoomKind.Start)==1 && rooms.Count(r=>r.Kind==RoomKind.Exit)==1 && rooms.Count(r=>r.Kind==RoomKind.Treasure)==1,"unique special rooms");
+            Require(rooms.Count(r=>r.Kind==RoomKind.Start)==1 && rooms.Count(r=>r.Kind==RoomKind.Exit)==1 && rooms.Count(r=>r.Kind==RoomKind.Treasure)==1 && rooms.Count(r=>r.Kind==RoomKind.Planetarium)==1,"unique special rooms");
             Require(rooms[floor.Boss].Depth>=4 && rooms[floor.Boss].Depth==rooms.Max(r=>r.Depth),"boss at far end of main route");
             Require(rooms[floor.Boss].Neighbors.Count==1 && rooms[floor.Treasure].Neighbors.Count==1 && floor.Boss!=floor.Treasure,"separate boss and reward dead ends");
             Require(rooms.Skip(1).Count(r=>r.Neighbors.Count==1)>=3,"optional branches");
