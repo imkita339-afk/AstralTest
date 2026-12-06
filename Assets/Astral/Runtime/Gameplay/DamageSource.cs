@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Astral
 {
     public enum DamageOrigin : byte { None, Weapon, Item }
-    public enum DamageMove : byte { Hit, Alternate, Slash, Thrust, Echo, Blink, Special, Fall, Throw, Airburst, Spin, Decay, Seal, Rain, Mark }
+    public enum DamageMove : byte { Hit, Alternate, Slash, Thrust, Echo, Blink, Special, Fall, Throw, Airburst, Spin, Decay, Seal, Rain, Mark, Vibration, ImprintCopy, Summon, Whip }
 
     // What dealt a hit, captured on the server at the moment of contact. A weapon source
     // keeps the evolution it had then, so a run's statistics follow the weapon's upgrades.
@@ -54,12 +54,17 @@ namespace Astral
             {
                 if(Origin!=DamageOrigin.Weapon) return Origin==DamageOrigin.Item ? ItemName : "Прочее";
                 if(Form==WeaponForm.Sword) return AstralPlayer.SwordTierLabel(Mathf.Max(1,(int)Tier));
-                if(Form==WeaponForm.Imprint) return AstralPlayer.ImprintStageLabel(Mathf.Max(1,(int)Tier),(ImprintBranch)Branch);
+                if(Form==WeaponForm.Imprint)
+                {
+                    if(Tier>=3 && Mastery==0) return Branch==1 ? "III · Переход" : "III · Маскарад";
+                    return ImprintForms.Label((ImprintKind)(Tier>=3 ? Mastery : Branch));
+                }
                 if(Form==WeaponForm.Firearm) return FirearmRules.Label(Mathf.Max(1,(int)Tier),(FirearmTuning)Branch);
                 if(Form==WeaponForm.Bow) return BowRules.Label((BowStage)Branch);
                 if(Form==WeaponForm.Heavy)
                 {
                     var branch=(HammerBranch)Branch;var mastery=(HammerMastery)Mastery;
+                    if(branch==HammerBranch.Vibration) return (mastery==HammerMastery.None ? "II · " : "III · ")+AstralPlayer.VibrationName(mastery);
                     if(mastery!=HammerMastery.None)
                         return "III · "+(mastery==HammerMastery.Airburst ? "Взрывной бумеранг" : mastery==HammerMastery.Ricochet ? "Бумеранг-рикошет" : "Топор · вращение");
                     if(branch==HammerBranch.ChargedThrow) return "II · Бумеранг";
@@ -78,6 +83,7 @@ namespace Astral
             DamageMove.Slash => "рубящие",
             DamageMove.Thrust => "выпад",
             DamageMove.Echo => "эхо «Тени»",
+            DamageMove.Vibration => "вибрация",
             DamageMove.Blink => "рассечение",
             DamageMove.Special => "заряженный",
             DamageMove.Fall => "падение",
@@ -86,6 +92,9 @@ namespace Astral
             DamageMove.Spin => "вращение",
             DamageMove.Decay => "распад",
             DamageMove.Seal => "печать",
+            DamageMove.ImprintCopy => "оттиск",
+            DamageMove.Summon => "призыв",
+            DamageMove.Whip => "хлыст",
             DamageMove.Rain => "град стрел",
             DamageMove.Mark => "взрыв метки",
             _ => "удары"
@@ -98,8 +107,8 @@ namespace Astral
         {
             bool hammer=Form.Value==WeaponForm.Heavy;
             return new DamageSource{Origin=DamageOrigin.Weapon,Form=Form.Value,Tier=(byte)Mathf.Clamp(Evolution.Value,0,255),Move=move,Item=-1,
-                Branch=hammer ? (byte)HammerSpecialization.Value : Form.Value==WeaponForm.Imprint ? (byte)ImprintPath.Value : HasFirearm ? (byte)GunTuning.Value : HasBow ? (byte)BowNode.Value : (byte)ActiveTechnique,
-                Mastery=hammer ? (byte)HammerTechnique.Value : HasFirearm ? (byte)GunModel : (byte)0};
+                Branch=hammer ? (byte)HammerSpecialization.Value : Form.Value==WeaponForm.Imprint ? (byte)(Evolution.Value>=3 ? ImprintForms.Parent(ImprintNode.Value) : ImprintNode.Value) : HasFirearm ? (byte)GunTuning.Value : HasBow ? (byte)BowNode.Value : (byte)ActiveTechnique,
+                Mastery=hammer ? (byte)HammerTechnique.Value : HasImprint && Evolution.Value>=3 ? (byte)ImprintNode.Value : HasFirearm ? (byte)GunModel : (byte)0};
         }
     }
 }

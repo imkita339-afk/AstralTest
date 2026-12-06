@@ -107,9 +107,15 @@ namespace Astral
                 (HammerBranch.ChargedThrow,HammerMastery.Airburst,spec.AirburstModel),
                 (HammerBranch.ChargedThrow,HammerMastery.Ricochet,spec.RicochetModel),
                 (HammerBranch.Axe,HammerMastery.None,spec.AxeModel),
-                (HammerBranch.Axe,HammerMastery.Spin,spec.SpinModel)
+                (HammerBranch.Axe,HammerMastery.Spin,spec.SpinModel),
+                (HammerBranch.Vibration,HammerMastery.None,spec.VibrationModel),
+                (HammerBranch.Vibration,HammerMastery.Irritation,spec.IrritationModel),
+                (HammerBranch.Vibration,HammerMastery.Carapace,spec.CarapaceModel)
             };
-            Check(cases.Select(c=>c.Item3).Distinct().Count()==6 && cases.All(c=>c.Item3),"six different stage prefabs in the live catalog");
+            Check(cases.Select(c=>c.Item3).Distinct().Count()==cases.Length && cases.All(c=>c.Item3),"nine different stage prefabs in the live catalog");
+            var atlas=spec.VibrationModel.transform.Find("Body").GetComponent<Renderer>().sharedMaterial;
+            var witness=gameObject.AddComponent<HammerMotionWitness>();
+            witness.Player=player;witness.Output=output;witness.Role=mode;
             foreach(var (branch,mastery,prefab) in cases)
             {
                 Check(player.TryAdminEquipHammer(branch,out _) &&
@@ -120,8 +126,14 @@ namespace Astral
                 yield return Until(()=>Bodies().Length==1 && Bodies()[0].sharedMesh==expected);
                 var model=Bodies()[0].transform.parent;
                 var painted=Bodies()[0].GetComponent<Renderer>().sharedMaterials.Where(m=>m.mainTexture).ToArray();
-                Check(painted.Length>=3 && painted.All(m=>m.GetTexture("_BumpMap") && m.GetTexture("_MetallicGlossMap")),
+                Check((branch==HammerBranch.Vibration ? painted.Length==1 : painted.Length>=3) && painted.All(m=>m.GetTexture("_BumpMap") && m.GetTexture("_MetallicGlossMap")),
                     "equipped mesh and textured PBR materials "+prefab.name);
+                if(branch==HammerBranch.Vibration)
+                {
+                    Check(expected.subMeshCount==1 && painted[0]==atlas && atlas.mainTexture.width<=2048 &&
+                        atlas.GetTexture("_BumpMap").width<=1024 && atlas.GetTexture("_MetallicGlossMap").width<=1024,
+                        "one shared, bounded texture set on "+prefab.name);
+                }
                 Check(visual.Holding && model.Find("Core_Origin") && model.Find("Impact_Right") &&
                     (bool)model.Find("Grip_Offhand")==(branch!=HammerBranch.ChargedThrow),"active grip and impact anchors "+prefab.name);
                 var camera=Camera.main;
@@ -139,11 +151,13 @@ namespace Astral
                 player.TryAdminHammerResources(out _);
                 Check(player.TryBeginHammer(true,Vector3.forward),"charge "+prefab.name);
                 yield return Until(()=>player.HammerReady);
+                witness.FlightSamples=0;witness.FlightError=0;
                 Check(player.TryReleaseHammer(true,Vector3.forward),"throw "+prefab.name);
                 yield return Until(()=>!visual.Holding && player.HammerInFlight);
-                Check(Bodies().Length==1 && Bodies()[0].sharedMesh==expected &&
-                    Vector3.Distance(model.Find("Core_Origin").position,player.Hammer.Value.Projectile)<.15f,"same model in flight "+prefab.name);
+                Check(Bodies().Length==1 && Bodies()[0].sharedMesh==expected,"same model in flight "+prefab.name);
                 yield return Idle();
+                Check(witness.FlightSamples>0 && witness.FlightError<.15f,"rendered wing midpoint follows "+prefab.name+
+                    " ("+witness.FlightSamples+" samples, "+witness.FlightError.ToString("0.000")+" m)");
                 yield return Until(()=>visual.Holding);
                 Check(Bodies().Length==1 && Bodies()[0].sharedMesh==expected,"same model after catch "+prefab.name);
             }
@@ -151,10 +165,12 @@ namespace Astral
         IEnumerator Exercise()
         {
             while(!UnityEngine.Rendering.SplashScreen.isFinished) yield return null;
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"-astral-vibration")>=0)
+            { yield return VibrationSession();yield break; }
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"-astral-hammer-motion")>=0)
             { yield return MotionSession();yield break; }
             Debug.developerConsoleVisible=false;Screen.SetResolution(1440,900,FullScreenMode.Windowed);
-            session=AstralSession.Instance;int attempts=session.Attempts;session.Port=7865;session.RequestedSeed=71334;session.ForcedBiome=0;
+            session=AstralSession.Instance;int attempts=session.Attempts;session.Port=mode=="models" ? (ushort)7894 : (ushort)7865;session.RequestedSeed=71334;session.ForcedBiome=0;
             hud=session.GetComponent<AstralHUD>();hud.enabled=false;
             if(mode=="client") { yield return Until(()=>File.Exists(Path.Combine(output,"NetworkReady.txt")),180);session.Address="127.0.0.1:7865"; }
             session.StartSession(mode!="client");PlayerPrefs.SetInt("Astral.Attempts",attempts);
@@ -164,6 +180,7 @@ namespace Astral
             if(mode=="client") { yield return Client();yield break; }
             yield return Until(()=>RunDirector.Instance.Phase.Value==RunPhase.Sanctuary);
             if(mode=="models") { yield return EquippedModels();yield break; }
+            if(mode=="impact") { yield return ImpactArt();yield break; }
             Check(player.Inventory.Count==0 && player.Build.Fill==0 && player.Build.ActivePlanets.Count==0,"empty field and storage; own attributes cannot activate planets");
             var stats=player.Stats;
             foreach(AttributeKind kind in Enum.GetValues(typeof(AttributeKind))) Same(player.Stats[kind],5,"own "+kind);

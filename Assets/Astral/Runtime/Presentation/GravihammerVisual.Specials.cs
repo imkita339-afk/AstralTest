@@ -7,6 +7,64 @@ namespace Astral
     {
         const float SpinSpeed=700;
         readonly LineRenderer[] sweepRibbons=new LineRenderer[3];
+        static Mesh plateMesh;
+        static readonly int GuardParams=Shader.PropertyToID("_Guard");
+        MeshRenderer carapaceShell;
+        MaterialPropertyBlock plateProperties;
+        double lastGuardUntil;
+        float lastGuardHealth,guardResponseAt;
+
+        static Mesh CarapacePlates()
+        {
+            if(plateMesh) return plateMesh;
+            var vertices=new Vector3[18];var uv=new Vector2[18];var triangles=new int[36];
+            for(int i=0;i<3;i++)
+            {
+                for(int j=0;j<3;j++)
+                {
+                    float a=(i*120+(j-1)*53)*Mathf.Deg2Rad;
+                    var radial=new Vector3(Mathf.Sin(a),0,Mathf.Cos(a));
+                    int v=i*6+j*2;
+                    vertices[v]=radial*.71f+Vector3.up*.39f;
+                    vertices[v+1]=radial*(j==1 ? .86f : .76f)+Vector3.up*1.83f;
+                    uv[v]=new Vector2(j*.5f,0);uv[v+1]=new Vector2(j*.5f,1);
+                    if(j==2) continue;
+                    int n=i*12+j*6;
+                    triangles[n]=v;triangles[n+1]=v+1;triangles[n+2]=v+2;
+                    triangles[n+3]=v+2;triangles[n+4]=v+1;triangles[n+5]=v+3;
+                }
+            }
+            plateMesh=new Mesh{name="Carapace / folded plates",hideFlags=HideFlags.HideAndDontSave};
+            plateMesh.vertices=vertices;plateMesh.uv=uv;plateMesh.triangles=triangles;
+            plateMesh.RecalculateBounds();plateMesh.UploadMeshData(true);return plateMesh;
+        }
+
+        void DrawCarapace(bool active)
+        {
+            if(!carapaceShell)
+            {
+                if(!active) return;
+                var shell=new GameObject("Carapace shield"){layer=2};shell.transform.SetParent(owner.transform,false);
+                shell.AddComponent<MeshFilter>().sharedMesh=CarapacePlates();
+                carapaceShell=shell.AddComponent<MeshRenderer>();
+                carapaceShell.sharedMaterial=WeaponSwingVfx.HammerMaterial(WeaponSwingVfx.HammerLayer.Shield);
+                carapaceShell.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;carapaceShell.receiveShadows=false;
+                plateProperties=new MaterialPropertyBlock();
+            }
+            carapaceShell.enabled=active;
+            if(!active) { lastGuardHealth=0;lastGuardUntil=0;return; }
+            var guard=owner.Carapace.Value;
+            if(lastGuardUntil!=guard.Until || lastGuardHealth>guard.Health)
+                guardResponseAt=Time.time;
+            lastGuardUntil=guard.Until;lastGuardHealth=guard.Health;
+            bool reduced=PlanetVfxStyle.Reduced;
+            float response=Mathf.Clamp01(1-(Time.time-guardResponseAt)/.32f);
+            float fade=Mathf.Clamp01((float)(guard.Until-owner.CombatTime)*5);
+            float strength=Mathf.Clamp01(guard.Health/(owner.HammerSpec.CarapaceBase+owner.HammerSpec.CarapacePerEnemy*3));
+            plateProperties.SetVector(GuardParams,new Vector4(reduced ? 0 : response,strength,reduced ? 0 : 1,PlanetVfxStyle.Opacity(owner)*fade));
+            carapaceShell.SetPropertyBlock(plateProperties);
+        }
+        void OnDestroy() { if(carapaceShell) Destroy(carapaceShell.gameObject); }
         internal bool GroundPlanted { get; private set; }
         GravihammerWorldVisual contactEffects;
         int plantSequence=-1;

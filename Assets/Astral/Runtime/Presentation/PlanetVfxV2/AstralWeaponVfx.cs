@@ -10,20 +10,23 @@ namespace Astral
             var go=new GameObject("Weapon v2 / bound matter"){layer=2};go.transform.SetParent(anchor,false);
             var binding=go.AddComponent<WeaponVfxBinding>();binding.Initialize(anchor,owner);return binding;
         }
-        internal static void Impact(Vector3 point,Vector3 direction,Vector3 areaCenter,float radius,HammerContact kind,float opacity)
+        internal static void Impact(Vector3 point,Vector3 direction,Vector3 areaCenter,float radius,HammerContact kind,float opacity,AstralPlayer owner=null)
         {
             if(opacity<=.001f) return;
+            bool amber=kind==HammerContact.Face || kind==HammerContact.Blade || kind==HammerContact.Return || kind==HammerContact.Ground;
+            Color tint=owner && owner.HasVibrationHammer ? WeaponSwingVfx.ResonanceTint(owner.HammerTechnique.Value) :
+                amber ? new Color(1,.63f,.27f) : new Color(.69f,.43f,1);
+            if(kind==HammerContact.Recall)
+            {
+                tint.a=opacity;PlanetContactVfx.Play(point,direction,tint,.42f,true);return;
+            }
+            WeaponSwingVfx.HammerStrike(point,direction,radius,kind,tint,opacity);
             if(kind==HammerContact.Ground || kind==HammerContact.Plunge || kind==HammerContact.Airburst)
             {
                 var go=new GameObject("Hammer impulse / "+kind){layer=2};go.transform.position=point;
                 if(SectorWorld.Instance && SectorWorld.Instance.EffectsRoot) go.transform.SetParent(SectorWorld.Instance.EffectsRoot,true);
-                go.AddComponent<WeaponImpactMatter>().Initialize(point,direction,areaCenter,radius,kind,opacity);
-                return;
+                tint.a=opacity;go.AddComponent<WeaponImpactMatter>().Initialize(point,direction,areaCenter,radius,kind,tint);
             }
-            bool gold=kind==HammerContact.Face || kind==HammerContact.Return || kind==HammerContact.Blade;
-            Color tint=gold ? new Color(1,.69f,.35f,opacity) : new Color(.74f,.48f,1,opacity);
-            float size=kind==HammerContact.Ricochet ? .55f : kind==HammerContact.Spin ? .32f : .42f;
-            PlanetContactVfx.Play(point,direction,tint,size,kind==HammerContact.Recall);
         }
         // The accepted sector extends past the solid face. Show pressure crossing that
         // gap only on a confirmed contact, from the recorded face position at HitAt.
@@ -79,11 +82,11 @@ namespace Astral
         bool air,plunge;
         int revision;
 
-        public void Initialize(Vector3 contact,Vector3 direction,Vector3 areaCenter,float size,HammerContact kind,float opacity)
+        public void Initialize(Vector3 contact,Vector3 direction,Vector3 areaCenter,float size,HammerContact kind,Color color)
         {
             point=contact;normal=direction.normalized;radius=size;born=Time.time;
             air=kind==HammerContact.Airburst;plunge=kind==HammerContact.Plunge;
-            tint=air || plunge ? new Color(.76f,.49f,1,opacity) : new Color(1,.66f,.31f,opacity);
+            tint=color;
             life=air ? .40f : plunge ? .62f : .46f;
             revision=RunDirector.Instance ? RunDirector.Instance.Floor.Value.Revision : -1;
             bool reduced=PlanetVfxStyle.Reduced;

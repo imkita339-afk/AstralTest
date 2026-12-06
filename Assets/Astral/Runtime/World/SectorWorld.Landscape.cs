@@ -146,6 +146,9 @@ namespace Astral
             for(int i=0;i<path.Length;i++) { float d=(path[i]-from).sqrMagnitude;if(d<best) { best=d;closest=i; } }
             return path[Mathf.Clamp(closest+(reversed ? -3 : 3),0,path.Length-1)];
         }
+        // The red vertex channel controls shrub litter on the ground and the chance of a woody plant above it.
+        internal static float ShrubDensity(Vector3 point) => Mathf.PerlinNoise(point.x*.04f+19,point.z*.04f+23);
+
         void BuildLandscape()
         {
             landscapeEdges.Clear();
@@ -178,7 +181,7 @@ namespace Astral
                     vertices.Add(point);Vector3 n=top ? SurfaceNormal(point) : face;normals.Add(n);
                     Vector3 tangent=Vector3.Cross(n,Vector3.forward).normalized;if(tangent.sqrMagnitude<.1f) tangent=Vector3.right;
                     tangents.Add(new Vector4(tangent.x,tangent.y,tangent.z,-1));uvs.Add(new Vector2(point.x,point.z));
-                    colors.Add(new Color(Mathf.PerlinNoise(point.x*.04f+19,point.z*.04f+23),top ? RoutePaint(point) : 0,0,1));Mask(point);
+                    colors.Add(new Color(ShrubDensity(point),top ? RoutePaint(point) : 0,0,1));Mask(point);
                 }
                 triangles.AddRange(new[]{start,start+1,start+2,start,start+2,start+3});
             }
@@ -189,7 +192,7 @@ namespace Astral
                 {
                     Vector3 p=SurfacePoint(flat),n=SurfaceNormal(p);vertices.Add(p);normals.Add(n);
                     Vector3 t=Vector3.Cross(n,Vector3.forward).normalized;tangents.Add(new Vector4(t.x,t.y,t.z,-1));
-                    uvs.Add(new Vector2(p.x,p.z));colors.Add(new Color(Mathf.PerlinNoise(p.x*.04f+19,p.z*.04f+23),RoutePaint(p),0,1));Mask(p);
+                    uvs.Add(new Vector2(p.x,p.z));colors.Add(new Color(ShrubDensity(p),RoutePaint(p),0,1));Mask(p);
                 }
                 for(int i=1;i<points.Count-1;i++) triangles.AddRange(new[]{start,start+i,start+i+1});
             }

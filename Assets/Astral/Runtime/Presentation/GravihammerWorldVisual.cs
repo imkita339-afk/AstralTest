@@ -57,7 +57,7 @@ namespace Astral
                             AstralWeaponVfx.ReachImpulse(face,cue.Point,tangent,opacity);
                         }
                     }
-                    AstralWeaponVfx.Impact(cue.Point,cue.Direction,cue.Center,cue.Radius,cue.Kind,opacity);
+                    AstralWeaponVfx.Impact(cue.Point,cue.Direction,cue.Center,cue.Radius,cue.Kind,opacity,owner);
                 }
                 pending.RemoveAt(i);
             }

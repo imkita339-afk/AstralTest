@@ -31,6 +31,14 @@ Material:
         m_Texture: {fileID: 2800000, guid: c18523494d98e3640a7a29a7273349d5, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _GrassNormal:
+        m_Texture: {fileID: 2800000, guid: 55cd3025f1cdce543b80a4da6f26ad38, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _GrassTex:
+        m_Texture: {fileID: 2800000, guid: 66ab5c64d944b7745866ae23d15b6352, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _PatchNormal:
         m_Texture: {fileID: 2800000, guid: 35829c3c6412a084da8f01bfb2c039df, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -47,12 +55,21 @@ Material:
         m_Texture: {fileID: 2800000, guid: fa0cdee8f8f8d4a48a0040c89e0dad0c, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _ShrubNormal:
+        m_Texture: {fileID: 2800000, guid: 0b77997f659d8294e810980ef3605480, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _ShrubTex:
+        m_Texture: {fileID: 2800000, guid: f6c7cb5c673d4114fb2b2a81a8d33e17, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _BiomeStyle: 0
     - _BumpStrength: 0.3
     - _GlintDensity: 0.025
     - _GlintStrength: 0
+    - _GroundCover: 1
     - _Metallic: 0.2
     - _PathGlow: 0
     - _ReducedEffects: 0

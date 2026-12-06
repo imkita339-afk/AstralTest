@@ -5,6 +5,7 @@ Generated with the built-in `image_gen` tool for Astral. Exact prompts are store
 - `StarSand-v2.png`: pale mineral sand, 1254 × 1254.
 - `AncientBasalt-v2.png`: restrained dusty violet-grey rock, 1254 × 1254.
 - `BiomeSurfaces-v2.png`: 1774 × 887 atlas; left panel is mycelium moss, right panel is dry industrial grit.
+- `GroundCover/` contains a grass tile and a shrub-litter tile for each biome. The six 1024 × 1024 albedos have stitched repeating edges and matching normal maps. [Image generation prompts](GroundCover/GroundCover.prompt.txt)
 
 `PrototypeSetup.EnsureProgressionEnvironment` extracts the atlas into two 887 × 887 surface assets, creates periodic derivative normal maps, configures Repeat wrapping, mipmaps and anisotropic filtering, and binds new terrain materials. It retains the original generated textures. Repeated Setup preserves existing v2 material tuning and extracted artwork.
 

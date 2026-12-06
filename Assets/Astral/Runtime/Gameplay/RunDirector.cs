@@ -194,17 +194,7 @@ namespace Astral
             var world=SectorWorld.Instance;
             bool boss=ActiveRoom.Value==world.Layout.End;
             Vector3 center=world.Position(ActiveRoom.Value);
-            Vector3 entry=entrant.transform.position-center;entry.y=0;
-            if(entry.sqrMagnitude<1) entry=Vector3.back;
-            ActiveEncounters.Value|=1<<ActiveRoom.Value;
-            // Keep the entrant in place unless a seal would close on them; bring companions who would otherwise be locked outside.
-            if(!world.InsideSeals(ActiveRoom.Value,entrant.transform.position)) entrant.TeleportOwnerClientRpc(world.InnerPoint(ActiveRoom.Value,entrant.transform.position));
-            foreach(var companion in players.Where(p=>p!=entrant && !world.InsideSeals(ActiveRoom.Value,p.transform.position)))
-            {
-                Vector3 offset=Vector3.Cross(Vector3.up,entry.normalized)*((companion.OwnerClientId%3)-1)*1.8f;
-                companion.TeleportOwnerClientRpc(world.FindOpenPoint(ActiveRoom.Value,center+entry.normalized*6+offset,.55f)+Vector3.up*.2f);
-            }
-            world.SyncCombatSeals();Physics.SyncTransforms();
+            Vector3 entry=LockRoom(ActiveRoom.Value,entrant,players);
             if(boss && (AstralEnemy.SpawnCibarius(world,ActiveRoom.Value,entry,Floor.Value) || AstralEnemy.SpawnKarax(world,ActiveRoom.Value,entry,Floor.Value))) { Remaining.Value=1;Phase.Value=RunPhase.Combat;return; }
             if(boss && AstralEnemy.SpawnAnomalies(world,ActiveRoom.Value,Floor.Value)) { Remaining.Value=AnomalyRules.Count;Phase.Value=RunPhase.Combat;return; }
             int count=boss ? 4+Mathf.Max(0,players.Length-1) : Mathf.Clamp(catalog.BaseEnemies+Sector.Value-1+players.Length-1,4,10);

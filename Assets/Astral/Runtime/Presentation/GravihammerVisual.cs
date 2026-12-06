@@ -72,6 +72,7 @@ namespace Astral
         {
             var prefab=owner.HammerSpec.ModelFor(owner.HammerSpecialization.Value,owner.HammerTechnique.Value);
             if(prefab!=equippedPrefab) RebuildModel(prefab);
+            DrawCarapace(owner.IsSpawned && owner.Health.Value>0 && owner.CarapaceActive);
             if(!model) return;
             bool visible=owner.IsSpawned && owner.Health.Value>0 && owner.Form.Value==Astral.Core.WeaponForm.Heavy;
             model.gameObject.SetActive(visible);Holding=visible;LightDrive=false;GroundPlanted=false;

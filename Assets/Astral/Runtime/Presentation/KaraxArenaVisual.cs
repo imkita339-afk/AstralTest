@@ -31,6 +31,7 @@ namespace Astral
         readonly PlanetView[] planets=new PlanetView[8];
         readonly LineRenderer[] orbits=new LineRenderer[2];
         readonly Material orbitMaterial;
+        readonly Material[] moteRunes=new Material[KaraxArena.RuneColors.Length];
         readonly ParticleSystem motes,sparks,dust;
         ParticleSystem.Particle[] buffer=new ParticleSystem.Particle[256];
         readonly List<Transform> glyphs=new List<Transform>();readonly List<Material> glyphMaterials=new List<Material>();
@@ -54,6 +55,13 @@ namespace Astral
                 orbits[i]=l;
             }
             motes=Particles("Karax particles",512);
+            for(int i=1;i<moteRunes.Length;i++)
+            {
+                var color=KaraxArena.RuneColors[i];
+                moteRunes[i]=GroundMaterial(color,color,i,.95f);
+                moteRunes[i].SetFloat("_Body",.95f);
+                moteRunes[i].SetFloat("_Ring",.45f);
+            }
             sparks=Particles("Karax sparks",600,true);
             dust=Particles("Karax dust",400,true,.25f);
             rippleMaterial=Star(8,Color.white);rippleMaterial.SetFloat(LengthId,1000);rippleMaterial.SetFloat(LiveId,1);
@@ -261,9 +269,9 @@ namespace Astral
                 var p=planets[i];
                 Vector3 at=KaraxArena.Planet(s,i,now);
                 Torn(i,ref at,out float size);
-                p.Body.position=at;p.Body.localScale=Vector3.one*(KaraxArena.PlanetSizes[i]*2*size);
-                p.Body.rotation=Quaternion.Euler(0,(float)(now*(12+i*3))%360,0);
                 float flash=KaraxArena.Flash(s,i,now,out _,out double noteAt);
+                p.Body.position=at;p.Body.localScale=Vector3.one*(KaraxArena.PlanetSizes[i]*2*size*(1+.24f*flash));
+                p.Body.rotation=Quaternion.Euler(0,(float)(now*(12+i*3))%360,0);
                 if(noteAt>0 && now>=noteAt && now-noteAt<.3 && p.NoteAt!=noteAt)
                 {
                     p.NoteAt=noteAt;
@@ -272,9 +280,8 @@ namespace Astral
                 }
                 if(flash>.05f) melodyActive=true;
                 bool lit=s.IsLit(i);
-                int step=s.Song.Step(i);
                 p.LitFlash=Mathf.MoveTowards(p.LitFlash,0,dt*.9f);p.Pulse=Mathf.MoveTowards(p.Pulse,0,dt*.7f);p.Wrong=Mathf.MoveTowards(p.Wrong,0,dt*1.8f);
-                float glow=(lit ? .34f+.06f*Mathf.Sin(Time.time*2.2f+i) : 0)+flash*.75f+p.LitFlash*.8f+p.Pulse*.9f;
+                float glow=(lit ? .34f+.06f*Mathf.Sin(Time.time*2.2f+i) : 0)+flash*1.65f+p.LitFlash*.8f+p.Pulse*.9f;
                 p.Material.SetFloat(GlowId,glow);p.Material.SetVector(SunId,s.Center+Vector3.up*40+(core-s.Center)*.3f);p.Material.SetFloat(AlphaId,fade);
                 if(p.RingMaterial) { p.RingMaterial.SetFloat(GlowId,glow);p.RingMaterial.SetFloat(AlphaId,fade); }
                 // Projection: under the planet, on the floor, with its rune.
@@ -288,19 +295,20 @@ namespace Astral
                 p.ProjectionMaterial.SetColor(RuneColorId,KaraxArena.RuneColors[(int)rune]*new Color(1,1,1,fade));
                 var tint=Color.Lerp(KaraxArena.PlanetColors[i],new Color(1,.3f,.25f),p.Wrong);tint.a=fade;
                 p.ProjectionMaterial.SetColor(TintId,tint);
-                p.ProjectionMaterial.SetFloat(FlashId,flash+p.LitFlash+p.Pulse+p.Wrong);
+                p.ProjectionMaterial.SetFloat(FlashId,flash*1.35f+p.LitFlash+p.Pulse+p.Wrong);
                 p.ProjectionMaterial.SetFloat(LitId,lit ? 1 : 0);
                 p.ProjectionMaterial.SetFloat(GlowId,.75f+(lit ? .25f : 0));
                 p.ProjectionMaterial.SetFloat(SpinId,(float)(now%1000)*(lit ? .6f : .25f)+i);
                 p.Projection.localScale=Vector3.one*KaraxArena.ProjectionRadius*(1+.12f*flash+.2f*p.Pulse);
                 // Light column from the planet to its projection: steady when lit, a flash at its note.
-                float column=(lit ? .45f : 0)+flash*.8f+p.LitFlash+p.Pulse;
+                float column=(lit ? .45f : 0)+flash+p.LitFlash+p.Pulse;
                 p.Column.enabled=column>.03f && fade>.05f && size==1 && (at-floor).magnitude<14;
                 if(p.Column.enabled)
                 {
                     p.Column.SetPosition(0,floor+Vector3.up*.1f);p.Column.SetPosition(1,at);
-                    p.Column.widthMultiplier=(.5f+.5f*flash+.6f*p.Pulse)*KaraxArena.PlanetSizes[i];
-                    var c=KaraxArena.PlanetColors[i];c.a=Mathf.Clamp01(column)*fade;p.ColumnMaterial.SetColor(TintId,c);
+                    p.Column.widthMultiplier=(.5f+flash*1.25f+.6f*p.Pulse)*KaraxArena.PlanetSizes[i];
+                    var c=Color.Lerp(KaraxArena.PlanetColors[i],Color.white,.3f*flash);
+                    c.a=Mathf.Clamp01(column)*fade;p.ColumnMaterial.SetColor(TintId,c);
                 }
             }
             if(melodyActive) KaraxMusic.Duck=Mathf.Max(KaraxMusic.Duck,.7f);
@@ -319,10 +327,17 @@ namespace Astral
                     if(m.State==KaraxMote.Held || count>=buffer.Length-4) continue;
                     Vector3 p=KaraxArena.MotePosition(m,now);
                     bool settled=m.State==KaraxMote.Loose && now>=m.At+KaraxArena.MoteFlight;
-                    if(settled) p+=Vector3.up*(.45f+.12f*Mathf.Sin(t*3+m.Id));
                     var c=KaraxArena.RuneColors[(int)m.Rune];
-                    Put(ref count,p,Color.Lerp(c,Color.white,.4f)*new Color(1,1,1,fade),.32f);
-                    Put(ref count,p,new Color(c.r,c.g,c.b,.35f*fade),.95f+.15f*Mathf.Sin(t*5+m.Id));
+                    float pulse=.5f+.5f*Mathf.Sin(t*3+m.Id);
+                    if(settled) p+=Vector3.up*(.65f+.2f*pulse);
+                    Put(ref count,p,new Color(c.r,c.g,c.b,.7f*fade),1.6f+.25f*pulse);
+                    if(cam && m.State==KaraxMote.Loose)
+                    {
+                        // The same rune as the planet projection, readable against a light or dark floor.
+                        var draw=new RenderParams(moteRunes[(int)m.Rune]) { camera=cam,layer=2 };
+                        Graphics.RenderMesh(draw,quad,0,Matrix4x4.TRS(p,cam.transform.rotation,Vector3.one*(.36f+.04f*pulse)));
+                    }
+                    else Put(ref count,p,Color.Lerp(c,Color.white,.45f)*new Color(1,1,1,fade),.6f);
                 }
             // Heroes' particles orbit them; an activator floats over the head with its rune.
             int glyph=0;
@@ -444,6 +459,7 @@ namespace Astral
                 if(p.Material && p.Material.mainTexture) Object.Destroy(p.Material.mainTexture);
             }
             foreach(var m in glyphMaterials) Object.Destroy(m);
+            foreach(var m in moteRunes) if(m) Object.Destroy(m);
             Object.Destroy(orbitMaterial);Object.Destroy(rippleMaterial);DestroyStrikes();
             Object.Destroy(root);
         }

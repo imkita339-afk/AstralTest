@@ -3,43 +3,32 @@ using UnityEngine;
 
 namespace Astral
 {
-    // Печатник in the HUD: stage choice in the development panel, admin stage buttons and the
-    // ПКМ readiness line under the reticle.
     public sealed partial class AstralHUD
     {
+        static readonly ImprintKind[] ImprintBranches={ImprintKind.Guardian,ImprintKind.Hunter};
+        static readonly ImprintKind[] GuardianForms={ImprintKind.ViseWarden,ImprintKind.Bastion}, HunterForms={ImprintKind.Packleader};
+        static ImprintKind[] ImprintChoices(ImprintKind kind) => kind==ImprintKind.Familiar ? ImprintBranches : kind==ImprintKind.Guardian ? GuardianForms : HunterForms;
+
         void DrawImprintDevelopment(float y,bool canEvolve)
         {
-            int tier=Player.Evolution.Value;var path=Player.ImprintPath.Value;
-            y=WeaponShowcase(y,WeaponPortraits.Imprint(Player.ImprintSpec,tier,path),Roman(tier),StageName(Player.ImprintLabel),"Печать до 5 м",ImprintHue);
-            string copy="ЛКМ — печать до 5 м, срабатывает под врагом. "+Player.ImprintSecondaryHint;
-            float h=InlineHeight(copy,238,small);
-            InlineText(new Rect(0,y,238,h),copy,small);y+=h+8;
-            Text(0,y,238,30,"Печать "+Player.WeaponImpact(false).Evaluate(Player.Stats).ToString(CombatDamage.DisplayFormat)+" урона",small);
-            y+=40;
-            int sector=RunDirector.Instance.Sector.Value;
-            if(!canEvolve) { Text(0,y,231,90,"Развитие откроется после зачистки этажа.",small);return; }
-            if(tier==1 && sector>=2)
+            int tier=Player.Evolution.Value;var node=Player.ImprintNode.Value;
+            y=WeaponShowcase(y,WeaponPortraits.Imprint(Player.ImprintSpec,node),Roman(tier),ImprintForms.Name(node),ImprintForms.Caption(node),ImprintHue);
+            string controls=ImprintForms.Controls(node);
+            float h=InlineHeight(controls,238,small);InlineText(new Rect(0,y,238,h),controls,small);y+=h+10;
+            if(tier>=3) return;
+            if(!canEvolve || RunDirector.Instance.Sector.Value<tier+1)
+            { Text(0,y,238,70,"Следующая ступень откроется после зачистки нужного этажа.",small);return; }
+            foreach(var child in ImprintChoices(node))
             {
-                if(WeaponOption(new Rect(0,y,WeaponArtWidth,96),WeaponPortraits.Imprint(Player.ImprintSpec,2,ImprintBranch.Threshold),"II · мобильность","Порог",
-                    "Линия ускоряет союзников",ImprintHue,"imprint-threshold","Ведёт к «Переходу»: парные проходы до 7 м."))
-                    Player.ChooseImprintBranch(ImprintBranch.Threshold);
-                if(WeaponOption(new Rect(0,y+104,WeaponArtWidth,96),WeaponPortraits.Imprint(Player.ImprintSpec,2,ImprintBranch.Decoy),"II · обман","Муляж",
-                    "Враги бьют по копии героя",ImprintHue,"imprint-decoy","Ведёт к «Маскараду»: цепочка муляжей."))
-                    Player.ChooseImprintBranch(ImprintBranch.Decoy);
+                if(WeaponOption(new Rect(0,y,WeaponArtWidth,92),WeaponPortraits.Imprint(Player.ImprintSpec,child),Roman(tier+1),
+                    ImprintForms.Name(child),ImprintForms.Caption(child),ImprintHue,"summon-"+child,ImprintForms.Controls(child))) Player.ChooseImprint(child);
+                y+=100;
             }
-            else if(tier==2 && sector>=3)
-            {
-                string next=AstralPlayer.ImprintStageLabel(3,path);
-                if(WeaponOption(new Rect(0,y,WeaponArtWidth,96),WeaponPortraits.Imprint(Player.ImprintSpec,3,path),"III · пробудить",StageName(next),
-                    path==ImprintBranch.Threshold ? "Парный проход" : "Запасной муляж",ImprintHue,"imprint-next",null,true))
-                    Player.MasterWeapon();
-            }
-            else if(tier<3) Text(0,y,238,90,"Следующая ступень откроется на следующем этаже.",small);
         }
 
         void DrawImprintAdmin()
         {
-            Text(28,126,800,26,"Печатник · нажми на ступень, чтобы сразу её экипировать.",small);
+            Text(28,126,800,26,"Печатник · выбери форму призыва.",small);
             AdminWeaponTree(WeaponForm.Imprint,new Rect(28,156,804,436));
             Text(28,604,800,44,adminMessage,body);
         }
@@ -47,18 +36,12 @@ namespace Astral
         void DrawImprintReadiness()
         {
             if(!Player || !Player.HasImprint || Player.Health.Value<=0) return;
-            double now=Player.CombatTime;
-            string line=null;
-            if(Player.NearImprintGate(out _,out _)) line="E · пройти через печать";
-            else if(Player.Evolution.Value>=2 && Player.ImprintPath.Value!=ImprintBranch.None)
-            {
-                if(Player.ImprintOpenUntil.Value>now)
-                    line=Player.ImprintPassage ? "ПКМ · второй вход ("+(Player.ImprintOpenUntil.Value-now).ToString("0.0")+" с)" : "ПКМ · отметить запасной муляж";
-                else if(Player.ImprintReadyAt.Value>now) line="ПКМ · "+(Player.ImprintReadyAt.Value-now).ToString("0.0")+" с";
-            }
-            if(Player.HasteUntil.Value>now) line=(line==null ? "" : line+"   ")+"Порог · +25% скорости";
-            if(line==null) return;
-            LabelShadow(new Rect(width*.5f-200,height*.5f+26,400,26),line,centered);
+            var kind=Player.ImprintNode.Value;
+            string line=Player.ImprintSummons.Count==0 ? "ПКМ · призвать" : "ПКМ · перепризвать";
+            if(Player.ImprintReadyAt.Value>Player.CombatTime)
+                line="Призыв через "+(Player.ImprintReadyAt.Value-Player.CombatTime).ToString("0.0")+" с";
+            if(kind==ImprintKind.Bastion && Player.ImprintSummons.Count>0) line+="     Панцирь "+Player.ImprintShell.Value+"/3";
+            LabelShadow(new Rect(width*.5f-210,height*.5f+26,420,26),line,centered);
         }
     }
 }

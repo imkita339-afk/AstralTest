@@ -67,10 +67,21 @@ namespace Astral
                     int spin=TreeAdd(WeaponPortraits.Hammer(spec,HammerBranch.Axe,HammerMastery.Spin),axe,"Вращение","Держи ПКМ — вихрь ударов",
                         "Пока ПКМ зажата, топор вращается вокруг героя и бьёт всех рядом. Движение замедляется.",HammerHue,
                         ()=>Player.ChooseHammerMastery(HammerMastery.Spin),()=>Player.TryAdminEquipHammerMastery(HammerMastery.Spin,out adminMessage));
+                    int vibration=TreeAdd(WeaponPortraits.Hammer(spec,HammerBranch.Vibration,HammerMastery.None),root,"Вибрация","Волна от попадания ЛКМ",
+                        VibrationDetail(HammerMastery.None),new Color(.75f,.49f,1),
+                        ()=>Player.ChooseHammerBranch(HammerBranch.Vibration),()=>Player.TryAdminEquipHammer(HammerBranch.Vibration,out adminMessage));
+                    int irritation=TreeAdd(WeaponPortraits.Hammer(spec,HammerBranch.Vibration,HammerMastery.Irritation),vibration,"Раздражение","Накопи заряды и взорви их",
+                        VibrationDetail(HammerMastery.Irritation),new Color(1,.38f,.34f),
+                        ()=>Player.ChooseHammerMastery(HammerMastery.Irritation),()=>Player.TryAdminEquipHammerMastery(HammerMastery.Irritation,out adminMessage));
+                    int carapace=TreeAdd(WeaponPortraits.Hammer(spec,HammerBranch.Vibration,HammerMastery.Carapace),vibration,"Панцирь","Попадание даёт щит",
+                        VibrationDetail(HammerMastery.Carapace),new Color(.36f,.88f,.83f),
+                        ()=>Player.ChooseHammerMastery(HammerMastery.Carapace),()=>Player.TryAdminEquipHammerMastery(HammerMastery.Carapace,out adminMessage));
                     if(carried)
                         current=Player.HammerTechnique.Value switch
                         {
                             HammerMastery.Airburst => airburst, HammerMastery.Ricochet => ricochet, HammerMastery.Spin => spin,
+                            HammerMastery.Irritation => irritation, HammerMastery.Carapace => carapace,
+                            _ when Player.HammerSpecialization.Value==HammerBranch.Vibration => vibration,
                             _ => Player.HammerSpecialization.Value==HammerBranch.ChargedThrow ? boomerang : Player.HammerSpecialization.Value==HammerBranch.Axe ? axe : root
                         };
                     break;
@@ -120,24 +131,19 @@ namespace Astral
                 }
                 case WeaponForm.Imprint:
                 {
-                    var spec=Player.ImprintSpec;
-                    int root=TreeAdd(WeaponPortraits.Imprint(spec,1,ImprintBranch.None),-1,"Печатник","Печати под врагом",
-                        "Ставит печати до 5 м: они срабатывают под врагом. ПКМ — блок.",ImprintHue,null,
-                        ()=>Player.TryAdminEquipImprint(1,ImprintBranch.None,out adminMessage));
-                    if(carried && tier<=1) current=root;
-                    var branches=new[]{
-                        (ImprintBranch.Threshold,"Линия ускоряет союзников","ПКМ — линия: союзник при пересечении получает +25% скорости. Ведёт к «Переходу».",
-                         "Парный проход","ПКМ дважды — парный проход до 7 м. E у печати — перенос."),
-                        (ImprintBranch.Decoy,"Враги бьют по копии героя","ПКМ — муляж: два ближайших врага бьют по нему. Ведёт к «Маскараду».",
-                         "Запасной муляж","ПКМ — муляж, второй ПКМ — запасной муляж в 4 м.")};
-                    foreach(var (path,caption,detail,thirdCaption,thirdDetail) in branches)
+                    int AddSummon(ImprintKind node,int parent)
                     {
-                        var chosen=path;
-                        int branch=TreeAdd(WeaponPortraits.Imprint(spec,2,path),root,StageName(AstralPlayer.ImprintStageLabel(2,path)),caption,detail,ImprintHue,
-                            ()=>Player.ChooseImprintBranch(chosen),()=>Player.TryAdminEquipImprint(2,chosen,out adminMessage));
-                        int leaf=TreeAdd(WeaponPortraits.Imprint(spec,3,path),branch,StageName(AstralPlayer.ImprintStageLabel(3,path)),thirdCaption,thirdDetail,ImprintHue,
-                            Player.MasterWeapon,()=>Player.TryAdminEquipImprint(3,chosen,out adminMessage));
-                        if(carried && tier>=2 && Player.ImprintPath.Value==path) current=tier>=3 ? leaf : branch;
+                        int index=TreeAdd(WeaponPortraits.Imprint(Player.ImprintSpec,node),parent,ImprintForms.Name(node),
+                            ImprintForms.Caption(node),ImprintForms.Controls(node),ImprintHue,
+                            parent<0 ? null : ()=>Player.ChooseImprint(node),()=>Player.TryAdminEquipImprint(node,out adminMessage));
+                        if(carried && Player.ImprintNode.Value==node) current=index;
+                        return index;
+                    }
+                    int root=AddSummon(ImprintKind.Familiar,-1);
+                    foreach(var branch in ImprintBranches)
+                    {
+                        int parent=AddSummon(branch,root);
+                        foreach(var leaf in ImprintChoices(branch)) AddSummon(leaf,parent);
                     }
                     break;
                 }

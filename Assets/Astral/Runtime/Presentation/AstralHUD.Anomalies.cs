@@ -145,6 +145,7 @@ namespace Astral
 
         void DrawAnomalyBar(AstralEnemy enemy,in AnomalyState s,int i,Rect inner,bool bare,float a)
         {
+            DrawIrritationStacks(enemy,inner.xMax-24,inner.y-34,a);
             float now=Time.unscaledTime,pulse=Gentle ? .6f : .5f+.5f*Mathf.Sin(now*6);
             float cap=Mathf.Max(1,Mathf.Max(enemy.HealthCap.Value,enemy.Health.Value));
             var state=DamageFeed.Bar(enemy,enemy.Health.Value/cap,now,Time.unscaledDeltaTime);

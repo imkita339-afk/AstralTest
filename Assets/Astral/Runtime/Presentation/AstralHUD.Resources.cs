@@ -14,6 +14,8 @@ namespace Astral
                 resourceValue=new GUIStyle(body){fontSize=18,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter,wordWrap=false};
             }
             DrawResourceCloud(new Rect(12,height-226,232,190),art.HealthCloud,"HP",Player.Health.Value,Player.MaxHealth);
+            if(Player.CarapaceActive)
+                LabelShadow(new Rect(22,height-73,210,25),"Панцирь · "+Mathf.CeilToInt(Player.Carapace.Value.Health),centered);
             DrawResourceCloud(new Rect(176,height-139,170,130),art.FlowCloud,"Поток",Player.Flow.Value,Player.MaxFlow);
             GUI.DrawTexture(new Rect(238,height-211,82,78),art.DashCloud);
             GUI.Label(new Rect(40,height-34,136,24),Player.DashRemaining<=0 ? "Ctrl · рывок готов" : "Рывок · "+Player.DashRemaining.ToString("0.0")+" с",centered);

@@ -61,12 +61,10 @@ namespace Astral
             var prefab=tier>=3 ? spec.ShadowKatanaModel ? spec.ShadowKatanaModel : spec.KatanaModel : tier==2 ? spec.KatanaModel : spec.SwordModel;
             return prefab ? Get("sword-"+tier+"-"+prefab.name,prefab,null,tier>=3 && !spec.ShadowKatanaModel) : null;
         }
-        internal static Texture Imprint(ImprintAsset spec,int tier,ImprintBranch branch)
+        internal static Texture Imprint(ImprintAsset spec,ImprintKind node)
         {
-            if(!spec) return null;
-            var prefab=tier<=1 || branch==ImprintBranch.None ? spec.ImprintModel :
-                branch==ImprintBranch.Threshold ? (tier>=3 ? spec.PassageModel : spec.ThresholdModel) : (tier>=3 ? spec.MasqueradeModel : spec.DecoyModel);
-            return prefab ? Get("imprint-"+prefab.name,prefab,spec.Finish) : null;
+            var prefab=spec ? spec.Handle(node).Model : null;
+            return prefab ? Get("imprint-seal-"+node,prefab,spec.Finish) : null;
         }
 
         // ------------------------------------------------------------------ studio

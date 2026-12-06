@@ -64,8 +64,9 @@ namespace Astral
             }
             else
             {
-                Move(Player.HasImprint ? "Печать" : Player.UsesMagazine ? (Player.HasBow ? "Стрела" : Player.Gun.Pellets>1 ? "Дробина" : "Выстрел") : "Удар",Player.WeaponImpact(false));
-                if(Player.HasSword) Move("Выпад",Player.WeaponImpact(true));
+                Move(Player.HasImprint ? "Удар призыва" : Player.UsesMagazine ? (Player.HasBow ? "Стрела" : Player.Gun.Pellets>1 ? "Дробина" : "Выстрел") : "Удар",Player.WeaponImpact(false));
+                if(Player.HasImprint && Player.ImprintNode.Value==ImprintKind.Packleader) Move("Укус малой гончей",AstralPlayer.SummonFormula(ImprintKind.PackHound));
+                else if(Player.HasSword) Move("Выпад",Player.WeaponImpact(true));
                 else if(Player.Evolution.Value>=3 && !Player.HasImprint && !Player.UsesMagazine) Move("Усиленный удар",Player.WeaponImpact(true));
                 if(!Player.HasSword && Player.ActiveTechnique==WeaponTechnique.Decay) Move("За 0,5 с распада · 1 слой",CombatDamage.DecayTick);
             }

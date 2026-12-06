@@ -6,6 +6,7 @@ ticks. Variants are written as Name, NameB, NameC... GameplayAudio loads every t
 """
 
 import wave
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -93,10 +94,10 @@ class Sound:
 LENGTHS = {"Swing": .28, "Pulse": .22, "Miss": .26, "Hit": .34, "HammerLift": .28, "HammerSwing": .44,
            "HammerHit": .58, "HammerGround": .52, "Hurt": .40, "Parry": .42, "Dash": .36,
            "Land": .32, "Inventory": .50, "EnemyWindup": .36, "EnemyStrike": .28,
-           "StepStone": .20, "StepSpore": .22, "StepMetal": .24, "Thrust": .46, "Blink": .62}
+           "StepStone": .20, "StepSpore": .22, "StepMetal": .24, "Thrust": .46, "Blink": .62, "Whip": .55}
 
 VARIANTS = {"Swing": 3, "Miss": 2, "Hit": 3, "HammerSwing": 2, "HammerHit": 2, "Land": 2, "Dash": 2,
-            "EnemyStrike": 2, "StepStone": 4, "StepSpore": 4, "StepMetal": 4}
+            "EnemyStrike": 2, "StepStone": 4, "StepSpore": 4, "StepMetal": 4, "Whip": 3}
 
 
 def render(cue, seed):
@@ -113,6 +114,13 @@ def render(cue, seed):
         y += .38 * s.band(160, 700) * s.swell(peak + .012, .04)
         y += .10 * s.glass(2900 * grain, .06, peak - .01)
         room = (.18, .10)
+    elif cue == "Whip":
+        snap = .27 + jitter
+        y = .37*s.sweep(380+4100*np.clip(t/snap, 0, 1)**2, .54)*s.swell(snap-.055, .074)
+        y += .85*s.band(2400, 9900)*s.decay(.009, snap)
+        y += .54*s.tone(88+540*np.exp(-np.maximum(t-snap, 0)*62))*s.decay(.042, snap)
+        y += .22*s.glass(1830*grain, .074, snap+.008)
+        room = (.22, .12)
     elif cue == "Pulse":
         y = s.tone(1340 * np.exp(-t * 24) + 340) * s.decay(.035)
         y += .36 * s.tone(2290 - 2600 * t) * s.decay(.05) + .25 * s.band(1900, 4800) * s.decay(.013)
@@ -236,8 +244,10 @@ if __name__ == "__main__":
     DEST.mkdir(exist_ok=True, parents=True)
     order = ("Swing", "Pulse", "Miss", "Hit", "HammerSwing", "HammerHit", "HammerGround",
              "Hurt", "Parry", "Dash", "Land", "Inventory", "EnemyWindup", "EnemyStrike", "HammerLift",
-             "StepStone", "StepSpore", "StepMetal", "Thrust", "Blink")
+             "StepStone", "StepSpore", "StepMetal", "Thrust", "Blink", "Whip")
     for index, name in enumerate(order):
+        if len(sys.argv)>1 and name not in sys.argv[1:]:
+            continue
         takes = [render(name, 7153 + index * 41 + variant * 7).astype(float) for variant in range(VARIANTS.get(name, 1))]
         # Takes of one cue share loudness, so alternation never sounds like a volume wobble.
         levels = [np.sqrt(np.mean(x ** 2)) for x in takes]

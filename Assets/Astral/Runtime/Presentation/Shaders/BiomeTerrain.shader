@@ -5,9 +5,14 @@ Shader "Astral/Layered Biome Terrain"
         _BaseTex("Base surface",2D)="white"{}
         _RockTex("Rock and slopes",2D)="white"{}
         _PatchTex("Secondary surface",2D)="white"{}
+        _GrassTex("Grass cover",2D)="gray"{}
+        _ShrubTex("Shrub litter",2D)="gray"{}
         _BaseNormal("Base normal",2D)="bump"{}
         _RockNormal("Rock normal",2D)="bump"{}
         _PatchNormal("Secondary normal",2D)="bump"{}
+        _GrassNormal("Grass normal",2D)="bump"{}
+        _ShrubNormal("Shrub litter normal",2D)="bump"{}
+        _GroundCover("Ground cover strength",Range(0,1))=0
         _Scale("World texture scale",Float)=.22
         _BumpStrength("Surface relief",Range(0,1))=.45
         _Metallic("Metal content",Range(0,1))=0
@@ -32,6 +37,12 @@ Shader "Astral/Layered Biome Terrain"
         #pragma surface surf Standard fullforwardshadows addshadow
         #pragma target 3.0
         sampler2D _BaseTex,_RockTex,_PatchTex,_BaseNormal,_RockNormal,_PatchNormal;
+        // Share samplers within each pair; Unity's lighting and meta passes can strip normals independently.
+        UNITY_DECLARE_TEX2D(_GrassTex);
+        UNITY_DECLARE_TEX2D_NOSAMPLER(_ShrubTex);
+        UNITY_DECLARE_TEX2D(_GrassNormal);
+        UNITY_DECLARE_TEX2D_NOSAMPLER(_ShrubNormal);
+        float _GroundCover;
         float _Scale,_BumpStrength,_Metallic,_PathGlow,_BiomeStyle,_ZoneBlend;float4 _ZoneSeam;
         float _GlintStrength,_GlintDensity,_ReducedEffects;float4 _PathTint,_GlintColor,_SurfaceTint;
         struct Input {float3 worldPos;float3 worldNormal;float4 color:COLOR;INTERNAL_DATA};
@@ -155,16 +166,32 @@ Shader "Astral/Layered Biome Terrain"
                 plate=lerp(plate,float3(.58,.39,.16),paint*smoothstep(.39,.63,wear)*.65);
                 ground=lerp(ground*.81,plate,track*.91);
             }
+            float3 bump=lerp(UnpackNormal(tex2D(_BaseNormal,p.xz)),UnpackNormal(tex2D(_PatchNormal,p.xz*.8)),patch);
+            bump=lerp(bump,UnpackNormal(tex2D(_RockNormal,p.xz)),rock);
+            float cover=0;
+            if (_GroundCover > 0)
+            {
+                float clusters=lerp(noise(IN.worldPos.xz*.18+float2(13.7,21.8)),IN.color.r,.55)+(fine-.5)*.12;
+                cover=_GroundCover*smoothstep(.40,.59,clusters)*smoothstep(.85,.96,n.y)*(1-smoothstep(.12,.72,track));
+                // Vertex red also guides the distribution of upright shrubs in WorldVegetationPatch.
+                float shrubs=smoothstep(.43,.64,IN.color.r+(fine-.5)*.12);
+                float2 grassUV=p.xz*1.85, shrubUV=p.xz*1.52+float2(.37,.63);
+                float3 grass=UNITY_SAMPLE_TEX2D(_GrassTex,grassUV).rgb;
+                float3 litter=UNITY_SAMPLE_TEX2D_SAMPLER(_ShrubTex,_GrassTex,shrubUV).rgb;
+                ground=lerp(ground,lerp(grass,litter,shrubs)*variation*_SurfaceTint.rgb,cover);
+                float3 grassBump=UnpackNormal(UNITY_SAMPLE_TEX2D(_GrassNormal,grassUV));
+                float3 litterBump=UnpackNormal(UNITY_SAMPLE_TEX2D_SAMPLER(_ShrubNormal,_GrassNormal,shrubUV));
+                bump=lerp(bump,lerp(grassBump,litterBump,shrubs),cover);
+            }
             float seam=1-saturate(zoneEdge);
             o.Albedo=ground*(1+(grain-.5)*.036)*(1-.28*seam);
             o.Emission=_PathTint.rgb*track*_PathGlow
-                +_GlintColor.rgb*MineralGlints(IN.worldPos,n)*(1-rock)*(1-patch*.65)
+                +_GlintColor.rgb*MineralGlints(IN.worldPos,n)*(1-rock)*(1-patch*.65)*(1-cover)
                 +_ZoneSeam.rgb*seam*.07*(1-_ReducedEffects*.5);
-            float3 bump=lerp(UnpackNormal(tex2D(_BaseNormal,p.xz)),UnpackNormal(tex2D(_PatchNormal,p.xz*.8)),patch);
-            bump=lerp(bump,UnpackNormal(tex2D(_RockNormal,p.xz)),rock);
             o.Normal=normalize(lerp(float3(0,0,1),bump,_BumpStrength*(1-rock*.8)*(1-track*.55)));
             // Generated albedos are opaque; their alpha must not turn dust into polished plastic.
-            o.Smoothness=lerp(.1,.2,rock)+_Metallic*.12+fungus*patch*.035;o.Metallic=_Metallic*(.25+.75*patch);o.Occlusion=.95;
+            o.Smoothness=lerp(lerp(.1,.2,rock)+_Metallic*.12+fungus*patch*.035,.12,cover);
+            o.Metallic=_Metallic*(.25+.75*patch)*(1-cover);o.Occlusion=.95;
         }
         ENDCG
     }

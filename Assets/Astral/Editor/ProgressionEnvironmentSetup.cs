@@ -45,6 +45,7 @@ namespace Astral.Editor
                 var baseSurface=biome.Id==BiomeId.StarCemetery ? sand : biome.Id==BiomeId.Mycelium ? moss : grit;
                 RefreshProgressionSurface(material,"Base",baseSurface);
                 if(biome.Id!=BiomeId.WasteChute) RefreshProgressionSurface(material,"Rock",rock);
+                EnsureGroundCover(material,biome.Id);
                 if(material.HasProperty("_SurfaceTint") && material.GetColor("_SurfaceTint")==Color.white)
                 {
                     material.SetColor("_SurfaceTint",biome.Id==BiomeId.StarCemetery ? new Color(.68f,.62f,.8f) : Color.white);EditorUtility.SetDirty(material);
@@ -92,6 +93,37 @@ namespace Astral.Editor
             if(surface.normal) material.SetTexture("_"+layer+"Normal",surface.normal);
         }
 
+        static void EnsureGroundCover(Material material, BiomeId biome)
+        {
+            var oldGrass = material.GetTexture("_GrassTex");
+            var oldShrub = material.GetTexture("_ShrubTex");
+            if (oldGrass && oldShrub && material.GetTexture("_GrassNormal") && material.GetTexture("_ShrubNormal")) return;
+
+            (string grass, string shrub) names = biome switch
+            {
+                BiomeId.StarCemetery => ("AshSedge", "SilverthornLitter"),
+                BiomeId.Mycelium => ("Sporegrass", "RosetteMat"),
+                BiomeId.WasteChute => ("OxideRush", "CinderbrushLitter"),
+                _ => default
+            };
+            if (names.grass == null) return;
+            var grass = ProgressionSurface("GroundCover/" + names.grass, 1f);
+            var shrub = ProgressionSurface("GroundCover/" + names.shrub, 1f);
+            if (!grass.albedo || !grass.normal || !shrub.albedo || !shrub.normal) return;
+
+            FillLayer("Grass", oldGrass, grass);
+            FillLayer("Shrub", oldShrub, shrub);
+            if (!oldGrass && !oldShrub) material.SetFloat("_GroundCover", 1f);
+            EditorUtility.SetDirty(material);
+
+            void FillLayer(string slot, Texture current, (Texture2D albedo, Texture2D normal) surface)
+            {
+                if (current && current != surface.albedo) return;
+                if (!current) material.SetTexture("_" + slot + "Tex", surface.albedo);
+                if (!material.GetTexture("_" + slot + "Normal")) material.SetTexture("_" + slot + "Normal", surface.normal);
+            }
+        }
+
         static void RefreshProgressionSurface(Material material,string layer,(Texture2D albedo,Texture2D normal) surface)
         {
             if(!surface.albedo) return;
@@ -126,10 +158,10 @@ namespace Astral.Editor
             var importer=(TextureImporter)AssetImporter.GetAtPath(albedoPath);
             bool createNormal=!File.Exists(normalPath);
             if(importer.textureType!=TextureImporterType.Default || importer.wrapMode!=TextureWrapMode.Repeat ||
-                importer.anisoLevel!=8 || !importer.mipmapEnabled || importer.isReadable!=createNormal || importer.maxTextureSize!=2048 || !importer.sRGBTexture)
+                importer.anisoLevel!=8 || !importer.mipmapEnabled || !importer.streamingMipmaps || importer.isReadable!=createNormal || importer.maxTextureSize!=2048 || !importer.sRGBTexture)
             {
                 importer.textureType=TextureImporterType.Default;importer.wrapMode=TextureWrapMode.Repeat;
-                importer.anisoLevel=8;importer.mipmapEnabled=true;importer.sRGBTexture=true;
+                importer.anisoLevel=8;importer.mipmapEnabled=true;importer.streamingMipmaps=true;importer.sRGBTexture=true;
                 importer.alphaSource=TextureImporterAlphaSource.None;importer.isReadable=createNormal;
                 importer.maxTextureSize=2048;importer.textureCompression=TextureImporterCompression.CompressedHQ;
                 importer.SaveAndReimport();
@@ -153,10 +185,10 @@ namespace Astral.Editor
                 importer.isReadable=false;importer.SaveAndReimport();AssetDatabase.ImportAsset(normalPath);
             }
             var normalImporter=(TextureImporter)AssetImporter.GetAtPath(normalPath);
-            if(normalImporter.textureType!=TextureImporterType.NormalMap || normalImporter.wrapMode!=TextureWrapMode.Repeat || normalImporter.anisoLevel!=8 || !normalImporter.mipmapEnabled)
+            if(normalImporter.textureType!=TextureImporterType.NormalMap || normalImporter.wrapMode!=TextureWrapMode.Repeat || normalImporter.anisoLevel!=8 || !normalImporter.mipmapEnabled || !normalImporter.streamingMipmaps)
             {
                 normalImporter.textureType=TextureImporterType.NormalMap;normalImporter.wrapMode=TextureWrapMode.Repeat;
-                normalImporter.anisoLevel=8;normalImporter.mipmapEnabled=true;normalImporter.sRGBTexture=false;
+                normalImporter.anisoLevel=8;normalImporter.mipmapEnabled=true;normalImporter.streamingMipmaps=true;normalImporter.sRGBTexture=false;
                 normalImporter.maxTextureSize=2048;normalImporter.textureCompression=TextureImporterCompression.CompressedHQ;
                 normalImporter.SaveAndReimport();
             }

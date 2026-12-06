@@ -6,10 +6,9 @@ using UnityEngine;
 
 namespace Astral.Editor
 {
-    // Печатник: the five stage models come from Tools/Blender/split_imprint.py and share one atlas.
     public static partial class PrototypeSetup
     {
-        const string ImprintArt="Assets/Astral/Art/Weapons/Imprint/";
+        internal const string ImprintSeals="Assets/Astral/Art/Weapons/Imprint/Summoner/";
 
         static void EnsureImprint(GameCatalog catalog)
         {
@@ -19,44 +18,40 @@ namespace Astral.Editor
             {
                 imprint=Asset<ImprintAsset>(path);
                 imprint.Form=WeaponForm.Imprint;imprint.DisplayName="Печатник";
-                imprint.Description="ЛКМ ставит печать до 5 м: она взводится за 0,35 с и бьёт первого врага. На II–III ПКМ — Порог или Муляж.";
-                imprint.Damage=12;imprint.Interval=.9f;imprint.Range=5;imprint.Arc=60;imprint.BlockReduction=.35f;imprint.ParryWindow=.15f;
+                imprint.Description=ImprintForms.Controls(ImprintKind.Familiar);
+                imprint.Damage=12;
                 EditorUtility.SetDirty(imprint);
             }
-            if(!imprint.Finish) { imprint.Finish=ImprintFinish();EditorUtility.SetDirty(imprint); }
-            GameObject Model(string name) => AssetDatabase.LoadAssetAtPath<GameObject>(ImprintArt+name+".fbx");
-            if(!imprint.ImprintModel || !imprint.ThresholdModel || !imprint.PassageModel || !imprint.DecoyModel || !imprint.MasqueradeModel)
+            var finish=ImprintSummonArt.Atlas(ImprintSeals,"SealFinish",false);
+            if(imprint.Finish!=finish) { imprint.Finish=finish; EditorUtility.SetDirty(imprint); }
+            int forms=(int)ImprintKind.Packleader+1;
+            if(imprint.Handles?.Length!=forms) { imprint.Handles=new ImprintHandle[forms]; EditorUtility.SetDirty(imprint); }
+            for(int i=0;i<forms;i++)
             {
-                imprint.ImprintModel=Model("Imprint");imprint.ThresholdModel=Model("Threshold");imprint.PassageModel=Model("Passage");
-                imprint.DecoyModel=Model("Decoy");imprint.MasqueradeModel=Model("Masquerade");
-                if(!imprint.ImprintModel || !imprint.ThresholdModel || !imprint.PassageModel || !imprint.DecoyModel || !imprint.MasqueradeModel)
-                    throw new InvalidOperationException("Missing Imprint model. Run Tools/Blender/split_imprint.py.");
-                EditorUtility.SetDirty(imprint);
+                var kind=(ImprintKind)i;
+                var model=AssetDatabase.LoadAssetAtPath<GameObject>(ImprintSeals+kind+"Seal.fbx");
+                if(!model) throw new InvalidOperationException("Missing "+kind+" hand seal.");
+                var marker=model.GetComponentsInChildren<Transform>(true).Single(t=>t.name=="LashSocket");
+                Vector3 socket=model.transform.InverseTransformPoint(marker.position);
+                if(socket.y>-.32f || socket.y<-.6f || Mathf.Abs(socket.z)>.17f)
+                    throw new InvalidOperationException(kind+" has an invalid cord socket at "+socket.ToString("F3"));
+                if(imprint.Handles[i].Model!=model || imprint.Handles[i].Socket!=socket)
+                {
+                    imprint.Handles[i]=new ImprintHandle{Model=model,Socket=socket};
+                    EditorUtility.SetDirty(imprint);
+                }
+            }
+            ImprintSummonArt.Bind(imprint);
+            if(imprint.Description!=ImprintForms.Controls(ImprintKind.Familiar) || imprint.Range!=ImprintMotion.Reach || imprint.Interval!=ImprintMotion.Cycle)
+            {
+                imprint.Description=ImprintForms.Controls(ImprintKind.Familiar);imprint.Range=ImprintMotion.Reach;imprint.Interval=ImprintMotion.Cycle;
+                imprint.Arc=144;imprint.BlockReduction=0;imprint.ParryWindow=0;EditorUtility.SetDirty(imprint);
             }
             if(catalog.Weapons.Any(w=>w && w.Form==WeaponForm.Imprint)) return;
             catalog.Weapons=catalog.Weapons.Append(imprint).ToArray();
             EditorUtility.SetDirty(catalog);
         }
 
-        static Material ImprintFinish()
-        {
-            string path=ImprintArt+"ImprintFinish.mat";
-            var material=AssetDatabase.LoadAssetAtPath<Material>(path);
-            if(material) return material;
-            var normalImporter=AssetImporter.GetAtPath(ImprintArt+"Imprint_Normal.jpg") as TextureImporter;
-            if(normalImporter && normalImporter.textureType!=TextureImporterType.NormalMap)
-            { normalImporter.textureType=TextureImporterType.NormalMap;normalImporter.SaveAndReimport(); }
-            var maskImporter=AssetImporter.GetAtPath(ImprintArt+"Imprint_MetallicSmoothness.png") as TextureImporter;
-            if(maskImporter && maskImporter.sRGBTexture) { maskImporter.sRGBTexture=false;maskImporter.SaveAndReimport(); }
-            material=new Material(Shader.Find("Standard")){name="ImprintFinish"};
-            material.SetTexture("_MainTex",AssetDatabase.LoadAssetAtPath<Texture2D>(ImprintArt+"Imprint_BaseColor.jpg"));
-            material.SetTexture("_BumpMap",AssetDatabase.LoadAssetAtPath<Texture2D>(ImprintArt+"Imprint_Normal.jpg"));
-            material.SetTexture("_MetallicGlossMap",AssetDatabase.LoadAssetAtPath<Texture2D>(ImprintArt+"Imprint_MetallicSmoothness.png"));
-            material.SetFloat("_GlossMapScale",.9f);
-            material.EnableKeyword("_NORMALMAP");material.EnableKeyword("_METALLICGLOSSMAP");
-            AssetDatabase.CreateAsset(material,path);
-            return material;
-        }
     }
 
     sealed class ImprintModelImport : AssetPostprocessor

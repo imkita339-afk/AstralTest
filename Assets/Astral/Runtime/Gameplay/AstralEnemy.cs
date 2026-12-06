@@ -184,7 +184,6 @@ namespace Astral
             // These attacks check their own trajectory, including moves over low cover.
             bool visible=IsCemeteryStar || Lobs || Spec.Archetype==EnemyArchetype.EnergyCube ||
                 !Physics.Linecast(CombatCenter,target.transform.position+Vector3.up*.8f,WorldMask,QueryTriggerInteraction.Ignore);
-            if(TryLuredStrike(target)) return;
             // A hero on a prop above: leap up to it; a body-rooted slam from below would only miss.
             bool perched=PerchedAbove(target);
             if(perched && TryLeap(target)) return;
@@ -321,7 +320,6 @@ namespace Astral
         {
             var state=Attack.Value;
             mainSinceVariant=true;
-            ResolveLure();
             if(state.DrillPass==0) EnemySoundClientRpc(GameSound.EnemyStrike,state.Origin,audioTarget);
             if(Spec.Archetype==EnemyArchetype.FlyingStar)
             {
@@ -471,7 +469,6 @@ namespace Astral
             }
             CancelCemeteryLaser();
             CancelClotAttacks();
-            lureOwner=null;lureDecoy=0;
             recoilRemaining=0;groundVelocity=Vector3.zero;
             RunDirector.Instance.Attacks.Release(NetworkObjectId,Now);
             Telegraph.Value=false;

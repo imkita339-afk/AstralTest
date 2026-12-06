@@ -23,7 +23,7 @@ namespace Astral
             WeaponForm.Aegis => "Широкий орбитальный взмах; усиленный удар даёт защиту и парирование.",
             WeaponForm.Firearm => "Карабин на 7 патронов. Дальше — Сингулярность, Шквал или Картечь.",
             WeaponForm.Bow => "Натяни и отпусти тетиву. Дальше — другие луки или карабин.",
-            WeaponForm.Imprint => "Ставит печати до 5 м: срабатывают под врагом. Дальше — линии, проходы или муляжи.",
+            WeaponForm.Imprint => "Удар энергетического хлыста указывает помощникам цель. ПКМ призывает фамильяра. Дальше выбери статую или гончую.",
             _ => "Базовый клинок."
         };
         static Color WeaponHue(WeaponForm form) => form switch
@@ -44,7 +44,7 @@ namespace Astral
             WeaponForm.Bow => WeaponPortraits.Bow(BowStage.Star),
             WeaponForm.Heavy => WeaponPortraits.Hammer(Player.HammerSpec,HammerBranch.Universal,HammerMastery.None),
             WeaponForm.Sword => WeaponPortraits.Sword(Player.Blade,1),
-            WeaponForm.Imprint => WeaponPortraits.Imprint(Player.ImprintSpec,1,ImprintBranch.None),
+            WeaponForm.Imprint => WeaponPortraits.Imprint(Player.ImprintSpec,ImprintKind.Familiar),
             _ => null
         };
         void DrawWeaponChoice()

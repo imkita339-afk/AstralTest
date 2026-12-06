@@ -155,7 +155,7 @@ namespace Astral
                 case KaraxEvent.Pulse:
                     melody.PlayOneShot(KaraxAudio.Pulse,1);
                     Arena?.PulseFlash(a);
-                    KaraxFeed.Post(KaraxArena.PlanetNames[a]+" даёт импульс · ядро откроется дольше",KaraxArena.PlanetColors[a]);
+                    KaraxFeed.Post(KaraxArena.PlanetNames[a]+" даёт импульс",KaraxArena.PlanetColors[a]);
                     break;
                 case KaraxEvent.Phase:
                     Play(voice,KaraxAudio.Roar,.9f,1);
@@ -168,7 +168,6 @@ namespace Astral
                     break;
                 case KaraxEvent.Window:
                     Play(voice,KaraxAudio.Roar,.8f,1);
-                    KaraxFeed.Post("Все планеты горят · уклонись от рывка и бей ядро с боков",Hot);
                     break;
                 case KaraxEvent.Reveal:
                     KaraxFeed.Post(enemy.Karax.Value.Song.Voices>1 ? "Планеты поют парами · зажигайте обе вместе" : "Планеты поют мелодию · запомни порядок",new Color(.8f,.9f,1));
@@ -184,11 +183,10 @@ namespace Astral
                     break;
                 case KaraxEvent.Devour:
                     Play(voice,KaraxAudio.Roar,.65f,.9f);
-                    KaraxFeed.Post(a>1 ? "Каракс пьёт две планеты · встаньте в их свет" : "Каракс пьёт планету · встань в её свет",KaraxArenaVisual.Ice);
                     break;
                 case KaraxEvent.Devoured:
                     PlayAt(KaraxAudio.Error,point,1,.6f);Arena?.Wrong(a);
-                    KaraxFeed.Post(KaraxArena.PlanetNames[a]+" погас · зажгите его снова",new Color(1,.5f,.42f));
+                    KaraxFeed.Post(KaraxArena.PlanetNames[a]+" · свет погас",new Color(1,.5f,.42f));
                     break;
                 case KaraxEvent.Saved:
                     melody.PlayOneShot(KaraxAudio.Chord(a),1);Arena?.LitFlash(a);flinch=1;flinchDir=(transform.position-point).normalized;

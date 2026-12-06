@@ -18,6 +18,9 @@ MonoBehaviour:
   AirburstModel: {fileID: 8908685460581419786, guid: aacd659930e0e334c8d99cfac520b6e5, type: 3}
   RicochetModel: {fileID: 165535221088017606, guid: 1fe512d445148c94198ab7d07c348b9a, type: 3}
   SpinModel: {fileID: 1902182803514401673, guid: 7d9fcd0a4a801014caf99f2bd0e94c09, type: 3}
+  VibrationModel: {fileID: 8552792865218578572, guid: 7a1de5564d167514d8d22a74d606045d, type: 3}
+  IrritationModel: {fileID: 9160657324156222352, guid: d692d733b98f04c4281db807dcf96f9d, type: 3}
+  CarapaceModel: {fileID: 3826695822170682774, guid: b14b568aaff5a754f92b9541533c1d90, type: 3}
   Reach: 5.6
   Arc: 132
   Windup: 0.42
@@ -42,3 +45,9 @@ MonoBehaviour:
   RicochetRadius: 10
   RicochetSpeed: 27
   RicochetCount: 4
+  VibrationRadius: 3.5
+  VibrationDamageShare: 0.35
+  IrritationDamagePerStack: 0.5
+  CarapaceDuration: 2.5
+  CarapaceBase: 12
+  CarapacePerEnemy: 4

@@ -1,291 +1,230 @@
 using System.Collections.Generic;
-using Astral.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Astral
 {
-    // Печатник: the press hangs from the right hand and stamps toward the aim; the replicated
-    // markers of the owner (seals, Threshold lines, Passage gates, decoys) are drawn for the whole squad.
     public sealed partial class NebulaHeroVisual
     {
         Transform imprintRig;
-        readonly Transform[] imprintStages=new Transform[5];
+        readonly Transform[] imprintStages=new Transform[(int)ImprintKind.Packleader+1];
+        readonly ImprintCord cord=new ImprintCord();
         int imprintShown=-1;
-        readonly Dictionary<int,MarkView> markViews=new Dictionary<int,MarkView>();
-        readonly List<int> staleMarks=new List<int>();
-        static readonly Color SealTint=new Color(.74f,.5f,1),LineTint=new Color(.42f,.7f,1),GateTint=new Color(.3f,.88f,.95f),
-            DecoyTint=new Color(1,.62f,.36f),BackupTint=new Color(.95f,.6f,.86f);
+        LineRenderer whipCore, whipBraid, whipWake;
+        Mesh lashRibbon;
+        MeshRenderer ribbonView;
+        ParticleSystem lashMotes;
+        Vector3 lastSpark;
+        const int RopeSamples=42;
+        readonly Vector3[] ropePoints=new Vector3[RopeSamples], braidPoints=new Vector3[RopeSamples], wakePoints=new Vector3[RopeSamples], sweepPoints=new Vector3[RopeSamples];
+        readonly Vector3[] ribbonVertices=new Vector3[RopeSamples*2];
+        readonly List<SummonView> summonViews=new List<SummonView>(3);
 
-        sealed class MarkView
+        void PoseImprintShoulders()
         {
-            public GameObject Root;
-            public LineRenderer Ring,Detail;
-            public Transform Model,Mist;
-            public Renderer[] MistRenderers;
-            public byte State=255;
+            if(Preview || !Owner || !Owner.IsSpawned || !Owner.HasImprint) return;
+            var lash=Owner.VisibleLash;
+            float invoke=ImprintCastWeight();
+            if(invoke>0) bodyRoot.localRotation*=Quaternion.Euler(-5*invoke,-13*invoke,4*invoke);
+            if(lash.Side==0) return;
+            float t=(float)(Owner.CombatTime-lash.Started)/lash.Duration;
+            if(t<0 || t>=1) return;
+            float coil=ImprintMotion.Ease(0,.18f,t)-ImprintMotion.Ease(.18f,.39f,t);
+            float release=ImprintMotion.Ease(.19f,.43f,t)*(1-ImprintMotion.Ease(.61f,1,t));
+            bodyRoot.localRotation*=Quaternion.Euler(6*release-4*coil,(27*coil-34*release)*lash.Side,(6*coil-7*release)*lash.Side);
         }
 
-        static int ImprintStage(int tier,ImprintBranch branch) =>
-            tier<=1 || branch==ImprintBranch.None ? 0 : branch==ImprintBranch.Threshold ? (tier>=3 ? 2 : 1) : (tier>=3 ? 4 : 3);
+        float ImprintCastWeight()
+        {
+            if(Owner.ImprintReadyAt.Value<=0 || !Owner.ImprintSpec) return 0;
+            float age=(float)(Owner.CombatTime-Owner.ImprintReadyAt.Value)+Owner.ImprintSpec.SpecialCooldown;
+            return ImprintMotion.Ease(0,.12f,age)*(1-ImprintMotion.Ease(.16f,.48f,age));
+        }
 
         void TickImprintPresentation(float time)
         {
             if(!Owner || Preview || !Owner.IsSpawned) return;
-            TickImprintMarks(time);
             var spec=Owner.ImprintSpec;
-            bool held=Owner.HasImprint && Owner.Health.Value>0 && spec && spec.ImprintModel;
-            if(!held)
+            TickSummonViews(spec);
+            var kind=Owner.ImprintNode.Value;
+            var handle=spec ? spec.Handle(kind) : default;
+            if(!Owner.HasImprint || Owner.Health.Value<=0 || !handle.Model)
             {
                 if(imprintRig && imprintRig.gameObject.activeSelf) imprintRig.gameObject.SetActive(false);
+                cord.Reset();
                 return;
             }
             if(!imprintRig)
             {
                 imprintRig=new GameObject("Equipped imprint press").transform;
                 imprintRig.SetParent(bodyRoot,false);
-                var models=new[]{spec.ImprintModel,spec.ThresholdModel,spec.PassageModel,spec.DecoyModel,spec.MasqueradeModel};
-                for(int i=0;i<models.Length;i++) imprintStages[i]=models[i] ? ImprintModel(models[i],spec.Finish,imprintRig,1) : null;
+                whipCore=ImprintEffects.Thread("Energy rope",imprintRig,ImprintEffects.Iris,.14f,RopeSamples);
+                whipBraid=ImprintEffects.Thread("Orbiting filament",imprintRig,ImprintEffects.Ice,.045f,RopeSamples);
+                whipWake=ImprintEffects.Thread("Whip afterimage",imprintRig,ImprintEffects.Iris,.18f,RopeSamples);
+                CreateLashWake();
             }
             if(!imprintRig.gameObject.activeSelf) imprintRig.gameObject.SetActive(true);
-            int stage=ImprintStage(Owner.Evolution.Value,Owner.ImprintPath.Value);
-            if(!imprintStages[stage]) stage=0;
+            int stage=(int)kind;
             if(imprintShown!=stage)
             {
-                for(int i=0;i<imprintStages.Length;i++) if(imprintStages[i]) imprintStages[i].gameObject.SetActive(i==stage);
+                if(imprintShown>=0) imprintStages[imprintShown].gameObject.SetActive(false);
+                if(!imprintStages[stage])
+                {
+                    var item=Instantiate(handle.Model,imprintRig,false).transform;
+                    item.name=handle.Model.name; imprintStages[stage]=item;
+                    foreach(var part in item.GetComponentsInChildren<Transform>(true)) part.gameObject.layer=2;
+                    foreach(var renderer in item.GetComponentsInChildren<Renderer>(true))
+                    { renderer.sharedMaterial=spec.Finish; renderer.shadowCastingMode=ShadowCastingMode.Off; }
+                }
+                imprintStages[stage].gameObject.SetActive(true);
                 imprintShown=stage;
+                cord.Reset();
             }
+            imprintRig.localScale=Vector3.one/Mathf.Max(.01f,bodyRoot.lossyScale.x);
             var press=imprintStages[stage];
-            Quaternion facing=Owner.transform.rotation;
-            // The stamp: a quick press forward and down after each action, then back to the hang.
-            float since=Time.time-Owner.LastActionTime;
-            float stamp=since<.42f ? Mathf.Sin(Mathf.Clamp01(since/.42f)*Mathf.PI) : 0;
-            if(AstralSession.Instance && AstralSession.Instance.ReducedEffects) stamp*=.5f;
-            Vector3 grip=hands[1].position+facing*new Vector3(-.04f,.06f-.32f*stamp,.42f*stamp);
-            Quaternion sway=Quaternion.Euler(Mathf.Sin(time*1.9f)*3+78*stamp,90,Mathf.Sin(time*1.3f)*4);
-            press.SetPositionAndRotation(grip,facing*sway);
+            var lash=Owner.VisibleLash;
+            float t=lash.Side==0 ? 1 : Mathf.Clamp01((float)(Owner.CombatTime-lash.Started)/lash.Duration);
+            bool active=t<1;
+            var feet=Owner.transform.position;
+            if(!active) lash=new ImprintLash{Aim=Owner.transform.forward,Side=1};
+            var frame=ImprintMotion.Frame(lash.Aim);
+            float weight=active ? ImprintMotion.Ease(0,.13f,t)*(1-ImprintMotion.Ease(.76f,1,t)) : 0;
+            Vector3 grip=Vector3.Lerp(hands[1].position,ImprintMotion.Grip(feet,lash.Aim,lash.Side,t),weight);
+            float invoke=ImprintCastWeight()*(1-weight);
+            if(invoke>0)
+            {
+                var castFrame=Owner.transform.rotation;
+                grip+=castFrame*new Vector3(-.12f,.18f,.18f)*invoke;
+                GripHand(0,hands[0].position+castFrame*new Vector3(-.10f,.20f,.30f),castFrame*Vector3.right,castFrame*Vector3.forward,Grip.Open,invoke);
+            }
+            press.SetPositionAndRotation(grip,ImprintMotion.HandleRotation(lash,t));
             GripHand(1,grip,press.right,press.up,Grip.Handle);
-        }
-
-        static Transform ImprintModel(GameObject prefab,Material finish,Transform parent,float scale)
-        {
-            var model=Instantiate(prefab,parent).transform;
-            model.name=prefab.name;model.localScale=Vector3.one*scale;
-            foreach(var part in model.GetComponentsInChildren<Transform>(true)) part.gameObject.layer=2;
-            foreach(var renderer in model.GetComponentsInChildren<Renderer>(true))
+            if(active) hands[0].position+=frame*new Vector3(-.14f,.10f,-lash.Side*.16f)*weight;
+            Vector3 socket=press.TransformPoint(handle.Socket);
+            float opacity=PlanetVfxStyle.Opacity(Owner);
+            bool detail=!PlanetVfxStyle.Reduced;
+            whipCore.enabled=opacity>.01f; whipBraid.enabled=detail && whipCore.enabled;
+            whipWake.enabled=whipBraid.enabled && t>.29f && t<.69f;
+            ribbonView.enabled=whipWake.enabled;
+            if(!whipCore.enabled) { cord.Reset(); return; }
+            float drive=active && t<=ImprintMotion.ContactEnd ? ImprintMotion.Ease(.035f,ImprintMotion.ContactStart,t) : 0;
+            if(drive>0 || whipWake.enabled)
             {
-                if(finish) renderer.sharedMaterial=finish;
-                renderer.shadowCastingMode=ShadowCastingMode.Off;
-            }
-            return model;
-        }
-
-        // ---------------------------------------------------------------- markers
-        void TickImprintMarks(float time)
-        {
-            var marks=Owner.ImprintMarks;
-            var spec=Owner.ImprintSpec;
-            staleMarks.Clear();staleMarks.AddRange(markViews.Keys);
-            if(marks!=null && spec)
-            {
-                double now=Owner.CombatTime;
-                foreach(var mark in marks)
+                Vector3 correction=socket-ImprintMotion.Rope(feet,lash,t,0,handle.Socket);
+                for(int j=0;j<RopeSamples;j++)
                 {
-                    if(now>=mark.Ends) continue;
-                    staleMarks.Remove(mark.Id);
-                    if(!markViews.TryGetValue(mark.Id,out var view)) markViews[mark.Id]=view=CreateMarkView(mark,spec);
-                    PresentMark(view,mark,spec,now,time);
+                    float u=j/(RopeSamples-1f);
+                    sweepPoints[j]=ImprintMotion.Rope(feet,lash,t,u,handle.Socket)+correction*(1-u);
+                    if(whipWake.enabled)
+                        wakePoints[j]=ImprintMotion.Rope(feet,lash,Mathf.Max(0,t-.039f),u,handle.Socket)+correction*(1-u);
                 }
             }
-            foreach(int id in staleMarks)
+            cord.Tick(socket,frame*new Vector3(.74f,0,-.67f),Time.deltaTime,sweepPoints,drive);
+            for(int j=0;j<RopeSamples;j++)
+                ropePoints[j]=drive>=.9999f ? sweepPoints[j] : cord.Sample(j/(RopeSamples-1f));
+            if(whipBraid.enabled)
             {
-                if(markViews.TryGetValue(id,out var view)) DestroyView(view);
-                markViews.Remove(id);
+                Vector3 across=frame*Vector3.right;
+                for(int j=0;j<RopeSamples;j++)
+                {
+                    float u=j/(RopeSamples-1f), phase=u*Mathf.PI*(active ? 4.5f : 2.2f)-time*(active ? 6 : 1.6f);
+                    Vector3 tangent=(ropePoints[Mathf.Min(j+1,RopeSamples-1)]-ropePoints[Mathf.Max(0,j-1)]).normalized;
+                    across=Vector3.ProjectOnPlane(across,tangent);
+                    if(across.sqrMagnitude<.0001f) across=Vector3.Cross(tangent,Mathf.Abs(tangent.y)>.8f ? Vector3.forward : Vector3.up);
+                    across.Normalize();
+                    float radius=(active ? .050f : .024f)*Mathf.Sin(Mathf.PI*u);
+                    braidPoints[j]=ropePoints[j]+radius*(across*Mathf.Sin(phase)+Vector3.Cross(across,tangent)*Mathf.Cos(phase));
+                }
+                whipBraid.SetPositions(braidPoints);
+                var c=ImprintEffects.Ice; c.a=opacity*.82f; whipBraid.startColor=whipBraid.endColor=c;
             }
+            Color root=ImprintEffects.Iris, tip=Color.Lerp(ImprintEffects.Ice,Color.white,.20f);
+            root.a=opacity; tip.a=opacity*(active ? 1 : .72f);
+            whipCore.startColor=root; whipCore.endColor=tip; whipCore.widthMultiplier=active ? .195f : .098f;
+            whipCore.SetPositions(ropePoints);
+            if(whipWake.enabled)
+            {
+                root.a=0; tip.a=opacity*.19f; whipWake.startColor=root; whipWake.endColor=tip;
+                whipWake.SetPositions(wakePoints);
+                var matrix=imprintRig.worldToLocalMatrix;
+                for(int j=0;j<RopeSamples;j++)
+                {
+                    ribbonVertices[2*j]=matrix.MultiplyPoint3x4(wakePoints[j]);
+                    ribbonVertices[2*j+1]=matrix.MultiplyPoint3x4(ropePoints[j]);
+                }
+                lashRibbon.vertices=ribbonVertices; lashRibbon.RecalculateBounds();
+                var tipPoint=ropePoints[RopeSamples-1]; var motion=tipPoint-lastSpark;
+                if(motion.sqrMagnitude>.45f)
+                {
+                    var seed=new ParticleSystem.EmitParams{position=tipPoint,velocity=-motion.normalized*.80f+Vector3.up*.27f,
+                        startLifetime=.17f,startSize=.062f,startColor=new Color(.64f,.9f,1,opacity*.82f)};
+                    lashMotes.Emit(seed,1); lastSpark=tipPoint;
+                }
+            }
+            else lastSpark=ropePoints[RopeSamples-1];
         }
 
-        MarkView CreateMarkView(ImprintMark mark,ImprintAsset spec)
+        void CreateLashWake()
         {
-            var view=new MarkView{Root=new GameObject("Imprint "+mark.Kind){layer=2}};
-            if(SectorWorld.Instance && SectorWorld.Instance.EffectsRoot) view.Root.transform.SetParent(SectorWorld.Instance.EffectsRoot,false);
-            view.Root.transform.position=mark.Position;
-            switch(mark.Kind)
+            var go=new GameObject("Swept silk"){layer=2}; go.transform.SetParent(whipWake.transform,false);
+            lashRibbon=new Mesh{name="Energy whip motion trail"}; lashRibbon.MarkDynamic();
+            var colors=new Color[RopeSamples*2]; var uv=new Vector2[colors.Length];
+            var indices=new int[(RopeSamples-1)*6];
+            float opacity=PlanetVfxStyle.Opacity(Owner);
+            for(int j=0;j<RopeSamples;j++)
             {
-                case ImprintMarkKind.Seal:
-                    view.Ring=MarkLine("Seal ring",view.Root.transform,SealTint,.05f);
-                    view.Detail=MarkLine("Seal spiral",view.Root.transform,Color.Lerp(SealTint,Color.white,.25f),.07f);
-                    Spiral(view.Detail,mark.Position+Vector3.up*.05f,spec.SealRadius*.8f,mark.Id);
-                    break;
-                case ImprintMarkKind.Line:
-                    view.Ring=MarkLine("Threshold line",view.Root.transform,LineTint,.2f);
-                    view.Detail=MarkLine("Threshold edge",view.Root.transform,Color.Lerp(LineTint,Color.white,.5f),.05f);
-                    if(spec.ThresholdModel) view.Model=ImprintModel(spec.ThresholdModel,spec.Finish,view.Root.transform,1.6f);
-                    break;
-                case ImprintMarkKind.Gate:
-                    view.Ring=MarkLine("Gate ring",view.Root.transform,GateTint,.07f);
-                    if(spec.PassageModel) view.Model=ImprintModel(spec.PassageModel,spec.Finish,view.Root.transform,3.2f);
-                    break;
-                case ImprintMarkKind.Decoy:
-                    view.Ring=MarkLine("Decoy lure",view.Root.transform,DecoyTint,.04f);
-                    view.Mist=DecoyMist(view);
-                    if(spec.DecoyModel) view.Model=ImprintModel(Owner.ImprintMasquerade && spec.MasqueradeModel ? spec.MasqueradeModel : spec.DecoyModel,spec.Finish,view.Root.transform,1.1f);
-                    break;
-                case ImprintMarkKind.Backup:
-                    view.Ring=MarkLine("Backup mark",view.Root.transform,BackupTint,.05f);
-                    if(spec.MasqueradeModel) view.Model=ImprintModel(spec.MasqueradeModel,spec.Finish,view.Root.transform,1.5f);
-                    break;
+                int k=j*2; float u=j/(RopeSamples-1f);
+                var c=Color.Lerp(ImprintEffects.Iris,ImprintEffects.Ice,u); c.a=0; colors[k]=c;
+                c.a=.32f*opacity*u*u; colors[k+1]=c; uv[k]=new Vector2(u,0); uv[k+1]=new Vector2(u,.90f);
+                if(j==RopeSamples-1) continue;
+                int n=j*6;
+                indices[n]=k; indices[n+1]=k+1; indices[n+2]=k+2;
+                indices[n+3]=k+1; indices[n+4]=k+3; indices[n+5]=k+2;
             }
-            return view;
+            lashRibbon.vertices=ribbonVertices; lashRibbon.colors=colors; lashRibbon.uv=uv; lashRibbon.triangles=indices;
+            go.AddComponent<MeshFilter>().sharedMesh=lashRibbon;
+            ribbonView=go.AddComponent<MeshRenderer>(); ribbonView.sharedMaterial=whipCore.sharedMaterial;
+            ribbonView.shadowCastingMode=ShadowCastingMode.Off; ribbonView.receiveShadows=false; ribbonView.enabled=false;
+            var sparks=new GameObject("Tip motes"){layer=2}; sparks.transform.SetParent(whipWake.transform,false);
+            lashMotes=sparks.AddComponent<ParticleSystem>(); lashMotes.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main=lashMotes.main; main.maxParticles=24; main.startSpeed=0; main.simulationSpace=ParticleSystemSimulationSpace.World;
+            var emission=lashMotes.emission; emission.rateOverTime=0;
+            var size=lashMotes.sizeOverLifetime; size.enabled=true; size.size=new ParticleSystem.MinMaxCurve(1,AnimationCurve.EaseInOut(0,1,1,0));
+            sparks.GetComponent<ParticleSystemRenderer>().sharedMaterial=CosmicVisuals.Particles; lashMotes.Play();
         }
 
-        void PresentMark(MarkView view,ImprintMark mark,ImprintAsset spec,double now,float time)
+        void TickSummonViews(ImprintAsset spec)
         {
-            float age=(float)(now-mark.Began),left=(float)(mark.Ends-now);
-            float fade=Mathf.Clamp01(left/.35f)*Mathf.Clamp01(age/.15f);
-            float friendly=Owner.IsOwner ? 1 : .75f;
-            Vector3 p=mark.Position;
-            switch(mark.Kind)
+            var units=Owner.ImprintSummons;
+            int count=Owner.HasImprint && Owner.Health.Value>0 && units!=null && spec ? units.Count : 0;
+            while(summonViews.Count>count)
             {
-                case ImprintMarkKind.Seal:
-                {
-                    bool armed=age>=spec.SealArming;
-                    float pulse=armed ? 1+.06f*Mathf.Sin(time*7) : Mathf.Lerp(.35f,1,age/spec.SealArming);
-                    CosmicVisuals.Ring(view.Ring,p+Vector3.up*.06f,spec.SealRadius*pulse);
-                    Width(view.Ring,(armed ? .07f : .035f)*fade*friendly);
-                    Width(view.Detail,(armed ? .08f : .04f)*fade*friendly);
-                    view.Detail.transform.rotation=Quaternion.identity;
-                    if(mark.State==1 && view.State!=1) { Width(view.Detail,0); }
-                    break;
-                }
-                case ImprintMarkKind.Line:
-                {
-                    Vector3 across=Vector3.Cross(Vector3.up,mark.Direction)*spec.LineLength*.5f;
-                    float wave=.02f*Mathf.Sin(time*5);
-                    SetSegment(view.Ring,GroundAt(p-across),GroundAt(p+across),.06f+wave);
-                    SetSegment(view.Detail,GroundAt(p-across)+mark.Direction*.16f,GroundAt(p+across)+mark.Direction*.16f,.08f);
-                    Width(view.Ring,.24f*fade*friendly);Width(view.Detail,.05f*fade*friendly);
-                    if(view.Model)
-                    {
-                        view.Model.position=p+Vector3.up*(1.35f+.08f*Mathf.Sin(time*2.2f));
-                        view.Model.rotation=Quaternion.LookRotation(mark.Direction)*Quaternion.Euler(0,90,0);
-                        view.Model.localScale=Vector3.one*1.6f*fade;
-                    }
-                    break;
-                }
-                case ImprintMarkKind.Gate:
-                {
-                    bool paired=mark.State==1;
-                    CosmicVisuals.Ring(view.Ring,p+Vector3.up*.06f,paired ? .95f+.05f*Mathf.Sin(time*4) : .7f);
-                    Width(view.Ring,(paired ? .09f : .04f)*fade*friendly);
-                    if(view.Model)
-                    {
-                        Vector3 look=Camera.main ? Camera.main.transform.position-p : Vector3.forward;look.y=0;
-                        if(paired) foreach(var other in Owner.ImprintMarks) if(other.Id==mark.Partner) { look=other.Position-p;look.y=0; }
-                        if(look.sqrMagnitude<.01f) look=Vector3.forward;
-                        view.Model.position=p+Vector3.up*(.98f+.04f*Mathf.Sin(time*1.7f));
-                        view.Model.rotation=Quaternion.LookRotation(look.normalized)*Quaternion.Euler(0,90,0);
-                        view.Model.localScale=Vector3.one*3.2f*(paired ? 1 : .7f)*fade;
-                    }
-                    break;
-                }
-                case ImprintMarkKind.Decoy:
-                {
-                    CosmicVisuals.Ring(view.Ring,p+Vector3.up*.05f,spec.DecoyLure);
-                    Width(view.Ring,.035f*fade*friendly);
-                    float bob=Mathf.Sin(time*2.4f)*.05f;
-                    if(view.Mist)
-                    {
-                        view.Mist.position=p+Vector3.up*(.92f+bob);
-                        view.Mist.rotation=Quaternion.Euler(0,mark.Direction.sqrMagnitude>.01f ? Quaternion.LookRotation(mark.Direction).eulerAngles.y : 0,0);
-                        view.Mist.localScale=Vector3.one*(Appearance ? Appearance.Scale : 1)*Mathf.Lerp(.6f,1,fade);
-                        properties.Clear();properties.SetColor(RimId,DecoyTint);properties.SetFloat(PhaseId,time*.4f);properties.SetFloat(OpacityId,.62f*fade);
-                        foreach(var r in view.MistRenderers) if(r && r.sharedMaterial==Appearance.CloudMaterial) r.SetPropertyBlock(properties);
-                    }
-                    if(view.Model)
-                    {
-                        view.Model.position=p+Vector3.up*(1.95f+bob);
-                        view.Model.rotation=Quaternion.Euler(0,time*60,0);
-                        view.Model.localScale=Vector3.one*1.1f*fade;
-                    }
-                    break;
-                }
-                case ImprintMarkKind.Backup:
-                {
-                    CosmicVisuals.Ring(view.Ring,p+Vector3.up*.05f,.6f+.05f*Mathf.Sin(time*5));
-                    Width(view.Ring,.05f*fade*friendly);
-                    if(view.Model)
-                    {
-                        view.Model.position=p+Vector3.up*(1.1f+.06f*Mathf.Sin(time*2));
-                        view.Model.rotation=Quaternion.Euler(0,time*45,0);
-                        view.Model.localScale=Vector3.one*1.5f*fade;
-                    }
-                    break;
-                }
+                int i=summonViews.Count-1;
+                Destroy(summonViews[i].Root.gameObject); summonViews.RemoveAt(i);
             }
-            view.State=mark.State;
-        }
-
-        Transform DecoyMist(MarkView view)
-        {
-            var root=new GameObject("False hero"){layer=2}.transform;root.SetParent(view.Root.transform,false);
-            var parts=new List<Renderer>();
-            Transform Part(string label,Vector3 position,Vector3 scale,Material material,Mesh mesh)
-            {
-                var go=new GameObject(label){layer=2};var part=go.transform;part.SetParent(root,false);
-                part.localPosition=position;part.localScale=scale;go.AddComponent<MeshFilter>().sharedMesh=mesh;
-                var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=material;r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=false;
-                parts.Add(r);return part;
-            }
-            Part("Mist mantle",new Vector3(0,.03f,0),new Vector3(1.36f,1.17f,1.2f),Appearance.CloudMaterial,bodyMesh);
-            for(int i=-1;i<=1;i+=2)
-            {
-                Part("Eye",new Vector3(i*.19f,.12f,.6f),new Vector3(.145f,.32f,.068f),Appearance.EyeMaterial,bodyMesh);
-                Part("Hand",new Vector3(i*.82f,-.15f,0),Vector3.one*.27f,Appearance.CloudMaterial,bodyMesh);
-                Part("Foot",new Vector3(i*.26f,-.72f,.1f),new Vector3(.3f,.19f,.37f),Appearance.CloudMaterial,footMesh);
-            }
-            view.MistRenderers=parts.ToArray();
-            return root;
-        }
-
-        static LineRenderer MarkLine(string name,Transform parent,Color color,float width)
-        {
-            var line=CosmicVisuals.Line(name,parent,color,width);
-            line.gameObject.layer=2;line.shadowCastingMode=ShadowCastingMode.Off;line.receiveShadows=false;
-            line.numCapVertices=4;
-            return line;
-        }
-        static void Width(LineRenderer line,float width) { if(line) line.startWidth=line.endWidth=Mathf.Max(0,width); }
-        static void SetSegment(LineRenderer line,Vector3 a,Vector3 b,float lift)
-        {
-            line.positionCount=2;line.SetPosition(0,a+Vector3.up*lift);line.SetPosition(1,b+Vector3.up*lift);
-        }
-        static Vector3 GroundAt(Vector3 point)
-        {
-            if(Physics.Raycast(point+Vector3.up*1.5f,Vector3.down,out var hit,4,~(1<<2),QueryTriggerInteraction.Ignore)) return hit.point;
-            return point;
-        }
-        static void Spiral(LineRenderer line,Vector3 center,float radius,int seed)
-        {
-            const int count=56;
-            line.positionCount=count;
-            float start=seed%7*.9f;
             for(int i=0;i<count;i++)
             {
-                float t=i/(float)(count-1),a=start+t*Mathf.PI*4.2f,r=radius*(.1f+.9f*t);
-                line.SetPosition(i,center+new Vector3(Mathf.Cos(a)*r,0,Mathf.Sin(a)*r));
+                var unit=units[i];
+                if(i==summonViews.Count || summonViews[i].Kind!=unit.Kind)
+                {
+                    var model=spec.Summon(unit.Kind); if(!model) continue;
+                    var view=new SummonView(Owner,unit,model);
+                    if(i==summonViews.Count) summonViews.Add(view);
+                    else { Destroy(summonViews[i].Root.gameObject); summonViews[i]=view; }
+                }
+                summonViews[i].Tick(Owner,unit,i);
             }
         }
 
-        static void DestroyView(MarkView view)
+        internal void DismissSummonViews()
         {
-            if(view.Ring) Destroy(view.Ring.sharedMaterial);
-            if(view.Detail) Destroy(view.Detail.sharedMaterial);
-            if(view.Root) Destroy(view.Root);
+            foreach(var view in summonViews) if(view.Root) Destroy(view.Root.gameObject);
+            summonViews.Clear();
         }
         void DisposeImprint()
         {
-            foreach(var view in markViews.Values) DestroyView(view);
-            markViews.Clear();
+            DismissSummonViews();
+            if(lashRibbon) Destroy(lashRibbon);
             if(imprintRig) Destroy(imprintRig.gameObject);
         }
     }

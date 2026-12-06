@@ -49,7 +49,13 @@ namespace Astral
         float nextHammerPrimary,nextHammerSpecial,nextHammerHeartbeat;
         const int HammerWorldMask=~(1<<2);
         float HammerTempo => 1/(GravihammerRules.AttacksPerSecond(Stats.Reson)*PlanetOrdinaryRate*(HammerSpec.Windup+HammerSpec.Recovery));
-        static bool ValidHammerMastery(HammerMastery mastery,HammerBranch branch) => branch==HammerBranch.Axe ? mastery==HammerMastery.Spin : branch==HammerBranch.ChargedThrow && (mastery==HammerMastery.Airburst || mastery==HammerMastery.Ricochet);
+        static HammerBranch MasteryBranch(HammerMastery mastery) => mastery switch {
+            HammerMastery.Spin => HammerBranch.Axe,
+            HammerMastery.Airburst or HammerMastery.Ricochet => HammerBranch.ChargedThrow,
+            HammerMastery.Irritation or HammerMastery.Carapace => HammerBranch.Vibration,
+            _ => HammerBranch.Universal
+        };
+        static bool ValidHammerMastery(HammerMastery mastery,HammerBranch branch) => branch!=HammerBranch.Universal && MasteryBranch(mastery)==branch;
         Vector3 localHammerAim;
         internal Vector3 HammerChargeAim => IsOwner && hammerRight && localHammerAim.sqrMagnitude>.5f ? localHammerAim : Hammer.Value.Aim;
         void ReadHammerInput()
@@ -216,6 +222,7 @@ namespace Astral
         void TickHammer()
         {
             if(!IsServer) return;
+            TickVibrationEffects();
             if(!HammerAllowed) { if(Hammer.Value.Action!=HammerAction.Idle) CancelHammerCombat();return; }
             var state=Hammer.Value;if(state.Action==HammerAction.Idle) return;
             TickHammerSwingSound(state);
@@ -306,6 +313,8 @@ namespace Astral
             bool reverse=light && (state.Combo&1)!=0;
             Vector3 center=light ? swingOrigin : point+Vector3.up;
             var planetAttack=hammerPlanetAttack;
+            int sequence=state.Sequence;
+            var wave=light && HasVibrationHammer && found.Count>0 ? new VibrationSwing() : null;
             int chain=NewImpactChain();
             for(int i=0;i<found.Count;i++)
             {
@@ -314,8 +323,14 @@ namespace Astral
                 QueueImpact(chain,()=>
                 {
                     if(!Alive(enemy)) return;
+                    ulong id=enemy.NetworkObjectId;
                     var struck=new WeaponContact(enemy,contact);
                     if(enemy.TakeWeaponDamage(damage,this,move,planetAttack:planetAttack,planetContact:contact)<=0) return;
+                    if(HasVibrationHammer && Hammer.Value.Sequence==sequence)
+                    {
+                        if(wave!=null) ApplyVibration(wave,id,enemy,contact,damage,planetAttack);
+                        else if(!light && HammerTechnique.Value==HammerMastery.Irritation) DetonateIrritation(id,enemy,contact,skin,planetAttack);
+                    }
                     if(light) GainMeleeFlow(index);
                     if(enemy && enemy.IsSpawned) enemy.HammerReaction(reaction);
                     Vector3 radial=(contact-center).normalized;
@@ -388,7 +403,7 @@ namespace Astral
         public void CancelHammerCombat()
         {
             if(!IsServer || !IsSpawned) return;
-            ResetHammerAction();hammerComboUntil=0;hammerOutboundHits.Clear();hammerReturnHits.Clear();
+            ResetHammerAction();hammerComboUntil=0;hammerOutboundHits.Clear();hammerReturnHits.Clear();ClearVibrationEffects();
         }
         void DisposeHammer() { hammerLeft=hammerRight=false; }
     }

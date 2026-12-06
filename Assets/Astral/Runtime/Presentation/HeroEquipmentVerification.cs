@@ -161,12 +161,12 @@ namespace Astral
                 yield return null;
             }
             Check(opened && throwing.Holding && Weight(gloves[1],"Middle")>.7f,"Fingers open on release and close on the returning weapon");
-            foreach(var entry in new[]{(1,ImprintBranch.None),(2,ImprintBranch.Threshold),(3,ImprintBranch.Threshold),(2,ImprintBranch.Decoy),(3,ImprintBranch.Decoy)})
+            foreach(var entry in new[]{ImprintKind.Familiar,ImprintKind.Guardian,ImprintKind.ViseWarden,ImprintKind.Bastion,ImprintKind.Hunter,ImprintKind.Packleader})
             {
-                player.TryAdminEquipImprint(entry.Item1,entry.Item2,out _);yield return new WaitForSeconds(.25f);
-                var rig=body.Find("Equipped imprint press");var press=rig.Cast<Transform>().Single(m=>m.gameObject.activeInHierarchy);
+                player.TryAdminEquipImprint(entry,out _);yield return new WaitForSeconds(.25f);
+                var rig=body.Find("Equipped imprint press");var press=rig.Cast<Transform>().Single(m=>m.gameObject.activeInHierarchy && !m.GetComponent<LineRenderer>());
                 Check(Near(right.position,press.position) && Fitted(right,press.right),"Glove follows press handle: "+press.name);
-                if(entry.Item1==1) Photo("imprint",press.position,new Vector3(.75f,.24f,.82f),.67f);
+                if(entry==ImprintKind.Familiar) Photo("imprint",press.position,new Vector3(.75f,.24f,.82f),.67f);
             }
             var hp=player.Health.Value;player.Health.Value=0;yield return new WaitForSeconds(.34f);
             Check(!body.gameObject.activeInHierarchy && !hero.GetComponentsInChildren<Renderer>().Any(r=>r.transform.IsChildOf(body)),"No held equipment remains on the dead hero");

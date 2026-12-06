@@ -123,7 +123,11 @@ namespace Astral
         public void Tick(float time,float deltaTime=0)
         {
             if(!initialized) return;
-            if(TickDeath(time,deltaTime)) return;
+            if(TickDeath(time,deltaTime))
+            {
+                if(imprintRig || summonViews.Count>0) TickImprintPresentation(time);
+                return;
+            }
             var accent=Owner && !Preview ? HeroBuildAccent.From(Owner.Build) : PreviewAccent;
             if(Preview) { speed=PreviewSpeed;measuredVelocity=PreviewVelocity; }
             bool localMotor=!Preview && Owner && Owner.IsOwner && motor;
@@ -143,6 +147,7 @@ namespace Astral
             jumpStretch=Mathf.MoveTowards(jumpStretch,0,deltaTime*4);
             var pose=ReadPose(time,deltaTime,run,walk,gait,feetFree,dashing,landingSquash,stepSquash);
             PoseBody(ref pose);
+            PoseImprintShoulders();
             float climb=pose.Rise*pose.Air*.07f;
             body.localScale=new Vector3((1.36f+Mathf.Sin(time*1.8f)*.015f)*(1+landingSquash*.12f-jumpStretch*.04f-climb*.4f),(1.17f-run*.05f)*(1-landingSquash*.2f+jumpStretch*.11f+climb),(1.20f+run*.12f)*(1+landingSquash*.12f));
             body.localScale=Vector3.Scale(body.localScale,new Vector3(1+.025f*stepSquash,1-.055f*stepSquash,1+.025f*stepSquash));

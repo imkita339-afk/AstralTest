@@ -24,6 +24,7 @@ namespace Astral
         {
             CancelHammerCombat();
             ResetSwordCombat();
+            ResetImprint();
             ResetPlanetEffects();
             if(IsServer) { AdminInvulnerable.Value=false;AdminHammerGravis.Value=0;ClearChaseMarks(); }
             pendingMars.Clear();

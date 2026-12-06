@@ -134,9 +134,12 @@ namespace Astral
             Vector3 start=boss.transform.position;
 
             // Minions come; the first kill shows the melody and drops three particles.
-            yield return Until(()=>Summons().Length>=2,"the first wave of minions");
+            yield return Until(()=>Summons().Length>=4,"the first wave of minions");
             yield return Hold(1.4f);
-            var first=Summons().First();
+            var firstRune=S.Song.Rune(S.Song.Next());
+            var firstWave=Summons();
+            Check(firstWave.Length==4 && firstWave.Count(e=>KaraxArena.RuneOf(e.Spec.Archetype)==firstRune)==2,"four minions arrive, two carrying the first rune");
+            var first=firstWave.First(e=>KaraxArena.RuneOf(e.Spec.Archetype)==firstRune);
             FrameLow(first.transform.position+(center-first.transform.position).normalized*4,first.transform.position,3,2);yield return Capture("02-minion.png");
             var rune=KaraxArena.RuneOf(first.Spec.Archetype);
             Check(rune!=KaraxRune.None,"minions drop a rune of their kind");
@@ -160,6 +163,8 @@ namespace Astral
                 got=player.KaraxHeld.Count;
             }
             Check(player.KaraxHeld.Rune==rune && player.KaraxHeld.Count==3,"walking over three particles carries 3/5");
+            yield return Until(()=>Summons().Count(e=>KaraxArena.RuneOf(e.Spec.Archetype)==rune)>=2,"the first rune is replenished",10);
+            Check(firstWave.Count(e=>e && e.IsSpawned && e.Health.Value>0)==3,"the missing carrier returns while the other three minions are still alive");
             // The melody plays.
             yield return Until(()=>Enumerable.Range(0,8).Any(i=>KaraxArena.Flash(S,i,Now,out _,out _)>.8f),"a planet flashes its note",15);
             Overview();yield return Capture("04-melody.png");
@@ -216,7 +221,7 @@ namespace Astral
             boss.TakeDamage(cap);
             Check(Mathf.Abs(boss.Health.Value-cap*.75f)<1,"phase 1 damage stops at 75%");
             yield return Until(()=>S.Phase==2 && S.Mode==KaraxMode.Gather,"phase 2 begins",15);
-            Check(S.Song.Count==4 && S.Song.Lit==0 && S.Revealed==0 && player.KaraxHeld.Empty,"phase 2: four planets, a new melody, carries reset");
+            Check(S.Song.Count==2 && S.Song.Lit==0 && S.Revealed==0 && player.KaraxHeld.Empty,"phase 2: two planets, a new melody, carries reset");
 
             // Phase 2: let the whole window run out; the same melody comes back.
             uint order=S.Song.Order;
@@ -235,7 +240,7 @@ namespace Astral
             boss.TakeDamage(cap);
             Check(Mathf.Abs(boss.Health.Value-cap*.5f)<1,"phase 2 damage stops at 50%");
             yield return Until(()=>S.Phase==3 && S.Mode==KaraxMode.Gather,"phase 3 begins",15);
-            Check(S.Song.Count==5,"phase 3 asks one hero for five planets");
+            Check(S.Song.Count==4,"phase 3 asks one hero for four planets");
             yield return Until(()=>Summons().Any(e=>e.Spec.Archetype==EnemyArchetype.KaraxCrystalbearer) || boss.KaraxStrikeList.Count>0,"phase 3 pressure",20);
             yield return Hold(2);
             Overview();yield return Capture("09-phase3.png");
@@ -243,7 +248,7 @@ namespace Astral
             yield return Until(()=>S.Mode==KaraxMode.Exposed,"phase 3 opening",20);
             boss.TakeDamage(cap);
             yield return Until(()=>S.Phase==4 && S.Mode==KaraxMode.Gather,"phase 4 begins",15);
-            Check(S.Song.Count==6,"the last phase asks one hero for six planets");
+            Check(S.Song.Count==4,"the last phase asks one hero for four planets");
             yield return LightAll();
             yield return Until(()=>S.Mode==KaraxMode.Swing,"phase 4 swing",10);
             KaraxStrike[] Beams() { var list=new System.Collections.Generic.List<KaraxStrike>();foreach(var k in boss.KaraxStrikeList) if(k.Kind==KaraxAct.Beam) list.Add(k);return list.ToArray(); }

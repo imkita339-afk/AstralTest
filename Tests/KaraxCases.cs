@@ -54,13 +54,13 @@ static class KaraxCases
         int lost=KaraxRules.Scatter(ref carry);
         check(lost==5 && carry.Empty && KaraxRules.Pickup(ref carry,KaraxRune.Abyss),"Scattering an activator loses five particles and frees pickups");
 
-        // Phases: quarters of health; alone 2/4/5/6 planets, in a group 2/4/6/8.
-        check(Enumerable.Range(1,4).Select(p=>KaraxRules.PlanetsIn(p)).SequenceEqual(new[]{2,4,5,6}),"Alone the phases need 2, 4, 5 and 6 planets");
+        // Phases: quarters of health; alone 2/2/4/4 planets, in a group 2/4/6/8.
+        check(Enumerable.Range(1,4).Select(p=>KaraxRules.PlanetsIn(p)).SequenceEqual(new[]{2,2,4,4}),"Alone the phases need 2, 2, 4 and 4 planets");
         check(Enumerable.Range(1,4).Select(p=>KaraxRules.PlanetsIn(p,3)).SequenceEqual(new[]{2,4,6,8}),"In a group the phases need 2, 4, 6 and 8 planets, always whole chords");
-        check(KaraxRules.ParticlesIn(4)==30 && KaraxRules.ParticlesIn(4,2)==40,"Every planet takes five particles");
+        check(KaraxRules.ParticlesIn(4)==20 && KaraxRules.ParticlesIn(4,2)==40,"Every planet takes five particles");
         check(Math.Abs(KaraxRules.Floor(1)-.75f)<1e-5 && Math.Abs(KaraxRules.Floor(4))<1e-5,"Each phase ends a quarter of his health lower");
 
-        // Melodies: distinct planets, deterministic, phase 1 comet+ring, all three runes from phase 2.
+        // Melodies introduce the comet and ring first, then the abyss.
         bool distinct=true,voices=true,deterministic=true,introRunes=true,allRunes=true,noTriples=true,packs=true;
         for(int seed=1;seed<400;seed++)
         for(int phase=1;phase<=4;phase++)
@@ -77,7 +77,7 @@ static class KaraxCases
             if(!order.Take(n).SequenceEqual(order2.Take(n)) || !runes.SequenceEqual(runes2)) deterministic=false;
             var sequence=used.Select(p=>runes[p]).ToArray();
             if(phase==1 && !(sequence.Contains(KaraxRune.Comet) && sequence.Contains(KaraxRune.Ring))) introRunes=false;
-            if(phase>1 && sequence.Distinct().Count()!=3) allRunes=false;
+            if(phase>1 && (!sequence.Contains(KaraxRune.Abyss) || sequence.Distinct().Count()!=Math.Min(n,3))) allRunes=false;
             for(int i=2;i<n;i++) if(sequence[i]==sequence[i-1] && sequence[i]==sequence[i-2]) noTriples=false;
             if(runes.Any(r=>r==KaraxRune.None)) allRunes=false;
             uint packed=KaraxRules.PackOrder(order,n);ushort rp=KaraxRules.PackRunes(runes);
@@ -86,7 +86,7 @@ static class KaraxCases
         }
         check(distinct && deterministic,"A melody uses distinct planets and is the same for the same seed");
         check(introRunes,"The first melody introduces the comet and the ring");
-        check(allRunes && noTriples,"From the second phase every rune appears, never three alike in a row");
+        check(allRunes && noTriples,"The second melody introduces the abyss; longer melodies use all three runes with no triples");
         check(voices,"The two planets of a group's chord always ask for different runes");
         check(packs,"The melody survives packing for the network");
 
@@ -97,12 +97,16 @@ static class KaraxCases
         for(int players=1;players<=4;players++)
         {
             var need=(KaraxRune)(1+serial%3);
-            var wave=KaraxRules.Wave(phase,players,need,KaraxRune.None,serial);
-            if(wave[0]!=need || wave.Any(r=>r==KaraxRune.None)) needed=false;
-            int expected=Math.Min(6,(phase==1 ? 2 : phase==4 ? 4 : 3)+players-1);
+            var later=(KaraxRune)(1+(serial/3)%3);
+            var wave=KaraxRules.Wave(phase,players,need,later,serial);
+            int currentDrops=wave.Count(r=>r==need)*KaraxRules.PerMinion;
+            int laterDrops=wave.Count(r=>r==later)*KaraxRules.PerMinion;
+            if(wave[0]!=need || wave[1]!=later || wave.Any(r=>r==KaraxRune.None) ||
+                currentDrops<KaraxRules.PerActivator || laterDrops<(need==later ? 2 : 1)*KaraxRules.PerActivator) needed=false;
+            int expected=Math.Min(8,(phase==1 ? 4 : phase==4 ? 6 : 5)+players-1);
             if(wave.Length!=expected) sized=false;
         }
-        check(needed,"Every wave brings the minion whose particles the next planet needs");
+        check(needed,"A full wave carries enough particles for both upcoming planets, including repeated runes");
         check(sized,"Waves grow with the phase and with every extra hero");
 
         // Attacks: combinations never hold two attacks whose answers fight each other, rings come a jump apart.

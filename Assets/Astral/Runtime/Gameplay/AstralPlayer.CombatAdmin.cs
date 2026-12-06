@@ -10,7 +10,16 @@ namespace Astral
         public readonly NetworkVariable<bool> AdminInvulnerable=new NetworkVariable<bool>();
         public readonly NetworkVariable<float> AdminHammerGravis=new NetworkVariable<float>();
         readonly List<ulong> adminTargets=new List<ulong>();
-        public string HammerBranchName => HammerIsAxe ? (HammerTechnique.Value==HammerMastery.Spin ? "Топор · вращение" : "Гравимолот-топор") : HammerSpecialization.Value==HammerBranch.ChargedThrow ? (HammerTechnique.Value==HammerMastery.Airburst ? "Взрывной бумеранг" : HammerTechnique.Value==HammerMastery.Ricochet ? "Бумеранг-рикошет" : "Гравимолот-бумеранг") : "Гравимолот";
+        public string HammerBranchName => HammerSpecialization.Value switch {
+            HammerBranch.Axe => HammerTechnique.Value==HammerMastery.Spin ? "Топор · вращение" : "Гравимолот-топор",
+            HammerBranch.ChargedThrow => HammerTechnique.Value switch {
+                HammerMastery.Airburst => "Взрывной бумеранг", HammerMastery.Ricochet => "Бумеранг-рикошет", _ => "Гравимолот-бумеранг" },
+            HammerBranch.Vibration => VibrationName(HammerTechnique.Value),
+            _ => "Гравимолот"
+        };
+        internal static string VibrationName(HammerMastery mastery) => mastery switch {
+            HammerMastery.Irritation => "Раздражение", HammerMastery.Carapace => "Панцирь", _ => "Вибрация"
+        };
         public bool TryAdminEquipSword(int tier,out string message)
         {
             if(!CanUseAdminPanel) { message="Только хозяин экспедиции.";return false; }
@@ -35,8 +44,9 @@ namespace Astral
         }
         public bool TryAdminEquipHammerMastery(HammerMastery mastery,out string message)
         {
-            if(mastery!=HammerMastery.Airburst && mastery!=HammerMastery.Ricochet && mastery!=HammerMastery.Spin) { message="Недоступная третья прокачка.";return false; }
-            if(!TryAdminEquipHammer(mastery==HammerMastery.Spin ? HammerBranch.Axe : HammerBranch.ChargedThrow,out message)) return false;
+            var branch=MasteryBranch(mastery);
+            if(branch==HammerBranch.Universal) { message="Недоступная третья прокачка.";return false; }
+            if(!TryAdminEquipHammer(branch,out message)) return false;
             HammerTechnique.Value=mastery;Evolution.Value=3;message="III · "+HammerBranchName;return true;
         }
         public bool TryAdminHammerTargets(bool attackers,out string message)

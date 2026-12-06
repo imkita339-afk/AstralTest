@@ -6,7 +6,7 @@ namespace Astral
     {
         Swing, Pulse, Miss, Hit, HammerLift, HammerSwing, HammerHit, HammerGround,
         Hurt, Parry, Dash, Land, Inventory, EnemyWindup, EnemyStrike, StepStone, StepSpore, StepMetal,
-        Thrust, Blink
+        Thrust, Blink, Whip
     }
 
     internal sealed class GameplayAudio : MonoBehaviour
@@ -80,6 +80,7 @@ namespace Astral
             // Unity's lower numeric priorities are more important. Leave headroom for
             // damage and telegraphs when several players strike the same pack.
             Add(GameSound.Swing,       .42f, 98, 20, .060f, pitch: .05f);
+            Add(GameSound.Whip,        .58f, 73, 27, .075f, pitch: .04f);
             Add(GameSound.Pulse,       .42f, 90, 24, .060f);
             Add(GameSound.Miss,        .26f, 105, 16, .075f, pitch: .06f);
             Add(GameSound.Hit,         .68f, 50, 27, .075f, atPoint: true, pitch: .05f);
@@ -115,12 +116,12 @@ namespace Astral
             }
         }
 
-        internal static void Play(GameSound sound, ulong actor, Vector3 point, bool focus, float strength = 1, float delay = 0)
+        internal static void Play(GameSound sound, ulong actor, Vector3 point, bool focus, float strength = 1, float delay = 0, float rate = 1)
         {
-            if (instance) instance.PlayCue(sound, actor, point, focus, strength, delay);
+            if (instance) instance.PlayCue(sound, actor, point, focus, strength, delay, rate);
         }
 
-        void PlayCue(GameSound sound, ulong actor, Vector3 point, bool focus, float strength, float delay)
+        void PlayCue(GameSound sound, ulong actor, Vector3 point, bool focus, float strength, float delay, float rate)
         {
             var cue = cues[(int)sound];
             if (!cue.Clip) return;
@@ -140,7 +141,7 @@ namespace Astral
             source.spatialBlend = spatial ? 1 : 0;
             source.maxDistance = Mathf.Max(8, cue.Range);
             source.priority = priority;
-            source.pitch = 1 + ((float)variation.NextDouble() * 2 - 1) * cue.PitchSpread;
+            source.pitch = rate * (1 + ((float)variation.NextDouble() * 2 - 1) * cue.PitchSpread);
             voice.Gain = MixGain * cue.Gain * strength * (focus ? 1 : .59f);
             source.volume = voice.Gain * (priority >= BackgroundPriority ? backgroundGain : 1);
             source.clip = cue.Next(variation);

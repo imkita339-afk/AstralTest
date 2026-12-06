@@ -131,7 +131,7 @@ namespace Astral
             }
             return best;
         }
-        // Flashing of a planet by the melody playback: 1 at its note, fading over a beat; -1 before the reveal.
+        // Hold the note long enough to see it and finish its fade before the following beat.
         public static float Flash(in KaraxState s,int planet,double now,out bool sounding,out double noteAt)
         {
             sounding=false;noteAt=-1;
@@ -143,7 +143,7 @@ namespace Astral
             float age=(float)(now-noteAt);
             if(age<0) return 0;
             sounding=age<.08f;
-            return Mathf.Exp(-age*2.6f);
+            return 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.22f,NoteGap,age));
         }
 
         // ------------------------------------------------------------------ his body

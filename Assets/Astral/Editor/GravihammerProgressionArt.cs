@@ -37,6 +37,7 @@ namespace Astral.Editor
             if(models.Any(m=>!m)) { Bake();models=Stages.Select(s=>AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath(s))).ToArray(); }
             spec.Model=models[0];spec.BoomerangModel=models[1];spec.AirburstModel=models[2];
             spec.AxeModel=models[3];spec.SpinModel=models[4];spec.RicochetModel=models[5];
+            VibrationHammerArt.Bind(spec);
             EditorUtility.SetDirty(spec);
         }
 

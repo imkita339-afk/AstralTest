@@ -7,10 +7,14 @@ namespace Astral
     {
         public GameObject Model,AxeModel;
         public GameObject BoomerangModel,AirburstModel,RicochetModel,SpinModel;
+        public GameObject VibrationModel,IrritationModel,CarapaceModel;
 
         public GameObject ModelFor(HammerBranch branch,HammerMastery mastery)
         {
             if(branch==HammerBranch.Axe) return mastery==HammerMastery.Spin ? SpinModel : AxeModel;
+            if(branch==HammerBranch.Vibration) return mastery switch {
+                HammerMastery.Irritation => IrritationModel, HammerMastery.Carapace => CarapaceModel, _ => VibrationModel
+            };
             if(branch!=HammerBranch.ChargedThrow) return Model;
             return mastery switch {
                 HammerMastery.Airburst => AirburstModel,
@@ -32,5 +36,8 @@ namespace Astral
         [Header("Ricochet: four additional unique targets")]
         public float RicochetRadius=10,RicochetSpeed=27;
         public int RicochetCount=4;
+        [Header("Vibration and its masteries")]
+        public float VibrationRadius=3.5f,VibrationDamageShare=.35f,IrritationDamagePerStack=.5f;
+        public float CarapaceDuration=2.5f,CarapaceBase=12,CarapacePerEnemy=4;
     }
 }

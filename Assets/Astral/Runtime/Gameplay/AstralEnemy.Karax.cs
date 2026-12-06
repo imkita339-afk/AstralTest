@@ -296,8 +296,7 @@ namespace Astral
                 KaraxStep(goal,KaraxArena.WalkSpeed*(.85f+.15f*s.Phase),toCenter,70);
             }
             // Minions come in waves until the window opens.
-            int alive=Live.Count(e=>e && e.IsSpawned && e.Health.Value>0 && e.IsKaraxSummon && e.Spec.Archetype!=EnemyArchetype.KaraxCrystal);
-            if(now>=karaxMinionWaveAt && players.Length>0 && alive<=Mathf.Max(1,players.Length-1)) SpawnKaraxWave(ref s,now,players);
+            if(now>=karaxMinionWaveAt && players.Length>0) SpawnKaraxWave(ref s,now,players);
         }
 
         void SpawnKaraxWave(ref KaraxState s,double now,AstralPlayer[] players)
@@ -314,11 +313,31 @@ namespace Astral
             }
             var wave=KaraxRules.Wave(s.Phase,players.Length,need,later,karaxWaveSerial++);
             var world=SectorWorld.Instance;int room=HomeZone.Value;
-            Vector3 mine=Flat(transform.position-s.Center);
-            float away=Mathf.Atan2(-mine.z,-mine.x);
+            var living=new int[4];
+            int vacancies=wave.Length;
+            foreach(var enemy in Live)
+            {
+                if(!enemy || !enemy.IsSpawned || enemy.Health.Value<=0 || enemy.HomeZone.Value!=room) continue;
+                var rune=KaraxArena.RuneOf(enemy.Spec.Archetype);
+                if(rune==KaraxRune.None) continue;
+                living[(int)rune]++;
+                vacancies--;
+            }
+            // Survivors count towards the wave. Even a full arena makes room for a missing melody rune.
+            int arrivals=0;
             for(int i=0;i<wave.Length;i++)
             {
-                float a=away+(i-(wave.Length-1)*.5f)*.55f+(float)(karaxRandom.NextDouble()-.5)*.3f;
+                int rune=(int)wave[i];
+                if(living[rune]>0) { living[rune]--;continue; }
+                if(vacancies<=0 && i!=0 && !(i==1 && later!=KaraxRune.None)) continue;
+                wave[arrivals++]=wave[i];
+                vacancies--;
+            }
+            Vector3 mine=Flat(transform.position-s.Center);
+            float away=Mathf.Atan2(-mine.z,-mine.x);
+            for(int i=0;i<arrivals;i++)
+            {
+                float a=away+(i-(arrivals-1)*.5f)*.55f+(float)(karaxRandom.NextDouble()-.5)*.3f;
                 Vector3 wanted=s.Center+new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*(s.Radius-3.5f);
                 var kind=KaraxArena.MinionOf(wave[i]);
                 Vector3 p=world.FindOpenPoint(room,wanted,.8f);

@@ -4,8 +4,24 @@ using UnityEngine;
 
 namespace Astral
 {
-    public enum HammerBranch { Universal=0, Axe=1, ChargedThrow=3 }
-    public enum HammerMastery { None, Airburst, Ricochet, Spin }
+    public enum HammerBranch { Universal=0, Axe=1, Vibration=2, ChargedThrow=3 }
+    public enum HammerMastery { None, Airburst, Ricochet, Spin, Irritation, Carapace }
+    public struct IrritationMark : INetworkSerializable,IEquatable<IrritationMark>
+    {
+        public ulong Target;
+        public byte Stacks;
+        public void NetworkSerialize<T>(BufferSerializer<T> s) where T:IReaderWriter
+        { s.SerializeValue(ref Target);s.SerializeValue(ref Stacks); }
+        public bool Equals(IrritationMark other) => Target==other.Target && Stacks==other.Stacks;
+    }
+    public struct CarapaceGuard : INetworkSerializable,IEquatable<CarapaceGuard>
+    {
+        public float Health;
+        public double Until;
+        public void NetworkSerialize<T>(BufferSerializer<T> s) where T:IReaderWriter
+        { s.SerializeValue(ref Health);s.SerializeValue(ref Until); }
+        public bool Equals(CarapaceGuard other) => Health==other.Health && Until==other.Until;
+    }
     public enum HammerAction { Idle, Charge, Light, Heavy, Falling, Throw, Spin }
     public struct HammerState : INetworkSerializable, IEquatable<HammerState>
     {

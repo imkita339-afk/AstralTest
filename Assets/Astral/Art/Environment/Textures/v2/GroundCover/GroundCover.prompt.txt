@@ -1,0 +1,21 @@
+Common direction
+Use case: stylized-concept. A production-ready seamless square ground albedo tile for Astral, a third-person dark science-fantasy Unity game. True orthographic nadir texture scan, looking straight down at roughly two square metres. Immaculately flat diffuse lighting, opaque square filled to all four edges, even value from edge to edge, matching opposite edges for seamless repeating. Restrained natural midtones and legible, fine hand-crafted PBR material detail. Distribute small overlapping patches irregularly throughout, several forms cropped on each edge. No isolated hero object, horizon, perspective, cast shadow, directional light, gloss, glow, gradient, decorative border, text or UI.
+
+AshSedge.png
+Star Cemetery ground. Silky fine tussocks of desiccated moon sedge, wispy gently curved silver-lilac grass blades and a few fine pale straw threads woven across cool dusty plum-grey star sand. Underlying tiny quartz grit shows through. Groups of small blades catch in different directions like silver brushstrokes on slate. Quiet, ashen, dusty, low contrast; avoid flowers and stars.
+
+SilverthornLitter.png
+Star Cemetery shrub undergrowth. An intricate low mat of forked graphite-violet thorn twigs with small paired oval silvery dusty-mauve leaves and a few bone-grey seed husks, weaving horizontally through patches of fine lavender ash and slate flakes. Flattened natural branch litter and leaf scales at believable scale, recognizably woody, slightly warmer and darker than the silver grass. Avoid spikes resembling crystals, large branches, round isolated shrub icons.
+
+Sporegrass.png
+Mycelium grass layer. A deep moss-green damp forest floor covered in short tapered jade-sage blades with ochre root ends in little fans, sparse cream mycelial threads weave through the cool olive humus. Velvety fine soft texture, blades have clear linear direction within individual fans. Relatively green living ground, old subdued colours, no flowers, mushrooms or large leaves.
+
+RosetteMat.png
+Mycelium low shrub mat. Many small overlapping rosettes with broad rounded sage and subdued verdigris scalloped leaves, rare desaturated mulberry undersides, thin branching warm-grey hyphae and damp dark loam between clusters. Veins and tiny freckles provide medium-scale texture. Some folded flat leaves with wavy edges like a polypore forest floor, all firmly part of the ground cover. A visibly broader botanical motif than fine grass. Avoid full upright mushrooms or large singular rosettes.
+
+OxideRush.png
+Waste Chute grass layer. Short beaten copper-straw and drab yellow olive rush blades, cut dry stems in small windblown fans emerging between warm industrial cinder grit and dark rust-flaked concrete sand. The angular dry grass reads clearly against the charcoal-brown, neutral grey and ochre aggregate. Subdued weathered colours, sparse little flecks of oxidised metal. Avoid manufactured grids, loose garbage or tiles.
+
+CinderbrushLitter.png
+Waste Chute scrub floor. Low overlapping wiry rust-red and umber forked bramble twigs, with small leathery curled burnt-sienna and grey olive leaves, rooted in warm graphite slag gravel and oxide dust. Tangled woody textures, worn amber leaf edges, some granular ground visible. Read as hardy dead scrub on an industrial moor. Avoid wire coils, machine parts, dramatic orange highlights or large woody logs.
+

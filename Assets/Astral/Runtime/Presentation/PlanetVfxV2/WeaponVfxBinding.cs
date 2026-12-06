@@ -123,7 +123,13 @@ namespace Astral
                     float w=width*(i==0 ? .42f : 1)*(.25f+.75f*fade)*(reduced ? .65f : 1);
                     ribbon.Point(j,Vector3.Lerp(a.Position,b.Position,f),Vector3.Lerp(a.Across,b.Across,f)*w,fade);
                 }
-                Color tint=i==0 ? (amber ? new Color(1,.78f,.40f,opacity) : new Color(.86f,.68f,1,opacity)) : new Color(.40f,.21f,.63f,opacity);
+                Color tint=i==0 ? (amber ? new Color(1,.78f,.40f) : new Color(.86f,.68f,1)) : new Color(.40f,.21f,.63f);
+                if(owner && owner.HasVibrationHammer)
+                {
+                    var resonance=WeaponSwingVfx.ResonanceTint(owner.HammerTechnique.Value);
+                    tint=i==0 ? Color.Lerp(resonance,new Color(1,.91f,.75f),.42f) : resonance*.64f;
+                }
+                tint.a=opacity;
                 ribbon.Upload(tint,i==0 ? 1 : .78f,i);
             }
         }

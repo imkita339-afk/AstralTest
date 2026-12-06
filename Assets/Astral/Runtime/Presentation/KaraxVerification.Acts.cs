@@ -74,15 +74,15 @@ namespace Astral
             yield return Act(KaraxAct.Snap,"snap",true,boss.transform.position+Inward*4.2f,(k,now)=>Stand(boss.transform.position+Inward*10));
 
             // He drinks a lit planet: ignored it goes out, guarded it stays.
-            boss.ReviewKaraxPhase(2);var s=S;s.Song.Lit=2;s.Revealed=1;boss.Karax.Value=s;Stand(c+Vector3.right*.5f);yield return Hold(.2f);
-            int drunk=S.Song.Planet(1);
+            boss.ReviewKaraxPhase(2);var s=S;s.Song.Lit=1;s.Revealed=1;boss.Karax.Value=s;Stand(c+Vector3.right*.5f);yield return Hold(.2f);
+            int drunk=S.Song.Planet(0);
             boss.ReviewStrike(KaraxAct.Devour);yield return Hold(3);Frame(KaraxAct.Devour,Strike(KaraxAct.Devour));yield return Capture("a-devour.png");
-            for(int tries=0;tries<3 && S.Song.Lit==2 && boss.KaraxStrikeList.Count>0;tries++) yield return Hold(2.6f);
-            Check(S.Song.Lit==1 && S.Song.Next()==drunk,"a planet he drinks dry goes out and comes next");
-            boss.KaraxMotes.Clear();s=S;s.Song.Lit=2;boss.Karax.Value=s;drunk=S.Song.Planet(1);boss.ReviewStrike(KaraxAct.Devour);
+            for(int tries=0;tries<3 && S.Song.Lit==1 && boss.KaraxStrikeList.Count>0;tries++) yield return Hold(2.6f);
+            Check(S.Song.Lit==0 && S.Song.Next()==drunk,"a planet he drinks dry goes out and comes next");
+            boss.KaraxMotes.Clear();s=S;s.Song.Lit=1;boss.Karax.Value=s;boss.ReviewStrike(KaraxAct.Devour);
             for(float t=0;t<2.6f && boss.KaraxStrikeList.Count>0;t+=.1f) { Stand(KaraxArena.Projection(S,drunk,Now));yield return Hold(.1f); }
             yield return Hold(.2f);
-            Check(S.Song.Lit==2 && S.IsLit(drunk) && boss.KaraxMotes.Count==KaraxRules.PerMinion,"guarded, it stays lit and pays in particles");
+            Check(S.Song.Lit==1 && S.IsLit(drunk) && boss.KaraxMotes.Count==KaraxRules.PerMinion,"guarded, it stays lit and pays in particles");
             boss.KaraxMotes.Clear();
         }
         static Vector3 Flat(Vector3 v) { v.y=0;return v; }

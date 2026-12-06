@@ -93,11 +93,16 @@ namespace Astral
             Vector3 entry=entrant.transform.position-center;entry.y=0;
             if(entry.sqrMagnitude<1) entry=Vector3.back;
             ActiveEncounters.Value|=1<<site;
-            if(!world.InsideSeals(site,entrant.transform.position)) entrant.TeleportOwnerClientRpc(world.InnerPoint(site,entrant.transform.position));
-            foreach(var companion in players.Where(p=>p!=entrant && !world.InsideSeals(site,p.transform.position)))
+            foreach(var player in players)
             {
-                Vector3 offset=Vector3.Cross(Vector3.up,entry.normalized)*((companion.OwnerClientId%3)-1)*1.8f;
-                companion.TeleportOwnerClientRpc(world.FindOpenPoint(site,center+entry.normalized*6+offset,.55f)+Vector3.up*.2f);
+                Vector3 destination=player.transform.position;
+                if(!world.InsideSeals(site,destination))
+                {
+                    Vector3 offset=Vector3.Cross(Vector3.up,entry.normalized)*((int)(player.OwnerClientId%3)-1)*1.8f;
+                    destination=player==entrant ? world.InnerPoint(site,destination) : world.FindOpenPoint(site,center+entry.normalized*6+offset,.55f)+Vector3.up*.2f;
+                    player.TeleportOwnerClientRpc(destination);
+                }
+                player.GatherImprintInRoom(site,destination);
             }
             world.SyncCombatSeals();Physics.SyncTransforms();
             return entry.normalized;

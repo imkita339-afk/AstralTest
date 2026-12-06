@@ -7,7 +7,7 @@ namespace Astral
     // along a swing, pressure rings of a lunge and the rift of a katana blink. One lazily
     // created emitter per kind, parented to the floor's effects root and recreated with it.
     // Everything here is presentation only; damage, reach and timing live in gameplay code.
-    internal static class WeaponSwingVfx
+    internal static partial class WeaponSwingVfx
     {
         static ParticleSystem motes,streaks,flats,rings,flares,dust,prints;
         static Material glowMaterial,ringMaterial;

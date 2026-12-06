@@ -9,6 +9,8 @@ namespace Astral
     public sealed partial class AstralHUD
     {
         GUIStyle damageStyle,barName,bossName,chartLabel,chartValue,statValue,statLabel;
+        GUIStyle irritationCount;
+        static readonly string[] ChargeCounts={"","×1","×2","×3","×4","×5"};
         Texture2D enemyFill,chartWash;
         static readonly NumberFormatInfo Grouped=new NumberFormatInfo{NumberGroupSeparator=" ",NumberDecimalSeparator=","};
         static readonly Color Starlight=new Color(1,.95f,.86f), Amber=new Color(1,.77f,.43f), Mint=new Color(.45f,.95f,.82f),
@@ -154,8 +156,35 @@ namespace Astral
                 else if(distance<11) LabelShadow(new Rect(p.x-120,shell.y-19,240,17),enemy.Spec.DisplayName,barName);
                 if(enemy.TrainingTarget.Value) LabelShadow(new Rect(shell.xMax+6,shell.center.y-10,120,20),enemy.Health.Value.ToString(CombatDamage.DisplayFormat)+" HP",chartLabel);
                 GUI.color=before;
+                // Damage values rise through the middle. Keep the charge visible beside the bar during a hit.
+                float badgeX=shell.xMin>=56 ? shell.xMin-29 : shell.xMax+29;
+                DrawIrritationStacks(enemy,badgeX,shell.center.y-12,alpha);
             }
             if(Time.frameCount%30==0) DamageFeed.ForgetMissingBars();
+        }
+
+        void DrawIrritationStacks(AstralEnemy enemy,float x,float y,float alpha)
+        {
+            if(!Player || !Player.HasVibrationHammer || Player.HammerTechnique.Value!=HammerMastery.Irritation) return;
+            int stacks=Player.IrritationStacks(enemy.NetworkObjectId);
+            if(stacks==0) return;
+            var icon=WeaponSwingVfx.IrritationIcon;
+            if(irritationCount==null)
+            {
+                irritationCount=new GUIStyle(body){fontSize=16,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter,
+                    padding=new RectOffset(0,0,0,0),wordWrap=false};
+                irritationCount.normal.textColor=Color.white;
+            }
+            bool full=stacks==AstralPlayer.MaxIrritation;
+            var badge=new Rect(Mathf.Round(x-25),Mathf.Round(y),50,24);
+            var old=GUI.color;GUI.color=Color.white;
+            Rounded(badge,Texture2D.whiteTexture,new Color(.084f,.027f,.08f,.92f*alpha),6);
+            Rounded(badge,Texture2D.whiteTexture,full ? new Color(1,.73f,.32f,.92f*alpha) : new Color(.85f,.40f,.38f,.50f*alpha),6,1);
+            GUI.color=new Color(1,1,1,alpha);
+            if(icon) GUI.DrawTexture(new Rect(badge.x+2,badge.y,24,24),icon,ScaleMode.ScaleToFit,true);
+            GUI.color=full ? new Color(1,.87f,.56f,alpha) : new Color(1,.94f,.87f,alpha);
+            LabelShadow(new Rect(badge.x+24,badge.y-1,24,25),ChargeCounts[Mathf.Min(stacks,AstralPlayer.MaxIrritation)],irritationCount);
+            GUI.color=old;
         }
 
         void DrawDamageNumbers(Camera cam,float now)

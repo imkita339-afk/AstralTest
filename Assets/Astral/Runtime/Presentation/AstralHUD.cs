@@ -609,6 +609,7 @@ namespace Astral
             y=WeaponShowcase(y,WeaponPortraits.Hammer(spec,branch,mastery),Roman(tier),Player.HammerBranchName,
                 "Удар "+Player.HammerOrdinaryDamage.ToString(CombatDamage.DisplayFormat)+" · "+HammerSpecialSummary,HammerHue);
             string controls="ЛКМ — два встречных удара. "+HammerSecondaryHint+(mastery==HammerMastery.Airburst ? "\nЕщё ПКМ в полёте — взрыв." : "");
+            if(branch==HammerBranch.Vibration) controls=VibrationDetail(mastery)+" "+HammerSecondaryHint;
             float h=InlineHeight(controls,238,small);
             InlineText(new Rect(0,y,238,h),controls,small);y+=h+12;
             if(!canEvolve) { Text(0,y,238,60,"Развитие откроется после зачистки этажа.",small);return; }
@@ -620,10 +621,22 @@ namespace Astral
                 if(WeaponOption(new Rect(0,y+104,WeaponArtWidth,96),WeaponPortraits.Hammer(spec,HammerBranch.Axe,HammerMastery.None),"II · сила","Топор",
                     "Больший размах и круговой удар",HammerHue,"hammer-axe","Ведёт к «Вращению»."))
                     Player.ChooseHammerBranch(HammerBranch.Axe);
+                if(WeaponOption(new Rect(0,y+208,WeaponArtWidth,96),WeaponPortraits.Hammer(spec,HammerBranch.Vibration,HammerMastery.None),"II · волна","Вибрация",
+                    "Прямой удар задевает соседей",HammerHue,"hammer-vibration",VibrationDetail(HammerMastery.None)))
+                    Player.ChooseHammerBranch(HammerBranch.Vibration);
             }
             else if(tier==2 && sector>=3)
             {
-                if(Player.HammerIsAxe)
+                if(branch==HammerBranch.Vibration)
+                {
+                    if(WeaponOption(new Rect(0,y,WeaponArtWidth,96),WeaponPortraits.Hammer(spec,branch,HammerMastery.Irritation),"III · заряды","Раздражение",
+                        "ПКМ взрывает заряды",HammerHue,"hammer-irritation",VibrationDetail(HammerMastery.Irritation)))
+                        Player.ChooseHammerMastery(HammerMastery.Irritation);
+                    if(WeaponOption(new Rect(0,y+104,WeaponArtWidth,96),WeaponPortraits.Hammer(spec,branch,HammerMastery.Carapace),"III · защита","Панцирь",
+                        "Щит от попадания ЛКМ",HammerHue,"hammer-carapace",VibrationDetail(HammerMastery.Carapace)))
+                        Player.ChooseHammerMastery(HammerMastery.Carapace);
+                }
+                else if(Player.HammerIsAxe)
                 {
                     if(WeaponOption(new Rect(0,y,WeaponArtWidth,96),WeaponPortraits.Hammer(spec,HammerBranch.Axe,HammerMastery.Spin),"III · пробудить","Вращение",
                         "Держи ПКМ — вихрь ударов",HammerHue,"hammer-spin",null,true))

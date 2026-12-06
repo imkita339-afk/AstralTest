@@ -5,6 +5,15 @@ namespace Astral
 {
     public sealed partial class AstralHUD
     {
+        string VibrationDetail(HammerMastery mastery)
+        {
+            var spec=Player.HammerSpec;
+            return mastery switch {
+                HammerMastery.Irritation => "ЛКМ вызывает волну. Прямой удар добавляет цели заряд, до пяти. Попадание заряженной атакой взрывает все заряды на задетой цели.",
+                HammerMastery.Carapace => $"ЛКМ вызывает волну и даёт щит на {spec.CarapaceDuration:0.#} с. Прочность — {spec.CarapaceBase:0} за первую цель и ещё {spec.CarapacePerEnemy:0} за каждую следующую. Попадание обновляет щит.",
+                _ => $"При попадании ЛКМ от врага расходится волна радиусом {spec.VibrationRadius:0.#} м. Соседние враги получают {spec.VibrationDamageShare:0%} урона обычного удара."
+            };
+        }
         string HammerSecondaryHint => Player.HammerSpin ? "Отпусти ПКМ — закончить вращение." : Player.HammerIsAxe ? "Заряди ПКМ — круговой удар; F — парирование." : Player.HammerSpecialization.Value==HammerBranch.ChargedThrow ? "Заряди ПКМ — бросок; F — парирование." : "Заряди ПКМ — удар по земле; в воздухе — падение.";
         string HammerSpecialSummary
         {
@@ -42,7 +51,7 @@ namespace Astral
             Text(28,126,800,26,"Гравимолот · "+Player.HammerBranchName+" · нажми на ступень, чтобы экипировать",small);
             AdminWeaponTree(WeaponForm.Heavy,new Rect(28,156,804,300),false);
             string description=Player.HammerTechnique.Value==HammerMastery.Spin ? "Продолжай удерживать ПКМ после заряда: вход 35, затем 15 маны/с. Движение −35%. Отпусти ПКМ для остановки." : Player.HammerTechnique.Value==HammerMastery.Airburst ? "Ещё ПКМ в полёте: один бесплатный взрыв за бросок и ускоренный возврат к герою." : Player.HammerTechnique.Value==HammerMastery.Ricochet ? "Первое попадание и до четырёх дополнительных уникальных целей. Возврат без повторного урона." : HammerSecondaryHint;
-            Text(28,460,804,40,description,small);
+            Text(28,460,804,40,Player.HasVibrationHammer ? VibrationDetail(Player.HammerTechnique.Value) : description,small);
             Text(28,498,804,26,"Удар "+Player.HammerOrdinaryDamage.ToString(CombatDamage.DisplayFormat)+" · "+HammerSpecialSummary+" · мана "+Player.HammerSpecialCost+" · темп "+Player.HammerRate.ToString("0.###")+"/с",small);
             if(Click(new Rect(28,526,252,40),"Манекены ×3")) Player.TryAdminHammerTargets(false,out adminMessage);
             if(Click(new Rect(304,526,252,40),"Противники ×3")) Player.TryAdminHammerTargets(true,out adminMessage);

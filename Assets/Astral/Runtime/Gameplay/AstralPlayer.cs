@@ -35,7 +35,7 @@ namespace Astral
         public readonly NetworkVariable<WeaponForm> Form=new NetworkVariable<WeaponForm>();
         public readonly NetworkVariable<WeaponTechnique> Technique=new NetworkVariable<WeaponTechnique>();
         public WeaponTechnique ActiveTechnique => Evolution.Value>=2 ? Technique.Value : WeaponTechnique.Strike;
-        public DamageFormula WeaponImpact(bool alternate) => HasSword ? SwordFormula(alternate) : Form.Value==WeaponForm.Imprint ? SealFormula : UsesMagazine ? Gun.Shot : CombatDamage.Weapon(Weapon.Damage,ActiveTechnique,alternate);
+        public DamageFormula WeaponImpact(bool alternate) => HasSword ? SwordFormula(alternate) : Form.Value==WeaponForm.Imprint ? (alternate ? SummonFormula(ImprintNode.Value) : SealFormula) : UsesMagazine ? Gun.Shot : CombatDamage.Weapon(Weapon.Damage,ActiveTechnique,alternate);
         public readonly NetworkVariable<int> Evolution=new NetworkVariable<int>();
         public readonly List<InventoryItem> Inventory=new List<InventoryItem>();
         public GraphResult Build { get; private set; }=new GraphResult();
@@ -59,8 +59,9 @@ namespace Astral
         {
             Items=new NetworkList<InventoryItemState>();
             SwordEchoes=new NetworkList<SwordStroke>();
-            ImprintMarks=new NetworkList<ImprintMark>();
+            ImprintSummons=new NetworkList<ImprintSummon>();
             ChaseMarks=new NetworkList<WeaponMark>();
+            IrritationMarks=new NetworkList<IrritationMark>(null,NetworkVariableReadPermission.Owner);
             TreasureStars=new NetworkList<TreasureStarState>(null,NetworkVariableReadPermission.Owner);
             controller=GetComponent<CharacterController>();
             Motor=GetComponent<CharacterMotor>() ?? gameObject.AddComponent<CharacterMotor>();Motor.Initialize(Catalog.Movement);
@@ -200,7 +201,7 @@ namespace Astral
             if(form==WeaponForm.Sword && !Blade) return false;
             if(form==WeaponForm.Imprint && !ImprintSpec) return false;
             if(HasSword) ResetSwordCombat();
-            ResetImprint();ImprintPath.Value=ImprintBranch.None;
+            ResetImprint();ImprintNode.Value=ImprintKind.Familiar;
             GunTuning.Value=FirearmTuning.None;ResetBow();
             if(Form.Value==WeaponForm.Heavy) CancelHammerCombat();
             Technique.Value=WeaponTechnique.Strike;
@@ -230,16 +231,15 @@ namespace Astral
                 var weapon=Catalog.Weapon((WeaponForm)form);
                 if(weapon.Form!=(WeaponForm)form || weapon.UnlockVictories>reportedVictories) return;
                 if(weapon.Form==WeaponForm.Imprint && !ImprintSpec) return;
-                ResetImprint();ImprintPath.Value=ImprintBranch.None;
+                ResetImprint();ImprintNode.Value=ImprintKind.Familiar;
                 GunTuning.Value=FirearmTuning.None;ResetBow();
                 Form.Value=(WeaponForm)form; Evolution.Value=1;
             }
             else if(Evolution.Value==1 && run.Sector.Value>=2 && Form.Value==WeaponForm.Heavy && form==-4 &&
-                (choice==(int)HammerBranch.ChargedThrow || choice==(int)HammerBranch.Axe))
+                (choice==(int)HammerBranch.ChargedThrow || choice==(int)HammerBranch.Axe || choice==(int)HammerBranch.Vibration))
             { CancelHammerCombat();HammerSpecialization.Value=(HammerBranch)choice;Evolution.Value=2; }
-            else if(Evolution.Value==1 && run.Sector.Value>=2 && Form.Value==WeaponForm.Imprint && form==ImprintBranchCode &&
-                (choice==(int)ImprintBranch.Threshold || choice==(int)ImprintBranch.Decoy))
-            { ResetImprint();ImprintPath.Value=(ImprintBranch)choice;Evolution.Value=2; }
+            else if(HasImprint && form==ImprintBranchCode && CanEvolveImprint(choice,run.Sector.Value))
+            { ResetImprint();ImprintNode.Value=(ImprintKind)choice;Evolution.Value=ImprintForms.Tier(ImprintNode.Value); }
             else if(HasBow && form==BowStageCode && choice>=0 && choice<=(int)BowStage.Glade && BowRules.Tier((BowStage)choice)==Evolution.Value+1 &&
                 BowRules.Parent((BowStage)choice)==BowNode.Value && run.Sector.Value>=Evolution.Value+1)
             { ResetBow();BowNode.Value=(BowStage)choice;Evolution.Value++; }
@@ -250,7 +250,7 @@ namespace Astral
             { gunServerCharge=-1;ResetBow();GunTuning.Value=(FirearmTuning)choice;Evolution.Value=3; }
             else if(Evolution.Value==1 && run.Sector.Value>=2 && Form.Value!=WeaponForm.Heavy && Form.Value!=WeaponForm.Imprint && !UsesMagazine && form==-1 && Enum.IsDefined(typeof(WeaponTechnique),choice))
             { Technique.Value=(WeaponTechnique)choice;Evolution.Value=2; }
-            else if(Evolution.Value==2 && Form.Value!=WeaponForm.Heavy && !UsesMagazine && run.Sector.Value>=3 && form==-2) { ResetImprint();Evolution.Value=3; }
+            else if(Evolution.Value==2 && Form.Value!=WeaponForm.Heavy && !HasImprint && !UsesMagazine && run.Sector.Value>=3 && form==-2) { ResetImprint();Evolution.Value=3; }
             else if(Evolution.Value==2 && Form.Value==WeaponForm.Heavy && run.Sector.Value>=3 && form==-3 && ValidHammerMastery((HammerMastery)choice,HammerSpecialization.Value))
             { CancelHammerCombat();HammerTechnique.Value=(HammerMastery)choice;Evolution.Value=3; }
         }
@@ -333,7 +333,7 @@ namespace Astral
         {
             Vector3 forward=orbitCamera.Forward,right=Vector3.Cross(Vector3.up,forward);
             var input=new MotorInput{Move=forward*Input.GetAxisRaw("Vertical")+right*Input.GetAxisRaw("Horizontal"),Sprint=Input.GetKey(KeyCode.LeftShift),JumpPressed=Input.GetKeyDown(KeyCode.Space),JumpHeld=Input.GetKey(KeyCode.Space),DashPressed=Input.GetKeyDown(KeyCode.LeftControl),Hover=WellActive};
-            float speed=Catalog.MoveSpeed*(1+Stats[AttributeKind.Reson]*StarProgression.MovePerPoint)*HammerMoveFactor*PlanetMoveMultiplier*ImprintHasteFactor*FirearmMoveFactor*MeleeMoveFactor;
+            float speed=Catalog.MoveSpeed*(1+Stats[AttributeKind.Reson]*StarProgression.MovePerPoint)*HammerMoveFactor*PlanetMoveMultiplier*FirearmMoveFactor*MeleeMoveFactor;
             TickWeaponWeight();
             bool thrust=DriveSwordMovement(ref input);
             Motor.Tick(input,speed,Catalog.SprintMultiplier,Catalog.JumpHeight,Catalog.DashSpeed,Catalog.DashCooldown,Time.deltaTime);
@@ -341,6 +341,11 @@ namespace Astral
             // A drawn gun keeps the hero square to the camera, so strafing reads as aiming.
             Vector3 look=Input.GetMouseButton(0) || Input.GetMouseButton(1) || HammerBusy || UsesMagazine ? forward : movement;
             if(thrust || HasSword && Sword.Value.Action==SwordAction.Slash) look=Vector3.ProjectOnPlane(Sword.Value.Aim,Vector3.up);
+            if(HasImprint)
+            {
+                var lash=VisibleLash;
+                if(lash.Side!=0 && CombatTime<lash.Started+lash.Duration*.78f) look=Vector3.ProjectOnPlane(lash.Aim,Vector3.up);
+            }
             if(look.sqrMagnitude>.01f) transform.rotation=Quaternion.Slerp(transform.rotation,Quaternion.LookRotation(look),1-Mathf.Exp(-18*Time.deltaTime));
         }
         void OnLocalDash()
@@ -386,7 +391,7 @@ namespace Astral
             }
             float before=Health.Value;
             float reduction=Time.time<guardUntil ? Weapon.BlockReduction : 0;
-            float after=CombatDamage.HealthAfterHit(before,AbsorbPlanetShield(damage*(1-Mathf.Clamp01(reduction))));
+            float after=CombatDamage.HealthAfterHit(before,AbsorbImprintCover(AbsorbPlanetShield(AbsorbCarapace(damage*(1-Mathf.Clamp01(reduction))))));
             if(after<=0 && TryNucleus())
             {
                 NotifyPlanetDamageTaken(damage);
@@ -395,7 +400,7 @@ namespace Astral
             Health.Value=after;
             if(after>=before) return;
             NotifyPlanetDamageTaken(before-after);
-            if(after<=0) { CancelHammerCombat();ResetSwordCombat(); }
+            if(after<=0) { CancelHammerCombat();ResetSwordCombat();ResetImprint(); }
             Vector3 towardSource=source-transform.position;
             towardSource.y=0;
             HurtClientRpc(before,after,MaxHealth,towardSource.sqrMagnitude>.04f ? towardSource.normalized : Vector3.zero);
@@ -486,6 +491,7 @@ namespace Astral
         }
         public override void OnNetworkDespawn()
         {
+            if(heroVisual) heroVisual.DismissSummonViews();
             ClearTreasureVisuals();
             Motor.Landed-=OnLocalLanding;
             Motor.Jumped-=OnPlanetLocalJump;

@@ -32,7 +32,7 @@ namespace Astral.Core
         public static readonly string[] NoteNames={"до","ре","ми","фа","соль","ля","си","до"};
 
         // How many planets a melody asks for. Two voices of a group light them in pairs; one hero sings a shorter one.
-        static readonly int[] Alone={2,4,5,6};
+        static readonly int[] Alone={2,2,4,4};
         public static int PlanetsIn(int phase,int group=1) => group>1 ? 2*Clamp(phase) : Alone[Clamp(phase)-1];
         public static int ParticlesIn(int phase,int group=1) => PlanetsIn(phase,group)*PerActivator;
         static int Clamp(int phase) => Math.Max(1,Math.Min(Phases,phase));
@@ -59,7 +59,7 @@ namespace Astral.Core
 
         // ------------------------------------------------------------------ the melody
         // Order of planets for a phase and a rune for each of the eight planets (the others are decoys).
-        // Phase 1 uses the comet and the ring once each; from phase 2 all three runes appear in the melody.
+        // Phase 1 uses the comet and the ring. Phase 2 introduces the abyss, even in a two-note solo melody.
         // In a group the two planets of a chord ask for different runes, so two heroes hunt different minions.
         public static void Melody(int seed,int phase,int[] order,KaraxRune[] runes,int group=1)
         {
@@ -80,10 +80,11 @@ namespace Astral.Core
             }
             else
             {
-                // Every rune at least once, then the rest at random, shuffled; never three of one rune in a row.
+                // In longer melodies every rune appears at least once, never three of one rune in a row.
                 for(int attempt=0;attempt<400;attempt++)
                 {
                     for(int i=0;i<n;i++) sequence[i]=i<3 ? (KaraxRune)(1+i) : (KaraxRune)(1+rng.Next(3));
+                    if(n==2) sequence[rng.Next(2)]=KaraxRune.Abyss;
                     for(int i=n-1;i>0;i--) { int j=rng.Next(i+1);var t=sequence[i];sequence[i]=sequence[j];sequence[j]=t; }
                     bool triple=false;
                     for(int i=2;i<n;i++) if(sequence[i]==sequence[i-1] && sequence[i]==sequence[i-2]) triple=true;
@@ -122,11 +123,11 @@ namespace Astral.Core
         {
             phase=Clamp(phase);
             var rng=new Random(unchecked(serial*48271+phase*16807+players));
-            int size=Math.Min(6,(phase==1 ? 2 : phase==4 ? 4 : 3)+Math.Max(0,players-1));
+            int size=Math.Min(8,(phase==1 ? 4 : phase==4 ? 6 : 5)+Math.Max(0,players-1));
             var wave=new KaraxRune[size];
             KaraxRune Random3() => (KaraxRune)(1+rng.Next(3));
             wave[0]=needed!=KaraxRune.None ? needed : phase==1 ? KaraxRune.Comet : Random3();
-            for(int i=1;i<size;i++)
+            for(int i=1;i<size-2;i++)
             {
                 if(i==1 && later!=KaraxRune.None) { wave[i]=later;continue; }
                 switch(phase)
@@ -137,6 +138,9 @@ namespace Astral.Core
                     default: wave[i]=Random3();break;
                 }
             }
+            // Two carriers drop six particles: enough for each of the next two activators.
+            wave[size-2]=wave[0];
+            wave[size-1]=wave[1];
             return wave;
         }
     }
