@@ -79,7 +79,6 @@ namespace Astral
             controller.radius=maw ? 1.1f : .85f;controller.height=maw ? 2.6f : 4.6f;controller.center=Vector3.up*controller.height*.5f;controller.stepOffset=.4f;
             if(!anomalyVisual) anomalyVisual=gameObject.AddComponent<AnomalyVisual>();
             anomalyVisual.Bind(this);
-            if(IsClient && LeadsAnomalies) AnomalyMusic.Ensure();
             return true;
         }
 

@@ -1,0 +1,10 @@
+{
+  "name": "com.lachee.discordrpc",
+  "version": "1.1.1",
+  "displayName": "Discord Rich Presence",
+  "description": "Windows IPC runtime from Lachee/discord-rpc-unity at 7498674d0192bb8bb68f417c13b57884b50144e3.",
+  "license": "MIT",
+  "dependencies": {
+    "com.unity.nuget.newtonsoft-json": "3.0.3"
+  }
+}

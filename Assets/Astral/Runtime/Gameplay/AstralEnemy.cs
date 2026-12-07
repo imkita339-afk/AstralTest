@@ -126,7 +126,7 @@ namespace Astral
         }
         void Update()
         {
-            if(!IsSpawned || AstralSession.SimulationPaused) return;
+            if(!IsSpawned || AstralSession.SimulationPaused || RunDirector.WaitingForFloor) return;
             if(IsServer && Spec.Archetype==EnemyArchetype.InfectedWyrm && SectorWorld.Instance && controller.enabled && !TrainingTarget.Value)
                 FlyWyrm();
             if(deathPresented) return;

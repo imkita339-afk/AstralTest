@@ -30,84 +30,20 @@ namespace Astral
         {
             planetEnhancers.Clear();
             if(activeBattlePlanets.Count==0) return;
-            var items=Inventory.Where(item=>item.OnField).ToDictionary(item=>item.InstanceId);
-            var planets=activeBattlePlanets.Select(state=>state.Item).ToArray();
+            Dictionary<int,InventoryItem> items=null;
             foreach(var source in activeBattlePlanets)
             {
-                source.Neighbor=0;source.Pair=default;
                 int id=source.Item.InstanceId;
-                if(source.Kind==PlanetKind.Gemini) Build.GeminiPairs.TryGetValue(id,out source.Pair);
-                else if(source.Kind==PlanetKind.Trinus)
-                    PlanetRules.TryPair(source.Item,planets,Build,items,item=>HasInterval(PlanetRules.Kind(item.Spec.Id)),false,out source.Pair);
-                else if(source.Kind==PlanetKind.Catena) source.ChainLength=PlanetChainLength(id,items);
-                if(!IsSingleNeighborPlanet(source.Kind)) continue;
-                float distance=float.PositiveInfinity;
-                foreach(var other in activeBattlePlanets)
+                Build.PlanetPairs.TryGetValue(id,out source.Pair);
+                if(Build.PlanetNeighbors.TryGetValue(id,out int receiver))
+                    planetEnhancers[(source.Kind,receiver)]=source;
+                if(source.Kind==PlanetKind.Catena)
                 {
-                    if(other==source || !AcceptsNeighbor(source.Kind,other) || !EitherNeighbor(source,other)) continue;
-                    float near=FreeField.Distance(source.Item,other.Item);
-                    if(near>distance || near==distance && other.Item.InstanceId>=source.Neighbor) continue;
-                    distance=near;source.Neighbor=other.Item.InstanceId;
+                    items??=Inventory.Where(item=>item.OnField).ToDictionary(item=>item.InstanceId);
+                    source.ChainLength=PlanetChainLength(id,items);
                 }
-                if(source.Neighbor==0) continue;
-                var key=(source.Kind,source.Neighbor);
-                // Every copy of a modifier uses the same hero's attributes. Use the first
-                // available source for proc modifiers without multiplying an area's radius.
-                if(!planetEnhancers.TryGetValue(key,out var current) || source.Item.InstanceId<current.Item.InstanceId)
-                    planetEnhancers[key]=source;
             }
         }
-
-        bool EitherNeighbor(BattlePlanet source,BattlePlanet other)
-        {
-            if(!Build.PlanetRecipes.TryGetValue(source.Item.InstanceId,out var own) ||
-                !Build.PlanetRecipes.TryGetValue(other.Item.InstanceId,out var theirs)) return false;
-            if(SharePlanetStar(own,theirs)) return true;
-            foreach(var bridge in activeBattlePlanets)
-            {
-                if(bridge.Kind!=PlanetKind.Pons || bridge==source || bridge==other ||
-                    !Build.PlanetRecipes.TryGetValue(bridge.Item.InstanceId,out var stars) || stars.Length!=2) continue;
-                if(Array.IndexOf(own,stars[0])>=0 && Array.IndexOf(theirs,stars[1])>=0 ||
-                    Array.IndexOf(own,stars[1])>=0 && Array.IndexOf(theirs,stars[0])>=0) return true;
-            }
-            return false;
-        }
-
-        static bool SharePlanetStar(int[] a,int[] b)
-        {
-            foreach(int id in a) if(Array.IndexOf(b,id)>=0) return true;
-            return false;
-        }
-
-        static bool IsSingleNeighborPlanet(PlanetKind kind) => kind==PlanetKind.Anulus || kind==PlanetKind.Lentis ||
-            kind==PlanetKind.Velaria || kind==PlanetKind.Siphon || kind==PlanetKind.Limen ||
-            kind==PlanetKind.Nivalis || kind==PlanetKind.Aequor || kind==PlanetKind.Celeria;
-
-        static bool AcceptsNeighbor(PlanetKind enhancer,BattlePlanet state)
-        {
-            var kind=state.Kind;
-            switch(enhancer)
-            {
-                case PlanetKind.Anulus:
-                case PlanetKind.Limen:
-                case PlanetKind.Aequor:
-                    return kind==PlanetKind.Venus || kind==PlanetKind.Moon || kind==PlanetKind.Pluto || kind==PlanetKind.Janssen;
-                case PlanetKind.Lentis:
-                    return kind==PlanetKind.Earth || kind==PlanetKind.Velum;
-                case PlanetKind.Celeria:
-                    return kind==PlanetKind.Earth || kind==PlanetKind.Velum || kind==PlanetKind.Neptune;
-                case PlanetKind.Nivalis:
-                    return kind==PlanetKind.Moon || kind==PlanetKind.Mars || kind==PlanetKind.Tylos;
-                default:
-                    var spec=state.Item.Spec.Planet;
-                    return (spec.GravisDamage>0 || spec.LuxDamage>0) && kind!=PlanetKind.Gemini && kind!=PlanetKind.Poltergeist &&
-                        kind!=PlanetKind.Lentis && kind!=PlanetKind.Limen;
-            }
-        }
-
-        static bool HasInterval(PlanetKind kind) => kind==PlanetKind.Earth || kind==PlanetKind.Moon ||
-            kind==PlanetKind.Venus || kind==PlanetKind.Phobos || kind==PlanetKind.Janssen ||
-            kind==PlanetKind.Velum || kind==PlanetKind.Catena || kind==PlanetKind.Accretio;
 
         BattlePlanet EnhancingPlanet(PlanetKind kind,int item) =>
             planetEnhancers.TryGetValue((kind,item),out var source) && BattleStateActive(source) ? source : null;
@@ -164,7 +100,7 @@ namespace Astral
 
         void GeminiHit(BattlePlanet state,NativePlanetHit hit)
         {
-            if(state.Pair.Other(hit.Item)==0 || !PlanetAlive(hit.Enemy)) return;
+            if(!state.Pair.TryGetOther(hit.Item,out _) || !PlanetAlive(hit.Enemy)) return;
             if(state.Targets.TryGetValue(hit.Target,out var other) && other.Until>=Time.time && other.Source!=hit.Item &&
                 Ready(state,Mathf.Max(4,6.5f-.1f*Stats.Reson)))
             {
@@ -177,8 +113,7 @@ namespace Astral
 
         void TrinusHit(BattlePlanet state,int item)
         {
-            int other=state.Pair.Other(item);
-            if(other==0 || state.Ready>Time.time) return;
+            if(!state.Pair.TryGetOther(item,out int other) || state.Ready>Time.time) return;
             var target=ActivePlanet(other);
             if(target==null) return;
             if(planetCycles.TryGetValue(other,out var timed) && timed.ReadyAt>Time.time && timed.Interval>0)

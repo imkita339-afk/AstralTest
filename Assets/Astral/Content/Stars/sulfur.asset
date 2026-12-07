@@ -18,7 +18,7 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 3
-    Radius: 0.29
+    Radius: 0.261
     FieldExpansion: 0
     Planet:
       GravisRequired: 0

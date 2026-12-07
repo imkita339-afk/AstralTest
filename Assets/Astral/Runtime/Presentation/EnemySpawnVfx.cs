@@ -62,7 +62,8 @@ namespace Astral
         }
         void LateUpdate()
         {
-            if(!enemy || !enemy.IsSpawned) { Finish(false);return; }
+            // The floor owns these particles and may unload before the client despawns the enemy.
+            if(!enemy || !enemy.IsSpawned || !motes || !glow || !sparks) { Finish(false);return; }
             float age=Age;
             if(!revealed)
             {
@@ -112,6 +113,7 @@ namespace Astral
         public void Cancel() => Finish(false);
         void Finish(bool natural)
         {
+            enabled=false;
             Hide(false);
             Destroy(this);
         }

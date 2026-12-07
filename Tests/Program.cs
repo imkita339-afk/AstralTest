@@ -15,6 +15,7 @@ static class Program
     static void Main()
     {
         FieldCases.Run(Check);
+        PlanetLinkCases.Run(Check);
         ProgressionCases.Run(Check);
         CheckCombatDamage();
         InventoryPolishCases.Run(Check);

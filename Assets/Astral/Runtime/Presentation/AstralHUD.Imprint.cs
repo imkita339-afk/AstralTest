@@ -16,8 +16,8 @@ namespace Astral
             string controls=ImprintForms.Controls(node);
             float h=InlineHeight(controls,238,small);InlineText(new Rect(0,y,238,h),controls,small);y+=h+10;
             if(tier>=3) return;
-            if(!canEvolve || RunDirector.Instance.Sector.Value<tier+1)
-            { Text(0,y,238,70,"Следующая ступень откроется после зачистки нужного этажа.",small);return; }
+            if(!canEvolve)
+            { Text(0,y,238,70,tier==1 ? "Ступень II откроется после победы над боссом первого этажа." : "Ступень III откроется после зачистки третьего этажа.",small);return; }
             foreach(var child in ImprintChoices(node))
             {
                 if(WeaponOption(new Rect(0,y,WeaponArtWidth,92),WeaponPortraits.Imprint(Player.ImprintSpec,child),Roman(tier+1),

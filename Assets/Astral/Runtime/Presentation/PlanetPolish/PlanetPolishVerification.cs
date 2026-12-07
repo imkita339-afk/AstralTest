@@ -159,8 +159,13 @@ namespace Astral
             {
                 player.Inventory.Add(new InventoryItem(1,session.Catalog.Star(planet).Spec,new Cell(-1,-1)){OnField=true,X=0,Y=0});
                 string[] stars=planet=="earth" ? new[]{"anchor","lumen","pulse","shell"} : planet=="mars" ? new[]{"anchor","anchor","pulse"} : new[]{"lumen","pulse"};
-                var points=new[]{new Vector2(.4f,0),new Vector2(-.4f,0),new Vector2(0,.4f),new Vector2(0,-.4f)};
-                for(int i=0;i<stars.Length;i++) player.Inventory.Add(new InventoryItem(i+2,session.Catalog.Star(stars[i]).Spec,new Cell(-1,-1)){OnField=true,X=points[i].x,Y=points[i].y});
+                var directions=new[]{Vector2.right,Vector2.left,Vector2.up,Vector2.down};
+                for(int i=0;i<stars.Length;i++)
+                {
+                    var star=new InventoryItem(i+2,session.Catalog.Star(stars[i]).Spec,new Cell(-1,-1)){OnField=true};
+                    var point=directions[i]*(player.Inventory[0].Radius+star.Radius);
+                    star.X=point.x;star.Y=point.y;player.Inventory.Add(star);
+                }
             }
             Set(player,"nextItemId",100);Call(player,"PublishBoard");Call(player,"TickPlanets");
             if(planet!=null) Check(player.Build.ActivePlanets.Contains(1),planet+" fixture is activated by the actual touching-star graph");

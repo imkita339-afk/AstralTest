@@ -11,7 +11,7 @@ using UnityEngine.UI;
 namespace Astral
 {
     // A working menu built from the approved, separate PNG artwork. Gameplay HUD stays independent.
-    public sealed class AstralMenu : MonoBehaviour
+    public sealed partial class AstralMenu : MonoBehaviour
     {
         // The closing picture can finish after gameplay input has resumed.
         public bool IsOpen => canvas && menuOpen;
@@ -19,6 +19,8 @@ namespace Astral
         MenuKitAssets art;
         Canvas canvas;
         MenuKitTransition canvasTransition, dimTransition;
+        const float TitleMusicVolume = .55f;
+        AudioSource titleMusic;
         bool menuOpen;
         GameObject retiringPage, retiringModal, retiringShade;
         RectTransform settingsPanel, settingsContent;
@@ -31,8 +33,6 @@ namespace Astral
         RectTransform stage, page, modal;
         GameObject modalShade;
         AstralHUD hud;
-        HeroMenuPreview preview;
-        RawImage portrait;
         Text status, party, endpoint, confirmCountdown, pauseNotice;
         InputField address;
         Button join;
@@ -54,7 +54,7 @@ namespace Astral
         {
             public int width, height, mode, vsync = 1, fps = 120;
             public float volume = 1, sensitivity = 2.2f, shake = 1;
-            public bool invert, reduced, enemyHealth = true, damageNumbers = true;
+            public bool invert, reduced, enemyHealth = true, damageNumbers = true, hideDiscord;
             // Camera: rigid = nailed to the hero; otherwise the usual follow plus this much extra smoothing (0..1).
             public bool cameraRigid;
             public float cameraSmooth;
@@ -70,7 +70,6 @@ namespace Astral
             if (flowShader && flowShader.isSupported)
                 nebulaFlow = new Material(flowShader) { name = "Living menu nebula", hideFlags = HideFlags.HideAndDontSave };
             hud = GetComponent<AstralHUD>();
-            preview = GetComponent<HeroMenuPreview>() ?? gameObject.AddComponent<HeroMenuPreview>();
             if (!EventSystem.current) new GameObject("Menu EventSystem", typeof(EventSystem), typeof(StandaloneInputModule)).transform.SetParent(transform, false);
             var root = new GameObject("Astral menus", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             root.transform.SetParent(transform, false); canvas = root.GetComponent<Canvas>();
@@ -81,6 +80,7 @@ namespace Astral
             var dim = new GameObject("World dimmer", typeof(RectTransform), typeof(Image)); dim.transform.SetParent(root.transform, false);
             Stretch(dim.GetComponent<RectTransform>()); dim.GetComponent<Image>().sprite = art.Scrim; dim.GetComponent<Image>().raycastTarget = true;
             dimTransition = Transition(dim.GetComponent<RectTransform>());
+            CreateTitleBackdrop(root.transform);
             stage = Rect(root.transform, "Safe menu area", 0, 0, 1440, 900);
             stage.anchorMin = stage.anchorMax = stage.pivot = new Vector2(.5f, .5f); stage.anchoredPosition = Vector2.zero;
             applied = new Settings { width = Screen.width, height = Screen.height, mode = (int)Screen.fullScreenMode, reduced = Session.ReducedEffects };
@@ -90,6 +90,7 @@ namespace Astral
             applied.mode = Mathf.Clamp(applied.mode, 0, 3); applied.volume = Mathf.Clamp01(applied.volume);
             applied.sensitivity = Mathf.Clamp(applied.sensitivity, .3f, 6); applied.shake = Mathf.Clamp01(applied.shake);
             ApplyNonDisplay(applied);
+            CreateTitleMusic();
             if (PlayerPrefs.HasKey("Astral.MenuSettings") && !Environment.GetCommandLineArgs().Any(a => a == "-screen-width" || a == "-astral-menu-review"))
                 Screen.SetResolution(applied.width, applied.height, (FullScreenMode)applied.mode);
             lastConnected = Session.Connected; lastPlayer = AstralPlayer.Local;
@@ -100,10 +101,12 @@ namespace Astral
         {
             if (!canvas || !Session) return;
             bool connected = Session.Connected, player = AstralPlayer.Local;
+            UpdateTravel();
+            if (TravelVisible) return;
             if (connected != lastConnected || player != lastPlayer)
             {
                 lastConnected = connected; lastPlayer = player;
-                if (connected && player) HideMenu(true);
+                if (connected && (player || TravelVisible)) HideMenu(true);
                 else if (connected) Show("Connecting");
                 else Show("Main");
             }
@@ -111,11 +114,6 @@ namespace Astral
             {
                 if (status) status.text = Time.unscaledTime < noticeUntil ? notice : Session.Status;
                 if (pauseNotice) pauseNotice.text = PauseNotice();
-                if (portrait)
-                {
-                    portrait.texture = preview.Portrait;
-                    portrait.enabled = portrait.texture != null;
-                }
                 if (Page == "Coop") RefreshParty();
                 if (displayPending)
                 {
@@ -130,19 +128,63 @@ namespace Astral
 
         void LateUpdate()
         {
-            if (!IsOpen || !nebulaFlow || !Session) return;
+            if (!Session) return;
+            UpdateTitleMusic();
             bool reduced = Session.ReducedEffects;
             if (!reduced) nebulaClock += Time.unscaledDeltaTime;
+            UpdateBackdropMotion(reduced);
+            if (!IsOpen || !nebulaFlow) return;
             nebulaFlow.SetFloat(ClockId, nebulaClock);
             nebulaFlow.SetFloat(MotionId, reduced ? 0 : 1);
         }
 
-        void OnDisable() { if (hud) hud.SetPauseOpen(false); }
-        void OnDestroy() { if (nebulaFlow) Destroy(nebulaFlow); }
+        void CreateTitleMusic()
+        {
+            var clip = Resources.Load<AudioClip>("UI/TowerMenu/MainMenuTheme");
+            if (!clip) return;
+            // Keep the source outside the canvas so it can finish fading during travel.
+            var music = new GameObject("Main menu music");
+            music.transform.SetParent(transform, false);
+            titleMusic = music.AddComponent<AudioSource>();
+            titleMusic.clip = clip;
+            titleMusic.playOnAwake = false;
+            titleMusic.loop = true;
+            titleMusic.spatialBlend = 0;
+            titleMusic.volume = 0;
+        }
+
+        void UpdateTitleMusic()
+        {
+            if (!titleMusic || AudioListener.pause) return;
+            bool onTitle = Page == "Main" || Page == "Coop" || (Page == "Settings" && previousPage == "Main");
+            bool wanted = IsOpen && onTitle && !Session.Connected && !TravelVisible;
+            if (wanted && !titleMusic.isPlaying) titleMusic.Play();
+            float target = wanted ? TitleMusicVolume : 0;
+            float duration = wanted ? .9f : .65f;
+            // A long frame while the expedition starts should not skip the fade.
+            float step = Mathf.Min(Time.unscaledDeltaTime, .1f);
+            titleMusic.volume = Mathf.MoveTowards(titleMusic.volume, target, TitleMusicVolume * step / duration);
+            if (!wanted && titleMusic.isPlaying && titleMusic.volume == 0) titleMusic.Stop();
+        }
+
+        void OnDisable()
+        {
+            if (hud) hud.SetPauseOpen(false);
+            if (!titleMusic) return;
+            titleMusic.Stop();
+            titleMusic.volume = 0;
+        }
+
+        void OnDestroy()
+        {
+            if (nebulaFlow) Destroy(nebulaFlow);
+            if (titleMusic) Destroy(titleMusic.gameObject);
+            DisposeBackdrops();
+        }
 
         public void Escape()
         {
-            if (!enabled) return;
+            if (!enabled || TravelVisible) return;
             // A dropdown owns the first Escape, before any screen or confirmation.
             if (IsOpen && canvas.GetComponentsInChildren<Transform>().Any(t => t.name == "Dropdown List"))
             { foreach (var dropdown in canvas.GetComponentsInChildren<Dropdown>()) dropdown.Hide(); return; }
@@ -163,8 +205,11 @@ namespace Astral
             if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
             if (page) Retire(page, ref retiringPage, new Vector2(oldPage == "Settings" || oldPage == "Coop" ? 14 : -14, 0));
             settingsPanel = settingsContent = null; categoryTabs.Clear();
-            portrait = null; status = party = endpoint = pauseNotice = null; address = null; join = null; slots.Clear();
+            status = party = endpoint = pauseNotice = null; address = null; join = null; slots.Clear();
             canvas.gameObject.SetActive(true); menuOpen = true; Page = name;
+            titleBackdrop.gameObject.SetActive(!Session.Connected || name == "Connecting");
+            titleBackdrop.color = name == "Main" ? Color.white : new Color(.53f,.52f,.61f);
+            if (livingTitle) livingTitle.SetTint(titleBackdrop.color);
             if (name == "Pause") hud.SetPauseOpen(true);
             else if (name == "Main" || name == "Connecting") hud.SetPauseOpen(false);
             canvasTransition.Group.interactable = canvasTransition.Group.blocksRaycasts = true;
@@ -225,23 +270,6 @@ namespace Astral
         }
         void OpenCoop() { returnFocus = EventSystem.current.currentSelectedGameObject ? EventSystem.current.currentSelectedGameObject.name : null; Show("Coop"); }
 
-        void Main()
-        {
-            var p = Panel(art.EscPanel, page, "MainPanel", 34, 80);
-            Label(p, "Title", "Astral", 70, 62, 420, 80, 52, true, TextAnchor.MiddleCenter);
-            Label(p, "Intro", "Собери своё небо.\nИзмени правила боя.", 78, 147, 404, 76, 23, false, TextAnchor.MiddleCenter).color = Muted;
-            Button(p, "Start", "Начать экспедицию", 60, 246, 440, () => Session.StartSolo(), true);
-            Button(p, "StartEndless", "Бесконечный забег", 60, 314, 440, () => Session.StartSolo(RunMode.Endless));
-            Button(p, "Coop", "Совместная игра", 60, 382, 440, OpenCoop);
-            Button(p, "Settings", "Настройки", 60, 450, 440, OpenSettings);
-            Button(p, "Quit", "Выйти из игры", 60, 532, 440, () => ConfirmExit(true));
-            status = Label(p, "Status", Session.Status, 80, 602, 400, 68, 18, false, TextAnchor.MiddleCenter); status.color = Muted;
-            var image = Rect(page, "Hero portrait", 711, 122, 570, 570); portrait = image.gameObject.AddComponent<RawImage>(); portrait.raycastTarget = false;
-            // A page can be opened after Update and rendered in this same frame.
-            // Bind now; a null RawImage texture otherwise paints a solid block.
-            portrait.texture = preview.Portrait; portrait.enabled = portrait.texture != null;
-            Label(page, "CoopHint", "Соло или до четырёх игроков · локальная сеть / Radmin VPN", 670, 832, 700, 34, 18, false, TextAnchor.MiddleCenter).color = Muted;
-        }
         void Pause()
         {
             var p = Panel(art.EscPanel, page, "PausePanel", 34, 80);
@@ -423,7 +451,12 @@ namespace Astral
                 Label(c, "SeedLabel", "Seed новой экспедиции", 0, 208, 390, 48, 21);
                 var seed = Field(c, "Seed", draft.seed, "Случайный", 420, 206, 370); seed.characterLimit = 11;
                 seed.onValueChanged.AddListener(v => draft.seed = v.Trim());
-                Label(c, "Help", "Пустое поле seed — случайный этаж, число — воспроизводимая генерация следующей экспедиции. Статистика урона считается и при скрытых числах.", 0, 290, 800, 110, 20).color = Muted;
+                bool discordReady = Session.GetComponent<AstralDiscordPresence>().Configured;
+                var sharing = Switch(c, 3, "Показывать игру в Discord", discordReady && !draft.hideDiscord, v => draft.hideDiscord = !v);
+                sharing.interactable = discordReady;
+                string help = "Оставьте seed пустым для случайного этажа.";
+                if (!discordReady) help += "\nДля карточки Discord нужен Application ID игры.";
+                Label(c, "Help", help, 0, 345, 800, 68, 19).color = Muted;
             }
             else
             {
@@ -439,7 +472,7 @@ namespace Astral
             else if (category == "Audio") draft.volume = defaults.volume;
             else if (category == "Controls") { draft.sensitivity = defaults.sensitivity; draft.invert = false; }
             else if (category == "Camera") { draft.cameraRigid = defaults.cameraRigid; draft.cameraSmooth = defaults.cameraSmooth; }
-            else if (category == "Game") { draft.seed = ""; draft.enemyHealth = draft.damageNumbers = true; }
+            else if (category == "Game") { draft.seed = ""; draft.hideDiscord = false; draft.enemyHealth = draft.damageNumbers = true; }
             else { draft.reduced = false; draft.shake = defaults.shake; }
             ChangeCategory(category, true);
         }
@@ -461,6 +494,7 @@ namespace Astral
         {
             QualitySettings.vSyncCount = value.vsync; Application.targetFrameRate = value.fps; AudioListener.volume = value.volume;
             Session.SetReducedEffects(value.reduced);
+            Session.GetComponent<AstralDiscordPresence>().SetSharing(!value.hideDiscord);
             AstralHUD.ShowEnemyHealth = value.enemyHealth; AstralHUD.ShowDamageNumbers = value.damageNumbers;
             PlayerPrefs.SetFloat("Astral.MouseSensitivity", value.sensitivity); PlayerPrefs.SetInt("Astral.InvertMouse", value.invert ? 1 : 0); PlayerPrefs.SetFloat("Astral.CameraShake", value.shake);
             PlayerPrefs.SetInt("Astral.CameraRigid", value.cameraRigid ? 1 : 0); PlayerPrefs.SetFloat("Astral.CameraSmooth", value.cameraSmooth);
@@ -609,10 +643,11 @@ namespace Astral
         {
             Row(p, row, label); var d = Drop(p, "Option-" + row, options, selected, 430, 76 + row * 68, 360); d.onValueChanged.AddListener(v => change(v)); return d;
         }
-        void Switch(Transform p, int row, string label, bool value, Action<bool> change)
+        Toggle Switch(Transform p, int row, string label, bool value, Action<bool> change)
         {
             Row(p, row, label); var toggle = Control<Toggle>(art.Toggle, p, "Toggle-" + row, 430, 76 + row * 68, 104, 56); toggle.isOn = value;
             toggle.onValueChanged.AddListener(v => change(v));
+            return toggle;
         }
         Slider Slide(Transform p, int row, string label, float value, float min, float max, Action<float> change, Func<float, string> format)
         {

@@ -7,6 +7,10 @@ namespace Astral
     // the hint inside a planet's projection ("Нужен активатор Кольца · частицы 3/5"), and the last line of the fight.
     public sealed partial class AstralHUD
     {
+        static readonly GUIContent KaraxShieldLabel=new GUIContent("Неуязвим");
+        GUIStyle karaxShieldStyle;
+        float karaxShieldWidth;
+
         static void KaraxCue(AstralEnemy boss,in KaraxState k,out string cue,out Color color)
         {
             cue=null;color=Color.white;
@@ -18,15 +22,49 @@ namespace Astral
                     else { cue="Мелодия · зажжено "+k.Song.Lit+"/"+k.Song.Count+(k.Song.Voices>1 ? " · зажигайте парами" : "");color=new Color(.78f,.72f,1f); }
                     break;
                 case KaraxMode.Rally: cue="Все планеты горят";color=new Color(1,.9f,.6f);break;
-                case KaraxMode.Exposed: cue="Ядро открыто";color=new Color(1,.88f,.55f);break;
+                case KaraxMode.Exposed when boss.KaraxDamageOpen: cue="Ядро открыто";color=new Color(1,.88f,.55f);break;
+                case KaraxMode.Exposed:
                 case KaraxMode.Recover: cue="Панцирь смыкается";color=new Color(.85f,.75f,1f);break;
                 case KaraxMode.Closing: cue="Панцирь закрыт";color=new Color(.7f,.62f,.9f);break;
             }
         }
 
+        void DrawKaraxShieldLabel(AstralEnemy boss)
+        {
+            var cam=Camera.main;
+            var visual=boss.GetComponent<KaraxVisual>();
+            var shell=visual ? visual.ShellRenderer : null;
+            if(!cam || !shell || !shell.enabled || shell.forceRenderingOff) return;
+
+            var bounds=shell.bounds;
+            Vector3 up=cam.transform.up,extent=bounds.extents;
+            float top=Mathf.Abs(up.x)*extent.x+Mathf.Abs(up.y)*extent.y+Mathf.Abs(up.z)*extent.z;
+            Vector3 screen=cam.WorldToScreenPoint(bounds.center+up*top);
+            if(screen.z<=cam.nearClipPlane || screen.x<0 || screen.x>Screen.width || screen.y<0) return;
+            if(screen.y>Screen.height && cam.WorldToScreenPoint(bounds.center).y>Screen.height) return;
+            if(Physics.Linecast(cam.transform.position,bounds.center,OverlayWorldMask,QueryTriggerInteraction.Ignore)) return;
+
+            if(karaxShieldStyle==null)
+            {
+                karaxShieldStyle=new GUIStyle(heading){fontSize=22,alignment=TextAnchor.MiddleCenter,wordWrap=false};
+                karaxShieldStyle.normal.textColor=new Color(.96f,.97f,1);
+                karaxShieldWidth=Mathf.Ceil(karaxShieldStyle.CalcSize(KaraxShieldLabel).x)+6;
+            }
+            var label=new Rect(Mathf.Round(Mathf.Clamp(screen.x/scale-karaxShieldWidth*.5f,6,width-karaxShieldWidth-6)),
+                Mathf.Round(Mathf.Max(6,(Screen.height-screen.y)/scale-41)),karaxShieldWidth,34);
+            var ink=GUI.color;
+            GUI.color=ink*new Color(.025f,.03f,.055f,.86f);
+            GUI.Label(new Rect(label.x-1,label.y,label.width,label.height),KaraxShieldLabel,karaxShieldStyle);
+            GUI.Label(new Rect(label.x+1,label.y-1,label.width,label.height),KaraxShieldLabel,karaxShieldStyle);
+            GUI.color=ink;
+            LabelShadow(label,KaraxShieldLabel.text,karaxShieldStyle);
+            Fill(new Rect(Mathf.Round(label.center.x)-10,label.yMax-1,20,1),new Color(.76f,.8f,.86f,.85f));
+        }
+
         void DrawKaraxHud(AstralEnemy boss)
         {
             if(boardOpen || InventoryDepth>0 || !Player || Vector3.Distance(Player.transform.position,boss.transform.position)>60) return;
+            if(boss.KaraxFightActive && !boss.KaraxDamageOpen) DrawKaraxShieldLabel(boss);
             var old=GUI.color;
             var s=boss.Karax.Value;
             var carry=Player.KaraxHeld;

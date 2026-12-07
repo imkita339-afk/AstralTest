@@ -64,8 +64,13 @@ namespace Astral
         {
             player.ResetPlanetEffects();player.Inventory.Clear();int id=1;
             if(planet!=null) player.Inventory.Add(new InventoryItem(id++,session.Catalog.Star(planet).Spec,new Cell(-1,-1)){OnField=true,X=0,Y=0});
-            Vector2[] points={new Vector2(.4f,0),new Vector2(-.4f,0),new Vector2(0,.4f),new Vector2(0,-.4f)};
-            for(int i=0;i<stars.Length;i++) player.Inventory.Add(new InventoryItem(id++,session.Catalog.Star(stars[i]).Spec,new Cell(-1,-1)){OnField=true,X=points[i%4].x,Y=points[i%4].y});
+            var directions=new[]{Vector2.right,Vector2.left,Vector2.up,Vector2.down};
+            for(int i=0;i<stars.Length;i++)
+            {
+                var star=new InventoryItem(id++,session.Catalog.Star(stars[i]).Spec,new Cell(-1,-1)){OnField=true};
+                var point=directions[i%4]*(planet==null ? .4f : player.Inventory[0].Radius+star.Radius);
+                star.X=point.x;star.Y=point.y;player.Inventory.Add(star);
+            }
             Set(player,"nextItemId",100);Publish();
         }
         void ReadyPlanetCycles()
@@ -98,6 +103,20 @@ namespace Astral
             player=AstralPlayer.Local;run=RunDirector.Instance;hud=session.GetComponent<AstralHUD>();
             Screen.SetResolution(1440,900,FullScreenMode.Windowed);yield return Wait(.4f);
             Check(player.Inventory.Count==0 && player.Items.Count==0,"new run starts with zero stars and zero stored items");
+            if(Environment.GetCommandLineArgs().Contains("-astral-loot-only"))
+            {
+                if(mode=="client")
+                {
+                    player.ChooseStartingWeapon(WeaponForm.Twin);
+                    Signal("LootPeerReady");yield return Until(()=>Signaled("LootFinished"),180);
+                    Check(player.Inventory.Any(i=>!i.IsPlanet),"the peer receives its own room stars over the network");
+                    Signal("LootPeerChecked");yield break;
+                }
+                if(!solo) yield return Until(()=>RunDirector.Players.Length==2 && Signaled("LootPeerReady"),90);
+                yield return LootRules();
+                if(!solo) { Signal("LootFinished");yield return Until(()=>Signaled("LootPeerChecked")); }
+                yield break;
+            }
             yield return StartingWeapon(solo);
             if(!solo) yield return Until(()=>RunDirector.Players.Length==2,90);
             yield return TreasureRoom(solo);
@@ -112,7 +131,12 @@ namespace Astral
             var camera=Camera.main;camera.GetComponent<OrbitCamera>().enabled=false;
             if(mode=="client") { yield return Client();yield break; }
             yield return Until(()=>RunDirector.Players.Length==2 && Signaled("ClientReady"));run.enabled=false;
-            Check(session.Catalog.Stars.Count(s=>s.Spec.Kind==ItemKind.Star)==12 && session.Catalog.Stars.Count(s=>s.Spec.Kind==ItemKind.Planet)==9,"catalog contains twelve simple stars and nine planets");
+            var specs=session.Catalog.Stars.Select(asset=>asset.Spec).ToArray();
+            var planetIds=specs.Where(spec=>spec.Kind==ItemKind.Planet).Select(spec=>spec.Id).ToArray();
+            Check(Enum.GetValues(typeof(AttributeKind)).Cast<AttributeKind>().All(attribute=>
+                Enumerable.Range(1,3).All(rank=>DustEconomy.StarIndex(specs,attribute,rank)>=0)) &&
+                planetIds.Length>=5 && planetIds.Distinct(StringComparer.OrdinalIgnoreCase).Count()==planetIds.Length,
+                "the catalog supplies every treasure tier and unique definitions for the planet drafts");
             Check(session.Catalog.Star("spatium").Spec.Kind==ItemKind.Planet && session.Catalog.Star("spatium").Spec.Rarity==5,"Spatium belongs to rarity-five planet content");
             Check(Resources.Load<Texture2D>("Progression/AttributeAtlas"),"generated raster attribute icons are packaged");
             int starsBeforeBoss=player.Inventory.Count;
@@ -128,7 +152,16 @@ namespace Astral
             run.BossDropReady.Value=false;Call(run,"UpdateBossDropVisual");Screen.SetResolution(1440,900,FullScreenMode.Windowed);
             var remote=RunDirector.Players.First(p=>p!=player);
             Fixture("earth","anchor","lumen","pulse","shell");
-            player.Inventory.Add(new InventoryItem(20,session.Catalog.Star("spatium").Spec,new Cell(-1,-1)){OnField=true,X=.65f,Y=.65f});
+            foreach(var item in player.Inventory) { item.X-=.5f;item.Y+=.4f; }
+            var space=new InventoryItem(20,session.Catalog.Star("spatium").Spec,new Cell(-1,-1)){OnField=true,X=.46f,Y=-.31f};
+            player.Inventory.Add(space);
+            var feeding=new[]{"shell","shell","anchor","lumen","pulse"};
+            for(int i=0;i<feeding.Length;i++)
+            {
+                var star=new InventoryItem(23+i,session.Catalog.Star(feeding[i]).Spec,new Cell(-1,-1)){OnField=true};
+                float angle=i*2*Mathf.PI/feeding.Length,distance=space.Radius+star.Radius;
+                star.X=space.X+distance*Mathf.Cos(angle);star.Y=space.Y+distance*Mathf.Sin(angle);player.Inventory.Add(star);
+            }
             player.Inventory.Add(new InventoryItem(21,session.Catalog.Star("anchor").Spec,new Cell(-1,-1)){OnField=true,X=-.8f,Y=-.4f});
             player.Inventory.Add(new InventoryItem(22,session.Catalog.Star("anchor").Spec,new Cell(-1,-1)){OnField=true,X=-.56f,Y=-.4f});Publish();
             Check(player.Build.ActivePlanets.Count==2 && StarProgression.FusionPairs(player.Inventory).Count==1,"active Earth and Spatium coexist with a prepared fusion pair");
@@ -159,11 +192,11 @@ namespace Astral
             player.MoveItem(id,.65f,0,true);yield return Until(()=>player.Inventory[0].OnField && Mathf.Abs(player.Inventory[0].X-.65f)<.01f);
             player.DetachItem(id);yield return Until(()=>player.Inventory[0].Detached);
             yield return Until(()=>Signaled("HostFixtureReady"));var host=RunDirector.Players.First(p=>p!=player);
-            yield return Until(()=>host.Inventory.Count==8 && host.Build.ActivePlanets.Count==2);
+            yield return Until(()=>host.Inventory.Count==13 && host.Build.ActivePlanets.Count==2);
             Check(Mathf.Abs(host.Build.SpaceBonus-.25f)<.001f && StarProgression.FusionPairs(host.Inventory).Count==1,"client reconstructs host planet activation, expansion and prepared fusion");
-            Check(host.Items.Count==host.Inventory.Count && host.Build.Links.Count(l=>host.Inventory.First(i=>i.InstanceId==l.B).IsPlanet)==4,"typed inventory and direct activation links agree across peers");
+            Check(host.Items.Count==host.Inventory.Count && host.Build.Links.Count(l=>host.Inventory.First(i=>i.InstanceId==l.B).IsPlanet)==9,"typed inventory and direct activation links agree across peers");
             Signal("ClientSnapshot");yield return Until(()=>Signaled("HostMerged"));
-            yield return Until(()=>host.Inventory.Count==7 && host.Inventory.Any(i=>i.Spec.Id=="anchor_1"));
+            yield return Until(()=>host.Inventory.Count==12 && host.Inventory.Any(i=>i.Spec.Id=="anchor_1"));
             Check(StarProgression.FusionPairs(host.Inventory).Count==0,"client sees the merged tier and consumed pair after the server transition");
             player.ReleaseItem(id);yield return Until(()=>!player.Inventory[0].Detached);Signal("ClientDone");
             yield return ClientRework();

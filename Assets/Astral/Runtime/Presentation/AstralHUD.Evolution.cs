@@ -33,7 +33,7 @@ namespace Astral
             bool near=NearExit(5);
             if(near && !evolutionNearPortal) evolutionModalOpen=true;
             evolutionNearPortal=near;
-            if(near && Input.GetKeyDown(KeyCode.E) && !CapturesInput) evolutionModalOpen=true;
+            if(near && Input.GetKeyDown(KeyCode.E) && !CapturesInput && !Player.NearbyDownedAlly()) evolutionModalOpen=true;
         }
 
         // Called from the sanctuary prompt: replaces "exit open" while any evolution is pending.

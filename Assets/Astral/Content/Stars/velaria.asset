@@ -18,7 +18,7 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 2
-    Radius: 0.24
+    Radius: 0.216
     FieldExpansion: 0
     Planet:
       GravisRequired: 0
@@ -43,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 1, g: 0.8, b: 0.69, a: 1}
-  Description: "Попадание соседки даёт временный щит: 0,4 × {Totum}, до 4 HP раз в 8 с."
+  Description: "Общая питающая звезда с планетой, которая сама наносит урон, либо мост Pons. Её попадание даёт щит на 4 с — 0,4 × {Totum}, до 4 HP раз в 8 с."

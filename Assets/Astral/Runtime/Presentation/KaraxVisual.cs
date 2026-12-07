@@ -20,6 +20,8 @@ namespace Astral
 
         AstralEnemy enemy;
         KaraxRig rig;
+        internal Renderer ShellRenderer => rig?.Renderer;
+        internal SkinnedMeshRenderer ShieldRenderer => rig?.ShieldRenderer;
         readonly KaraxPose pose=new KaraxPose(),target=new KaraxPose();
         internal KaraxArenaVisual Arena;
         AudioSource voice,melody;
@@ -37,6 +39,7 @@ namespace Astral
         {
             enemy=owner;
             if(rig==null) rig=KaraxRig.Create(owner.transform);
+            if(owner.IsClient) rig?.BindShield();
             if(!voice) voice=Source("Karax voice",.75f,14,90);
             if(!melody) melody=Source("Karax melody",.25f,30,140);
             if(!coreLight)
@@ -63,7 +66,7 @@ namespace Astral
 
         void OnDestroy()
         {
-            if(dying || retired) return;
+            death?.Destroy();death=null;
             rig?.Destroy();rig=null;
             Arena?.Destroy();Arena=null;
             if(flankMaterial) Destroy(flankMaterial);
@@ -74,6 +77,15 @@ namespace Astral
             if(retired) return;
             if(dying) { TickDeath();return; }
             if(!enemy || rig==null) return;
+            bool active=enemy.KaraxFightActive,damageOpen=enemy.KaraxDamageOpen;
+            rig.ShowShield(active && !damageOpen,
+                AstralSession.Instance && AstralSession.Instance.ReducedEffects);
+            if(!active)
+            {
+                Lights(false);
+                Arena?.SetVisible(false);
+                return;
+            }
             var s=enemy.Karax.Value;
             double now=enemy.ServerNow;
             float dt=Time.deltaTime;
@@ -82,7 +94,7 @@ namespace Astral
             Events(s,now);
             Pose(s,now,dt);
             rig.Apply(pose);
-            Lights(s,now);
+            Lights(damageOpen);
             Arena?.Draw(enemy,s,now,dt,melody);
             hitFlash=Mathf.MoveTowards(hitFlash,0,dt*3);
         }
@@ -139,7 +151,7 @@ namespace Astral
                     if(mine) KaraxFeed.Post("Активатор "+KaraxArena.RuneNames[(int)rune]+" собран · неси его в проекцию нужной планеты",KaraxArena.RuneColors[(int)rune]);
                     break;
                 case KaraxEvent.Lit:
-                    melody.PlayOneShot(KaraxAudio.Chord(a),1);KaraxMusic.Duck=1;
+                    melody.PlayOneShot(KaraxAudio.Chord(a),1);ExpeditionMusic.DuckKarax();
                     Arena?.LitFlash(a);
                     KaraxFeed.Post(KaraxArena.PlanetNames[a]+" отвечает · "+KaraxRules.NoteNames[a]+" · "+b+"/"+enemy.Karax.Value.Song.Count,KaraxArena.PlanetColors[a]);
                     break;
@@ -173,7 +185,7 @@ namespace Astral
                     KaraxFeed.Post(enemy.Karax.Value.Song.Voices>1 ? "Планеты поют парами · зажигайте обе вместе" : "Планеты поют мелодию · запомни порядок",new Color(.8f,.9f,1));
                     break;
                 case KaraxEvent.Half:
-                    melody.PlayOneShot(KaraxAudio.Chord(a),.8f);KaraxMusic.Duck=1;
+                    melody.PlayOneShot(KaraxAudio.Chord(a),.8f);ExpeditionMusic.DuckKarax();
                     Arena?.LitFlash(a);
                     KaraxFeed.Post(KaraxArena.PlanetNames[a]+" ждёт второй голос · "+Mathf.RoundToInt(KaraxCombos.ChordTime(enemy.Karax.Value.Phase))+" секунд",KaraxArena.PlanetColors[a]);
                     break;
@@ -208,7 +220,7 @@ namespace Astral
                 case KaraxAct.Comet: PlayAt(KaraxAudio.Comet,k.To,.5f,.9f+.04f*(k.Id%5));break;
                 case KaraxAct.Ring: if(k.A==0) Play(voice,KaraxAudio.Roar,1.15f,.45f);break;
                 case KaraxAct.Well: PlayAt(KaraxAudio.Hum,k.To,1,1);break;
-                case KaraxAct.Eclipse: melody.PlayOneShot(KaraxAudio.Rise,1);KaraxMusic.Duck=1;break;
+                case KaraxAct.Eclipse: melody.PlayOneShot(KaraxAudio.Rise,1);ExpeditionMusic.DuckKarax();break;
                 case KaraxAct.Planet: PlayAt(KaraxAudio.Comet,k.To,1,.55f);if(k.B==1) melody.PlayOneShot(KaraxAudio.Chord(k.A),.8f);break;
                 case KaraxAct.Hand: melody.PlayOneShot(KaraxAudio.Pulse,.8f);break;
                 case KaraxAct.Wave: Play(voice,KaraxAudio.Roar,1.35f,.35f);break;
@@ -244,7 +256,7 @@ namespace Astral
             if(local && view && view.Target==local.transform && Vector3.Distance(local.transform.position,from)<range) view.Shake(strength,time,local.transform.position-from);
         }
 
-        void Lights(in KaraxState s,double now)
+        void Lights(bool damageOpen)
         {
             if(coreLight)
             {
@@ -258,9 +270,9 @@ namespace Astral
                 var cam=Camera.main;
                 for(int i=0;i<2;i++)
                 {
-                    float open=pose.ShellOpen;
-                    flankGlow[i].gameObject.SetActive(open>.02f);
-                    if(open<=.02f) continue;
+                    flankGlow[i].gameObject.SetActive(damageOpen);
+                    if(!damageOpen) continue;
+                    float open=Mathf.Max(.55f,pose.ShellOpen);
                     Vector3 at=rig.Flank(i);
                     if(cam) at+=(cam.transform.position-at).normalized*1.2f;
                     flankGlow[i].position=at;
@@ -275,6 +287,8 @@ namespace Astral
         public void Die(Vector3 blow)
         {
             if(rig==null) { Destroy(this);return; }
+            rig.ShowShield(false);
+            Lights(false);
             var go=new GameObject("Karax remains");
             if(SectorWorld.Instance && SectorWorld.Instance.EffectsRoot) go.transform.SetParent(SectorWorld.Instance.EffectsRoot,true);
             go.transform.SetPositionAndRotation(transform.position,transform.rotation);
@@ -291,7 +305,6 @@ namespace Astral
             remains.voice=remains.Source("Karax death voice",.5f,20,120);
             remains.melody=remains.Source("Karax death melody",.2f,30,160);
             remains.Play(remains.voice,KaraxAudio.Roar,.7f,1.2f);
-            if(flankMaterial) Destroy(flankMaterial);
             rig=null;Arena=null;
             retired=true;   // this component goes with the despawned body; the remains play the death
             Destroy(this);

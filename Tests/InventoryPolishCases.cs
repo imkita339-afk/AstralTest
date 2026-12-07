@@ -117,9 +117,9 @@ static class InventoryPolishCases
         check(planets.All(i=>Math.Abs(i.Radius-.28f)<.000001) && Math.Abs(FreeField.Evaluate(planets).Fill-fill)<.000001 && Math.Abs(FreeField.HalfSize(planets)-FreeField.BaseHalfSize)<.0001f,"Planet repulsion does not change physical area, item radii or usable field size");
         var powered=new List<InventoryItem>{Planet(1),Star(2,.4f,0),Star(3,-.4f,0),Star(4,0,.4f,attribute:AttributeKind.Reson)};
         FreeField.Move(powered,1,0,0,true);var build=FreeField.Evaluate(powered);
-        check(build.ActivePlanets.Contains(1) && build.PlanetCharges[1]==3 && Math.Abs(build[AttributeKind.Gravis]-.8f)<.00001 && Math.Abs(build[AttributeKind.Reson]-.4f)<.00001,"Planet activation counts distinct stars while directly linked tier I stars retain forty percent");
+        check(build.ActivePlanets.Contains(1) && build.PlanetCharges[1]==3 && Math.Abs(build[AttributeKind.Gravis]-1.2f)<.00001 && Math.Abs(build[AttributeKind.Reson]-.6f)<.00001,"Planet activation counts distinct stars while lone feeders retain sixty percent");
         var chain=new List<InventoryItem>{Planet(1),Star(2,.4f,0,ports:2),Star(3,.64f,0,ports:1)};FreeField.RememberLinks(chain);build=FreeField.Evaluate(chain);
-        check(build.Links.Count==2 && Math.Abs(build[AttributeKind.Gravis]-1.4f)<.00001,"A star-star extension retains its port rules and full indirect attribute contribution");
+        check(build.Links.Count==2 && Math.Abs(build[AttributeKind.Gravis]-1.7f)<.00001,"A connected tier I star contributes its full point and raises the feeder to seventy percent");
         var capped=new List<InventoryItem>{Planet(1,-.4f),Planet(2,.4f),Star(3,0,0,ports:1)};
         check(FreeField.Evaluate(capped).Links.Count==1,"Planet halos do not invent feeding links or bypass a star's one-port capacity");
         var space=Planet(10);space.Spec.Id="spatium";space.Spec.FieldExpansion=.25f;

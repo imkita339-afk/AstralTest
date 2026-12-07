@@ -38,10 +38,14 @@ namespace Astral
         }
         struct Bone { public Transform T;public Quaternion Rest;public Vector3 RestPosition; }
         static GameObject prefab;static Material material;static RigData data;static bool loaded;
+        static Shader shieldShader;
 
         public readonly Transform Model;
         readonly Transform root;
         readonly SkinnedMeshRenderer skin;
+        SkinnedMeshRenderer shield;
+        Material shieldMaterial;
+        bool reducedShield;
         readonly MaterialPropertyBlock block=new MaterialPropertyBlock();
         readonly Color emission;
         Bone body;
@@ -61,6 +65,7 @@ namespace Astral
         public Vector3 Foot(int i) => lowers[i].T.TransformPoint(tipLocal[i]);
         public Vector3 Eye(int side) => eyes[side].T.position;
         public Renderer Renderer => skin;
+        internal SkinnedMeshRenderer ShieldRenderer => shield;
 
         public static KaraxRig Create(Transform owner)
         {
@@ -75,6 +80,7 @@ namespace Astral
             var json=Resources.Load<TextAsset>("Karax/Karax.rig");
             prefab=Resources.Load<GameObject>("Karax/Karax");
             material=Resources.Load<Material>("Karax/Karax");
+            shieldShader=Resources.Load<Shader>("Karax/KaraxCarapace");
             data=json ? JsonUtility.FromJson<RigData>(json.text) : null;
             bool ok=prefab && material && data!=null && data.legsUpper!=null && data.legsUpper.Length==10 && data.hands!=null && data.hands.Length==2 &&
                 prefab.GetComponentInChildren<SkinnedMeshRenderer>(true);
@@ -240,8 +246,47 @@ namespace Astral
             lo.rotation=Quaternion.FromToRotation(foot-knee,hip+dir*d-knee)*lo.rotation;
         }
 
+        // Bind both renderers before the entrance and distance LOD collect the model's renderers.
+        internal void BindShield()
+        {
+            if(shield || !shieldShader) return;
+            var layer=new GameObject("Karax carapace"){layer=skin.gameObject.layer};
+            layer.transform.SetParent(skin.transform,false);
+            shield=layer.AddComponent<SkinnedMeshRenderer>();
+            shield.enabled=false;
+            shield.sharedMesh=skin.sharedMesh;
+            shield.rootBone=skin.rootBone;
+            shield.bones=skin.bones;
+            shield.localBounds=skin.localBounds;
+            shield.updateWhenOffscreen=skin.updateWhenOffscreen;
+            shield.quality=skin.quality;
+            shield.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            shield.receiveShadows=false;
+            shield.skinnedMotionVectors=false;
+            shieldMaterial=new Material(shieldShader);
+            var layers=new Material[skin.sharedMesh.subMeshCount];
+            for(int i=0;i<layers.Length;i++) layers[i]=shieldMaterial;
+            shield.sharedMaterials=layers;
+        }
+
+        public void ShowShield(bool visible,bool reduced=false)
+        {
+            if(!shield) return;
+            shield.enabled=visible && skin.enabled && !skin.forceRenderingOff;
+            shield.forceRenderingOff=skin.forceRenderingOff;
+            if(visible && reducedShield!=reduced)
+            {
+                reducedShield=reduced;
+                shieldMaterial.SetFloat("_Motion",reduced ? 0 : 1);
+            }
+        }
+
         public void Detach(Transform parent) { Model.SetParent(parent,true); }
-        public void Destroy() { if(Model) { Model.gameObject.SetActive(false);Object.Destroy(Model.gameObject); } }
+        public void Destroy()
+        {
+            if(Model) { Model.gameObject.SetActive(false);Object.Destroy(Model.gameObject); }
+            if(shieldMaterial) Object.Destroy(shieldMaterial);
+        }
     }
 
     // What KaraxMinionRig poses each frame.

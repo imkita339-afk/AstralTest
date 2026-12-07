@@ -18,7 +18,7 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 4
-    Radius: 0.31
+    Radius: 0.279
     FieldExpansion: 0
     Planet:
       GravisRequired: 2
@@ -43,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.57, g: 0.79, b: 1, a: 1}
-  Description: "Свяжи две планеты через общие {Gravis} и {Lux}. Эти звёзды дают полный вклад при двух связях. Попадания обеих соседок по одной цели вызывают вспышку."
+  Description: "Свяжи Gemini с двумя запитанными планетами. С одной раздели звезду {Gravis}, с другой — {Lux}. Каждая общая звезда даёт полный вклад, пока питает ровно две планеты. Попадания обеих соседок по одной цели вызывают вспышку."

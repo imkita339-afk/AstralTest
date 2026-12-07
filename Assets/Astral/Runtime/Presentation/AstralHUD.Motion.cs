@@ -209,7 +209,7 @@ namespace Astral
         void DrawJellyNode(Vector2 p,InventoryItem item,float radius)
         {
             Color tint=StarColor(item);float pressure=0,angle=0;
-            bool onBoard=item.OnField && radius>20;
+            bool onBoard=item.OnField;
             if(onBoard)
             {
                 foreach(var other in VisualItems)
@@ -225,15 +225,20 @@ namespace Astral
             }
             // Keep every item image circular. Pressure and breathing animate only its
             // surrounding corona; the contact solver supplies the soft physical response.
-            float wave=Gentle || !onBoard ? 0 : Mathf.Sin(Time.unscaledTime*2.1f+item.InstanceId*1.9f)*.065f;
+            float wave=Gentle || !onBoard || !item.IsPlanet ? 0 : Mathf.Sin(Time.unscaledTime*2.1f+item.InstanceId*1.9f)*.065f;
             float corona=1+pressure*.1f+wave;
             var matrix=GUI.matrix;
-            DrawItemAura(p,item,radius,onBoard,corona);
+            StarContribution contribution=default;
+            if(onBoard && !item.IsPlanet && Player) VisualBuild.StarContributions.TryGetValue(item.InstanceId,out contribution);
+            float linkPulse=ConnectedStarPulse(contribution.Connected,Gentle,Time.unscaledTime);
+            DrawItemAura(p,item,radius,onBoard,corona,linkPulse);
             if(item.IsPlanet)
             {
                 Glow(p,radius*2*corona,tint*.15f);
                 var before=GUI.color;
-                float artRadius=radius*1.26f;
+                // The atlas discs fill 76% of their tile. Standalone art fills about 83%.
+                bool atlasDisc=PlanetRules.Kind(item.Spec.Id)<PlanetKind.Spatium;
+                float artRadius=radius/(atlasDisc ? .76f : .83f);
                 bool lit=item.OnField && Player && VisualBuild.ActivePlanets.Contains(item.InstanceId);
                 float value=lit ? 1 : .73f;
                 GUI.color*=new Color(value,value,value,1);
@@ -242,7 +247,7 @@ namespace Astral
                 else if(item.Spec.Id=="spatium")
                 {
                     if(!spatiumTexture) spatiumTexture=Resources.Load<Texture2D>("Progression/Spatium");
-                    if(spatiumTexture) GUI.DrawTexture(new Rect(p.x-radius*1.2f,p.y-radius*1.2f,radius*2.4f,radius*2.4f),spatiumTexture,ScaleMode.ScaleToFit,true);
+                    if(spatiumTexture) GUI.DrawTexture(new Rect(p.x-artRadius,p.y-artRadius,artRadius*2,artRadius*2),spatiumTexture,ScaleMode.ScaleToFit,true);
                 }
                 else
                 {
@@ -254,9 +259,9 @@ namespace Astral
             }
             else
             {
-                bool linked=VisualBuild.Links.Any(l=>l.A==item.InstanceId && VisualItems.Any(i=>i.InstanceId==l.B && i.IsPlanet));float value=item.OnField && linked ? .9f : 1;
-                float pulse=Gentle || !onBoard ? 1 : .95f+.05f*Mathf.Sin(Time.unscaledTime*1.7f+item.InstanceId);
-                Glow(p,radius*1.2f*corona,tint*value);Glow(p,radius*.46f,ink*(value*pulse));
+                float value=contribution.PlanetLinks>0 ? Mathf.Lerp(.72f,1,(float)contribution.RetainedFraction) : 1;
+                Glow(p,radius*(1.2f+.24f*linkPulse)*corona,tint*value);
+                Glow(p,radius*(.46f+.12f*linkPulse),ink*value);
                 if(item.Spec.FieldExpansion>0)
                 {
                     float r=radius*.2f;CircleLine(p,r,new Color(.75f,.9f,1,.85f),1.2f);
@@ -266,6 +271,11 @@ namespace Astral
             GUI.matrix=matrix;
             DrawItemSparkle(p,item,radius,onBoard);
             GUI.matrix=matrix;
+        }
+        internal static float ConnectedStarPulse(bool connected,bool reduced,float time)
+        {
+            if(!connected) return 0;
+            return reduced ? .5f : .5f+.5f*Mathf.Sin(time*2.35f);
         }
         // Activation belongs to the actual build. The silhouette and input geometry stay circular.
         void DrawPlanetSignature(Vector2 p,InventoryItem item,float radius)

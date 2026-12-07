@@ -11,6 +11,19 @@ namespace Astral
     {
         public static RunDirector Instance { get; private set; }
         public readonly NetworkVariable<RunFloorState> Floor=new NetworkVariable<RunFloorState>();
+        readonly NetworkVariable<int> readyFloor=new NetworkVariable<int>();
+        bool spawnAtBoss;
+        internal static bool WaitingForFloor
+        {
+            get
+            {
+                var run=Instance;
+                if(!run || !run.IsSpawned) return false;
+                int revision=run.Floor.Value.Revision;
+                var world=SectorWorld.Instance;
+                return revision==0 || !world || world.ReadyRevision!=revision || run.readyFloor.Value!=revision;
+            }
+        }
         public readonly NetworkVariable<int> Seed=new NetworkVariable<int>();
         public readonly NetworkVariable<int> Sector=new NetworkVariable<int>(1);
         public readonly NetworkVariable<int> Remaining=new NetworkVariable<int>();
@@ -54,7 +67,7 @@ namespace Astral
             Phase.OnValueChanged+=OnPhase;
             var session=AstralSession.Instance;
             if(IsServer) BeginRun(session.RequestedSeed ?? Random.Range(10000,99999999),session.ForcedBiome,session.RequestedMode);
-            else if(Floor.Value.Revision>0) SectorWorld.Instance.Generate(Floor.Value);
+            else if(Floor.Value.Revision>0) OnFloor(default,Floor.Value);
         }
         public void BeginRun(int runSeed,int forcedBiome=-1,RunMode mode=RunMode.Standard)
         {
@@ -66,8 +79,8 @@ namespace Astral
             AdminTraining.Value=false;
             var first=new RunFloorState{RunSeed=runSeed,Stage=0,LocalFloor=1,Biome=choices[index].Id,Mode=mode,Revision=Floor.Value.Revision+1};
             AssignZone(ref first,first);
+            foreach(var player in Players) player.ResetRunEconomy();
             PublishFloor(first);
-            foreach(var p in Players) { p.PendingReward.Value=0;p.ResetRunEconomy();p.TeleportOwnerClientRpc(PlayerSpawnPosition(p.OwnerClientId,2)); }
         }
         // Quick start (-astralBoss [karax|anomalies]): the last floor of a mycelium stage (Cibarius), of a star cemetery stage (Karax)
         // or of a waste chute stage (the three anomalies).
@@ -79,19 +92,19 @@ namespace Astral
             var next=new RunFloorState{RunSeed=Floor.Value.RunSeed,Stage=0,LocalFloor=TowerRoute.FloorsPerStage,Biome=biome,
                 Mode=RunMode.Standard,Revision=Floor.Value.Revision+1};
             AssignZone(ref next,next);
-            PublishFloor(next);
-            var world=SectorWorld.Instance;
-            Vector3 door=world.ApproachPoint(world.Layout.End);
-            foreach(var p in Players) { p.TeleportOwnerClientRpc(door+Vector3.right*(p.OwnerClientId%4)*1.5f);p.Recover(1); }
+            PublishFloor(next,true);
+            foreach(var p in Players) p.Recover(1);
         }
-        void PublishFloor(RunFloorState floor)
+        void PublishFloor(RunFloorState floor,bool atBoss=false)
         {
+            spawnAtBoss=atBoss;
             BossDropReady.Value=false;
             awaitingFloorStart.Clear();
             foreach(var player in Players)
             {
                 if(!player.IsOwner) awaitingFloorStart.Add(player.OwnerClientId);
                 player.BossRewardClaimed.Value=false;
+                player.PersonalRoomVisits.Value=0;
                 player.TreasureStars.Clear();
                 player.ResetFloorEconomy();
             }
@@ -104,7 +117,19 @@ namespace Astral
         }
         void OnFloor(RunFloorState old,RunFloorState value)
         {
-            if(value.Revision>0) SectorWorld.Instance.Generate(value);
+            if(value.Revision>0) SectorWorld.Instance.StreamFloor(value,OnFloorReady);
+        }
+        void OnFloorReady(RunFloorState floor)
+        {
+            if(!IsSpawned || !IsServer || !Floor.Value.Equals(floor)) return;
+            var world=SectorWorld.Instance;
+            foreach(var player in Players)
+            {
+                Vector3 position=spawnAtBoss ? world.ApproachPoint(world.Layout.End)+Vector3.right*(player.OwnerClientId%4)*1.5f
+                    : PlayerSpawnPosition(player.OwnerClientId,2);
+                player.TeleportOwnerClientRpc(position);
+            }
+            readyFloor.Value=floor.Revision;
         }
         void CancelFloor()
         {
@@ -138,7 +163,7 @@ namespace Astral
         }
         void Update()
         {
-            if(AstralSession.SimulationPaused) return;
+            if(AstralSession.SimulationPaused || WaitingForFloor) return;
             UpdateBossDropVisual();
             UpdateRoomVisuals();
             if(!IsSpawned || !IsServer || Ended(Phase.Value)) return;
@@ -162,8 +187,8 @@ namespace Astral
                 ActiveEncounters.Value&=~(1<<site);ClearedRooms.Value|=1<<site;
                 OnRoomCleared(site,players);
                 if(site==world.Layout.End)
-                { foreach(var p in players) p.Recover(.4f); }
-                else foreach(var p in players) p.Recover(.08f);
+                { foreach(var p in players) p.HealLiving(.4f); }
+                else foreach(var p in players) p.HealLiving(.08f);
             }
             foreach(var player in players.Where(p=>p.Health.Value>0))
             {
@@ -177,6 +202,7 @@ namespace Astral
                     awaitingFloorStart.Remove(player.OwnerClientId);
                 }
                 VisitedRooms.Value|=1<<site;
+                player.PersonalRoomVisits.Value|=1<<site;
                 bool treasure=world.Layout.Rooms[site].Kind==RoomKind.Treasure;
                 if(treasure) player.RevealTreasureStars(Floor.Value,site);
                 // Pending rewards no longer hold the trigger open: walking through a room starts it.
@@ -256,7 +282,7 @@ namespace Astral
             }
             AssignZone(ref next,Floor.Value);
             next.Revision++;PublishFloor(next);
-            foreach(var p in Players) { p.MergeStarsForFloor();p.TeleportOwnerClientRpc(PlayerSpawnPosition(p.OwnerClientId,2)); p.Recover(.3f); }
+            foreach(var p in Players) { p.MergeStarsForFloor();p.HealLiving(.3f); }
             return true;
         }
         // Endless mode: the second floor of a stage previews the next biome near its exit; the
@@ -315,7 +341,11 @@ namespace Astral
             bossDropVisual.transform.position=BossDropPosition.Value+Vector3.up*(.12f*Mathf.Sin(Time.time*2));
             bossDropVisual.transform.rotation=Quaternion.Euler(15,Time.time*32,15);
         }
-        public override void OnNetworkDespawn() { Floor.OnValueChanged-=OnFloor; Phase.OnValueChanged-=OnPhase; }
+        public override void OnNetworkDespawn()
+        {
+            Floor.OnValueChanged-=OnFloor; Phase.OnValueChanged-=OnPhase;
+            if(SectorWorld.Instance) SectorWorld.Instance.CancelBuild();
+        }
         public override void OnDestroy() { base.OnDestroy(); if(Instance==this) Instance=null; }
     }
 }

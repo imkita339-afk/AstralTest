@@ -18,7 +18,7 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 2
-    Radius: 0.27
+    Radius: 0.243
     FieldExpansion: 0
     Planet:
       GravisRequired: 0
@@ -43,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.36, g: 0.88, b: 0.65, a: 1}
-  Description: "Расширяет область одной соседней планеты на 1,8% за {Lux}, максимум +25%."
+  Description: "Общая питающая звезда с Венерой, Луной, Плутоном или Janssen, либо мост Pons. Радиус области выбранной планеты растёт на 1,8% за {Lux}, до +25%."

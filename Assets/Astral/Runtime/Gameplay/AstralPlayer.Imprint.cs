@@ -39,9 +39,9 @@ namespace Astral
         bool CanUseImprint => HasImprint && ImprintSpec && Health.Value>0 && RunDirector.Instance && !RunDirector.Ended(RunDirector.Instance.Phase.Value);
 
         public void ChooseImprint(ImprintKind node) => EvolveServerRpc(ImprintBranchCode,(int)node);
-        bool CanEvolveImprint(int choice,int sector) =>
+        bool CanEvolveImprint(int choice) =>
             choice>=0 && choice<=(int)ImprintKind.Packleader && ImprintForms.Tier((ImprintKind)choice)==Evolution.Value+1 &&
-            ImprintForms.Parent((ImprintKind)choice)==ImprintNode.Value && sector>=Evolution.Value+1;
+            ImprintForms.Parent((ImprintKind)choice)==ImprintNode.Value;
 
         public bool TryAdminEquipImprint(ImprintKind kind,out string message)
         {

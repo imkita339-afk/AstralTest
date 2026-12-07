@@ -41,7 +41,7 @@ namespace Astral
         int karaxWaveSerial;
         ushort karaxMoteSerial;
         float karaxWalkSign=1;
-        bool karaxAdvance,karaxClosingAdvance;
+        bool karaxClosingAdvance;
         Vector3 karaxSpawnCenter;float karaxSpawnRadius;
         readonly HashSet<ulong> karaxDashStruck=new HashSet<ulong>();
         readonly HashSet<AstralPlayer> karaxPicked=new HashSet<AstralPlayer>();
@@ -89,7 +89,6 @@ namespace Astral
                 controller.radius=2.6f;controller.height=5.4f;controller.center=Vector3.up*2.7f;controller.stepOffset=.45f;
                 if(!karaxVisual) karaxVisual=gameObject.AddComponent<KaraxVisual>();
                 karaxVisual.Bind(this);
-                if(IsClient) KaraxMusic.Ensure();
             }
             else
             {
@@ -104,12 +103,14 @@ namespace Astral
         }
 
         // ------------------------------------------------------------------ damage
-        int KaraxBodyCount => IsKarax && Karax.Value.Mode==KaraxMode.Exposed ? 2 : 1;
+        internal bool KaraxFightActive => IsSpawned && Health.Value>0 && !deathPresented && RunDirector.Instance && !RunDirector.Ended(RunDirector.Instance.Phase.Value);
+        internal bool KaraxDamageOpen => KaraxFightActive && Karax.Value.CanTakeDamage(Now,Health.Value,HealthCap.Value);
+        int KaraxBodyCount => IsKarax && KaraxDamageOpen ? 2 : 1;
         bool KaraxWeaponBody(int index,out Vector3 center,out float radius)
         {
             if(IsKarax)
             {
-                if(Karax.Value.Mode==KaraxMode.Exposed)
+                if(KaraxDamageOpen)
                 {
                     center=KaraxArena.Flank(transform,index==0 ? -1 : 1);radius=KaraxArena.FlankRadius;
                     return true;
@@ -126,17 +127,13 @@ namespace Astral
         // A group that tears at both sides at once hurts him more than one side does (KaraxCombos.Flank).
         float KaraxDamage(float amount,AstralPlayer by=null)
         {
-            var s=Karax.Value;
-            if(s.Mode!=KaraxMode.Exposed || karaxAdvance) return 0;
+            if(!KaraxDamageOpen) return 0;
             int side=by && Vector3.Dot(by.transform.position-transform.position,transform.right)<0 ? 0 : 1;
             if(by) karaxFlankAt[side]=Now;
             amount*=KaraxCombos.Flank(KaraxPlayers().Length,Now-karaxFlankAt[1-side]);
-            float cap=Mathf.Max(1,HealthCap.Value);
-            float floor=cap*KaraxRules.Floor(s.Phase);
-            float allowed=Health.Value-floor;
-            if(allowed<=0) return 0;
-            if(floor>0 && amount>=allowed) { karaxAdvance=true;return allowed; }
-            return amount;
+            var s=Karax.Value;
+            float allowed=s.HealthAboveFloor(Health.Value,HealthCap.Value);
+            return s.Phase<KaraxRules.Phases && amount>=allowed ? allowed : amount;
         }
 
         // ------------------------------------------------------------------ the tick
@@ -172,11 +169,11 @@ namespace Astral
                 case KaraxMode.Dash: KaraxDash(ref s,now,players);break;
                 case KaraxMode.Exposed:
                     KaraxRage(s,now,players);
-                    if(karaxAdvance || now>=s.ExposedUntil)
+                    bool phaseSpent=s.HealthAboveFloor(Health.Value,HealthCap.Value)<=0;
+                    if(phaseSpent || now>=s.ExposedUntil)
                     {
                         s.Series++;
-                        if(karaxAdvance) BeginClosing(ref s,now,true);
-                        else if(s.Series>=3) BeginClosing(ref s,now,false);
+                        if(phaseSpent || s.Series>=3) BeginClosing(ref s,now,phaseSpent);
                         else { s.Mode=KaraxMode.Recover;s.ModeAt=now; }
                     }
                     break;
@@ -201,7 +198,7 @@ namespace Astral
             s=new KaraxState{Phase=1,Mode=KaraxMode.Gather,ModeAt=now,Seed=seed,Center=center,Radius=radius,WalkRadius=radius-2.5f,
                 Spin=(float)(karaxRandom.NextDouble()*Math.PI*2)};
             StartMelody(ref s,1);
-            karaxAdvance=false;karaxMinionWaveAt=now+2.2;karaxWalkTurnAt=now+12;
+            karaxMinionWaveAt=now+2.2;karaxWalkTurnAt=now+12;
             ClearStrikes();ResetCombos(now,6.5f,true);
             ResetKaraxCarries();
         }
@@ -501,7 +498,6 @@ namespace Astral
         {
             s.Mode=KaraxMode.Rally;s.ModeAt=now;s.Series=0;s.Chain=0;s.Pulse=0;
             ClearStrikes();
-            karaxAdvance=false;
             DismissKaraxSummons();
             KaraxMotes.Clear();
             KaraxEventClientRpc(KaraxEvent.Window,0,0,transform.position,0);
@@ -606,7 +602,6 @@ namespace Astral
             {
                 s.Phase++;
                 StartMelody(ref s,s.Phase);
-                karaxAdvance=false;
                 ResetKaraxCarries();
                 KaraxMotes.Clear();
                 KaraxEventClientRpc(KaraxEvent.Phase,s.Phase,s.Song.Count,transform.position,0);

@@ -33,7 +33,8 @@ namespace Astral
             note=null;
             if(!Player) return kind+" +"+points.ToString("0.##");
             bool hammer=Player.Form.Value==WeaponForm.Heavy;
-            var stats=hammer ? Player.HammerStats : Player.Stats;
+            var stats=new CombatStats(VisualBuild);
+            if(hammer) stats=Player.HammerStatsFor(stats);
             var lines=new List<string>();
             void Effect(string label,string value)
             {
@@ -80,18 +81,19 @@ namespace Astral
             {
                 if(hammer)
                 {
-                    float rate=actual ? Player.HammerRate : Player.HammerRateAt(stats.Reson+points)-Player.HammerRate;
+                    float rate=Player.HammerRateAt(stats.Reson);
+                    if(!actual) rate=Player.HammerRateAt(stats.Reson+points)-rate;
                     Effect("Темп",(actual ? "" : "+")+rate.ToString("0.###")+" уд/с");
                 }
                 else Effect("Темп","+"+(points*(Player.UsesMagazine ? FirearmRules.RatePerReson : StarProgression.AttackPerPoint)*100).ToString("0.#")+"%");
                 Effect("Движение","+"+(points*StarProgression.MovePerPoint*100).ToString("0.#")+"%");
             }
-            if(kind==AttributeKind.Totum) Effect("Здоровье",actual ? Player.MaxHealth.ToString("0.#") : "+"+(points*StarProgression.HealthPerPoint).ToString("0.#"));
-            if(kind==AttributeKind.Lux) Effect("Поток",actual ? Player.MaxFlow.ToString("0.#") : "+"+(points*StarProgression.FlowPerPoint).ToString("0.#"));
+            if(kind==AttributeKind.Totum) Effect("Здоровье",actual ? Player.MaxHealthAt(stats.Totum).ToString("0.#") : "+"+(points*StarProgression.HealthPerPoint).ToString("0.#"));
+            if(kind==AttributeKind.Lux) Effect("Поток",actual ? Player.MaxFlowAt(stats.Lux).ToString("0.#") : "+"+(points*StarProgression.FlowPerPoint).ToString("0.#"));
             if(lines.Count==0) Effect("Вклад "+kind+" в текущий удар","0 HP");
             return string.Join("\n",lines);
         }
-        void DrawAttributeOverview(GraphResult build,IReadOnlyList<InventoryItem> items)
+        void DrawAttributeOverview(GraphResult build)
         {
             if(attributeNumber==null) attributeNumber=new GUIStyle(body){fontSize=28,fontStyle=FontStyle.Bold,wordWrap=false};
             const float cellWidth=162;
@@ -100,9 +102,10 @@ namespace Astral
             GUI.color*=new Color(.64f,.60f,.76f,.75f);
             DrawOrganicSurface(band);
             GUI.color=before;
+            var stats=new CombatStats(build);
             for(int c=0;c<4;c++)
             {
-                var kind=overviewOrder[c];float x=band.x+17+c*cellWidth,points=Player.Stats[kind];
+                var kind=overviewOrder[c];float x=band.x+17+c*cellWidth,points=stats[kind];
                 var cell=new Rect(x,32,cellWidth,74);
                 if(c>0) Fill(new Rect(x,52,1,34),new Color(.58f,.48f,.74f,.24f));
                 var icon=new Rect(x+12,44,46,46);
@@ -167,6 +170,7 @@ namespace Astral
                 labels.Add("{"+kind+"} "+Mathf.Min(required[i],linked.Count(s=>s.Spec.Attribute==kind))+"/"+required[i]);
             }
             labels.Add("Всего звёзд "+linked.Length+"/"+p.TotalRequired);
+            if(p.DistinctAttributes) labels.Add("Разных атрибутов "+linked.Select(star=>star.Spec.Attribute).Distinct().Count()+"/"+p.TotalRequired);
             return string.Join(" · ",labels);
         }
         void DrawRewardDraft()
@@ -184,11 +188,12 @@ namespace Astral
             if(shownDraft!=Player.RewardDraft.Value || rewardScroll==null || rewardScroll.Length!=indices.Length)
             { shownDraft=Player.RewardDraft.Value;rewardScroll=new Vector2[indices.Length]; }
             const float gap=14,inset=18;
-            float fullWidth=Mathf.Min(width-64,1480),cardWidth=(fullWidth-gap*(indices.Length-1))/indices.Length;
+            float cardWidth=(Mathf.Min(width-64,1480)-gap*4)/5;
+            float fullWidth=cardWidth*indices.Length+gap*(indices.Length-1);
             float cardHeight=Mathf.Min(596,height-154),left=(width-fullWidth)*.5f,top=(height-cardHeight+68)*.5f;
             string source=Player.RewardSource.Value==RoomKind.Planetarium ? "Планетарий" : "Награда босса";
-            Text(left,top-84,fullWidth,48,source+" · выбери одну планету",centeredHeading ?? heading);
-            Text(left,top-37,fullWidth,28,"Выбранная планета отправится в Хранилище.",centered);
+            Text(0,top-84,width,48,source+" · выбери одну планету",centeredHeading ?? heading);
+            Text(0,top-37,width,28,"Выбранная планета отправится в Хранилище.",centered);
             bool chosen=false;
             for(int i=0;i<indices.Length;i++)
             {

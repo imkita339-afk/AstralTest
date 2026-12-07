@@ -61,6 +61,8 @@ namespace Astral
             if(client)
             {
                 Check(!player.CanUseAdminPanel && !player.TryAdminGiveStar(0,1,-1,out _),"Client cannot grant items");
+                while(player.Inventory.Count==0)
+                { if(Time.realtimeSinceStartup>deadline) { Check(false,"Missing remote movement fixture");yield break; }yield return null; }
                 player.MoveItem(player.Inventory[0].InstanceId,.65f,0,true);yield return new WaitForSeconds(.6f);
                 Check(Mathf.Abs(player.Inventory[0].X-.65f)<.002f,"Remote owner receives server-confirmed continuous coordinates");
                 var other=RunDirector.Players.FirstOrDefault(p=>p!=player);
@@ -74,11 +76,12 @@ namespace Astral
                 Check(other.Build.Links.Any(l=>!other.Inventory.First(i=>i.InstanceId==l.B).IsPlanet),"Remote client observes a retained star-star connection");
                 Check(Mathf.Abs(other.Build.SpaceBonus-.25f)<.001f,"Remote client derives the same Spatium expansion");
                 File.WriteAllText(Path.Combine(shared,"ClientInitialReady.txt"),"ready");deadline=Time.realtimeSinceStartup+15;
-                while(other.Build.ActivePlanets.Count>0) { if(Time.realtimeSinceStartup>deadline) { Check(false,"Full-snapshot deactivation timeout");yield break; }yield return null; }
-                Check(other.Build.ActivePlanets.Count==0,"Full typed snapshot invalidates the derived planet state");
+                int remoteMars=other.Inventory.First(i=>i.Spec.Id=="mars").InstanceId;
+                while(other.Build.ActivePlanets.Contains(remoteMars)) { if(Time.realtimeSinceStartup>deadline) { Check(false,"Full-snapshot deactivation timeout");yield break; }yield return null; }
+                Check(!other.Build.ActivePlanets.Contains(remoteMars),"Full typed snapshot invalidates the derived Mars state");
                 File.WriteAllText(Path.Combine(shared,"ClientSawInactive.txt"),"ready");deadline=Time.realtimeSinceStartup+15;
-                while(other.Build.ActivePlanets.Count==0) { if(Time.realtimeSinceStartup>deadline) { Check(false,"Full-snapshot activation timeout");yield break; }yield return null; }
-                Check(other.Build.ActivePlanets.Count>0,"Full typed snapshot restores contacts and planet activation");
+                while(!other.Build.ActivePlanets.Contains(remoteMars)) { if(Time.realtimeSinceStartup>deadline) { Check(false,"Full-snapshot activation timeout");yield break; }yield return null; }
+                Check(other.Build.ActivePlanets.Contains(remoteMars),"Full typed snapshot restores contacts and Mars activation");
                 yield return Capture("Coop-client.png");File.WriteAllText(Path.Combine(shared,"ClientVerified.txt"),"PASS");
                 yield return new WaitForSeconds(5);Finish();yield break;
             }
@@ -87,19 +90,29 @@ namespace Astral
             int marsIndex=Array.FindIndex(session.Catalog.Stars,s=>s.Spec.Id=="mars");int gravIndex=Array.FindIndex(session.Catalog.Stars,s=>s.Spec.Id=="anchor");
             Check(marsIndex>=0,"Mars is present in catalog and admin rewards");
             Check(player.TryAdminGiveStar(marsIndex,1,-1,out _) && player.TryAdminGiveStar(gravIndex,40,-1,out _),"Host grants more than sixteen items without replacement");
+            InventoryItem Give(string definition)
+            {
+                int index=Array.FindIndex(session.Catalog.Stars,s=>s.Spec.Id==definition);
+                Check(player.TryAdminGiveStar(index,1,-1,out _),"Grant field fixture "+definition);
+                return player.Inventory.Last();
+            }
             int mars=player.Inventory.First(i=>i.Spec.Id=="mars").InstanceId;
             var gravis=player.Inventory.Where(i=>i.Spec.Id=="anchor").Take(2).Select(i=>i.InstanceId).ToArray();
-            int any=player.Inventory.First(i=>i.Spec.Id=="pulse").InstanceId;
-            player.MoveItem(mars,0,0,true);player.MoveItem(gravis[0],.54f,0,true);player.MoveItem(gravis[1],-.54f,0,true);player.MoveItem(any,0,.54f,true);
+            int any=Give("pulse").InstanceId;
+            Vector2 marsCenter=new Vector2(-.43f,.39f);
+            float contact=session.Catalog.Star("mars").Spec.Radius+session.Catalog.Star("anchor").Spec.Radius;
+            player.MoveItem(mars,marsCenter.x,marsCenter.y,true);
+            player.MoveItem(gravis[0],marsCenter.x+contact,marsCenter.y,true);player.MoveItem(gravis[1],marsCenter.x-contact,marsCenter.y,true);
+            player.MoveItem(any,marsCenter.x,marsCenter.y+contact,true);
             yield return null;
             Check(player.Build.ActivePlanets.Contains(mars) && player.Build.Links.Count==3,"Real server activates Mars from three contacts");
-            Check(Mathf.Abs(player.Build[AttributeKind.Gravis]-.8f)<.001f && player.Build.Harmonies.Count==0,"Two base-quality Gravis stars powering Mars contribute 0.8 points");
+            Check(Mathf.Abs(player.Build[AttributeKind.Gravis]-1.2f)<.001f && player.Build.Harmonies.Count==0,"Two unassisted Gravis stars powering Mars contribute 1.2 points");
             var oldPhase=RunDirector.Instance.Phase.Value;RunDirector.Instance.Phase.Value=RunPhase.Combat;
             player.MoveItem(any,0,0,false);Check(!player.Build.ActivePlanets.Contains(mars),"Field editing during combat immediately disables the planet");
-            player.MoveItem(any,0,.54f,true);Check(player.Build.ActivePlanets.Contains(mars),"Returning an item during combat reactivates the planet");
+            player.MoveItem(any,marsCenter.x,marsCenter.y+contact,true);Check(player.Build.ActivePlanets.Contains(mars),"Returning an item during combat reactivates the planet");
             RunDirector.Instance.Phase.Value=oldPhase;
             // Resource changes cannot refill health or mana by toggling inventory items.
-            var hp=player.Inventory.First(i=>i.Spec.Id=="shell");player.MoveItem(hp.InstanceId,0,-.6f,true);player.Health.Value=10;player.Flow.Value=5;
+            var hp=Give("shell");player.MoveItem(hp.InstanceId,0,-.6f,true);player.Health.Value=10;player.Flow.Value=5;
             player.MoveItem(hp.InstanceId,0,0,false);player.MoveItem(hp.InstanceId,0,-.6f,true);
             Check(player.Health.Value==10 && player.Flow.Value==5,"Totum changes clamp maxima without healing or refilling mana");
             player.MoveItem(hp.InstanceId,0,0,false);player.Health.Value=player.MaxHealth;
@@ -112,17 +125,25 @@ namespace Astral
             int spaceIndex=Array.FindIndex(session.Catalog.Stars,s=>s.Spec.Id=="spatium");
             Check(spaceIndex>=0,"Spatium is available in rewards and the admin catalog");
             player.TryAdminGiveStar(spaceIndex,1,-1,out _);int spaceId=player.Inventory.Last().InstanceId;
-            player.MoveItem(spaceId,-.6f,-.6f,true);
+            var spaceCenter=new Vector2(.42f,-.37f);
+            player.MoveItem(spaceId,spaceCenter.x,spaceCenter.y,true);
+            Check(!player.Build.ActivePlanets.Contains(spaceId) && player.Build.SpaceBonus==0,"An unpowered Spatium has no expansion");
+            var feeding=new[]{hp,Give("shell"),Give("anchor"),Give("lumen"),Give("pulse")};
+            for(int i=0;i<feeding.Length;i++)
+            {
+                float angle=i*2*Mathf.PI/feeding.Length,distance=session.Catalog.Star("spatium").Spec.Radius+feeding[i].Radius;
+                player.MoveItem(feeding[i].InstanceId,spaceCenter.x+distance*Mathf.Cos(angle),spaceCenter.y+distance*Mathf.Sin(angle),true);
+            }
             Check(Mathf.Abs(player.Build.SpaceBonus-.25f)<.001f,"Spatium expands active square area by exactly 25 percent");
             var edge=player.Inventory.First(i=>i.Spec.Id=="anchor" && !i.OnField);
-            player.MoveItem(edge.InstanceId,.93f,0,true);Check(edge.OnField,"Expanded square accepts an object beyond the base side");
+            player.MoveItem(edge.InstanceId,1.14f,0,true);Check(edge.OnField,"Expanded square accepts an object beyond the base side");
             Set(hud,"selected",spaceId);yield return new WaitForSeconds(.4f);yield return Capture("Spatium-expanded.png");
             player.MoveItem(spaceId,0,0,false);
             Check(!edge.OnField && player.Build.SpaceBonus==0,"Removing Spatium shrinks the field and ejects overflow");
             player.MoveItem(edge.InstanceId,.72f,.72f,true);
             Check(edge.OnField,"The actual square corners are usable");player.MoveItem(edge.InstanceId,0,0,false);
-            player.MoveItem(mars,.15f,-.04f,true);Check(player.Build.ActivePlanets.Contains(mars),"Soft bonds preserve activation while dragging the planet");
-            player.MoveItem(mars,0,0,true);player.MoveItem(spaceId,-.6f,-.6f,true);
+            player.MoveItem(mars,marsCenter.x+.08f,marsCenter.y-.04f,true);Check(player.Build.ActivePlanets.Contains(mars),"Soft bonds preserve activation while dragging the planet");
+            player.MoveItem(mars,marsCenter.x,marsCenter.y,true);player.MoveItem(spaceId,spaceCenter.x,spaceCenter.y,true);
             Set(hud,"selected",mars);
             if(Environment.GetCommandLineArgs().Contains("-astral-live-interaction")) { player.enabled=false;yield break; }
 
@@ -164,7 +185,14 @@ namespace Astral
                 while(!File.Exists(Path.Combine(shared,"ClientVerified.txt")))
                 {
                     if(synchronizationStage==0 && File.Exists(Path.Combine(shared,"ClientInitialReady.txt"))) { player.MoveItem(gravis[0],0,0,false);player.Items.SetDirty(true);synchronizationStage=1; }
-                    if(synchronizationStage==1 && File.Exists(Path.Combine(shared,"ClientSawInactive.txt"))) { player.MoveItem(gravis[0],.54f,0,true);player.Items.SetDirty(true);synchronizationStage=2; }
+                    var remote=RunDirector.Players.FirstOrDefault(p=>p!=player);
+                    if(remote && remote.Inventory.Count==0)
+                    {
+                        var hidden=BindingFlags.Instance|BindingFlags.NonPublic;
+                        typeof(AstralPlayer).GetMethod("AddStarter",hidden).Invoke(remote,new object[]{"anchor",new Cell(-1,-1)});
+                        typeof(AstralPlayer).GetMethod("PublishBoard",hidden).Invoke(remote,null);
+                    }
+                    if(synchronizationStage==1 && File.Exists(Path.Combine(shared,"ClientSawInactive.txt"))) { player.MoveItem(gravis[0],marsCenter.x+contact,marsCenter.y,true);player.Items.SetDirty(true);synchronizationStage=2; }
                     if(Time.realtimeSinceStartup>deadline) { Check(false,"Remote client did not verify");yield break; }yield return null;
                 }
                 Check(session.Manager.ConnectedClientsIds.Count>=2,"Two clients coexist in the same expedition");
@@ -188,7 +216,7 @@ namespace Astral
             player.Motor.Tick(new MotorInput{DashPressed=true},7,1.4f,2.6f,23,1.1f,.016f);yield return new WaitForSeconds(.2f);
             player.MoveItem(gravis[0],0,0,false);yield return new WaitForSeconds(1.05f);
             Check(enemy.Health.Value==hpBefore,"Breaking activation cancels the pending spear strike");
-            player.MoveItem(gravis[0],.54f,0,true);cc.enabled=false;player.transform.position=ground.point+Vector3.up*.05f;cc.enabled=true;player.Motor.ResetMotion();
+            player.MoveItem(gravis[0],marsCenter.x+contact,marsCenter.y,true);cc.enabled=false;player.transform.position=ground.point+Vector3.up*.05f;cc.enabled=true;player.Motor.ResetMotion();
             player.Motor.Tick(new MotorInput{DashPressed=true},7,1.4f,2.6f,23,1.1f,.016f);player.Health.Value=0;yield return new WaitForSeconds(1.15f);
             Check(enemy.Health.Value==hpBefore,"Owner death cancels pending spear strike");player.Health.Value=player.MaxHealth;
             player.Motor.Tick(new MotorInput{DashPressed=true},7,1.4f,2.6f,23,1.1f,.016f);RunDirector.Instance.Sector.Value++;yield return new WaitForSeconds(1.15f);
@@ -216,7 +244,8 @@ namespace Astral
             int index=Array.FindIndex(session.Catalog.Stars,s=>s.Spec.Id=="anchor");
             player.TryAdminGiveStar(index,2,-1,out _);
             var pair=player.Inventory.TakeLast(2).Select(i=>i.InstanceId).ToArray();
-            player.MoveItem(pair[0],-.08f,-.82f,true);player.MoveItem(pair[1],.28f,-.82f,true);yield return null;
+            float span=2*session.Catalog.Star("anchor").Spec.Radius;
+            player.MoveItem(pair[0],-.7f,-.82f,true);player.MoveItem(pair[1],-.7f+span,-.82f,true);yield return null;
             Check(player.Build.Links.Any(l=>l.Joins(pair[0],pair[1])),"Real server creates a star-star contact");
             float startScale=Property<float>(hud,"FieldRadius");
             var item=player.Inventory.First(i=>i.InstanceId==pair[0]);Vector2 origin=Property<Vector2>(hud,"FieldCenter")+new Vector2(item.X,item.Y)*startScale;

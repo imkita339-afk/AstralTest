@@ -195,7 +195,7 @@ namespace Astral
             float damage=(damageSnapshot ?? state.Damage.Evaluate(Stats))*factor;
             float dealt=enemy.TakeDamage(damage,this,state.Credit);
             if(dealt<=0) return 0;
-            if(state.Kind!=PlanetKind.Gemini && state.Kind!=PlanetKind.Poltergeist && state.Kind!=PlanetKind.Lentis && state.Kind!=PlanetKind.Limen)
+            if(PlanetRules.HasNativeHit(state.Kind))
                 nativePlanetHits.Add(new NativePlanetHit(state.Item.InstanceId,enemy,id,point,projectile,area));
             return dealt;
         }

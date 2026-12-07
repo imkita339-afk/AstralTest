@@ -1,5 +1,13 @@
 {
   "dependencies": {
+    "com.lachee.discordrpc": {
+      "version": "file:com.lachee.discordrpc",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.unity.nuget.newtonsoft-json": "3.0.3"
+      }
+    },
     "com.unity.burst": {
       "version": "1.8.31",
       "depth": 2,
@@ -48,6 +56,13 @@
     },
     "com.unity.nuget.mono-cecil": {
       "version": "1.11.6",
+      "depth": 1,
+      "source": "registry",
+      "dependencies": {},
+      "url": "https://packages.unity.com"
+    },
+    "com.unity.nuget.newtonsoft-json": {
+      "version": "3.2.2",
       "depth": 1,
       "source": "registry",
       "dependencies": {},

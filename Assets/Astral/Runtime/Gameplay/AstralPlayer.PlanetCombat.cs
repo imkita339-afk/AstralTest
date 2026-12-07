@@ -33,7 +33,6 @@ namespace Astral
             public PlanetKind Kind;
             public DamageFormula Damage;
             public DamageSource Credit;
-            public int Neighbor;
             public PlanetPair Pair;
             public bool Active;
             public float Ready, Interval, AidReady, Window, Charge, FarSince=-1, MoveUntil, MoveBonus, AttackUntil, AttackBonus;
@@ -384,14 +383,18 @@ namespace Astral
             SyncBattlePlanets();
             var nucleus=activeBattlePlanets.Find(state=>state.Kind==PlanetKind.Nucleus);
             if(nucleus==null) return false;
-            var choices=Catalog.Stars.Where(asset=>asset && asset.Spec.Kind==ItemKind.Planet && asset.Spec.Rarity==1).ToArray();
-            if(choices.Length==0) return false;
+            var choices=Catalog.Stars.Where(asset=>asset && asset.Spec.Kind==ItemKind.Planet && asset.Spec.Rarity==1 &&
+                !acquiredPlanets.Contains(asset.Spec.Id)).ToArray();
             BattleCue(nucleus,PlanetCueShape.Rebirth,transform.position+Vector3.up*.55f,Vector3.zero,2.25f,1.3f,linger:true,follow:true);
             CancelInventoryDragForFloor();
             int replaced=nucleus.Item.InstanceId;
-            nucleus.Item.Spec=choices[UnityEngine.Random.Range(0,choices.Length)].Spec;
-            nucleus.Item.Detached=false;
-            nucleus.Item.BoundItems.Clear();
+            if(choices.Length==0) Inventory.Remove(nucleus.Item);
+            else
+            {
+                nucleus.Item.Spec=choices[UnityEngine.Random.Range(0,choices.Length)].Spec;
+                nucleus.Item.Detached=false;
+                nucleus.Item.BoundItems.Clear();
+            }
             foreach(var item in Inventory) item.BoundItems.Remove(replaced);
             FreeField.SettleOverflow(Inventory);FreeField.RememberLinks(Inventory);
             PublishBoard();

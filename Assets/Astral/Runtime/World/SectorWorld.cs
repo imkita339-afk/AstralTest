@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Astral.Core;
@@ -11,6 +13,11 @@ namespace Astral
         public FloorLayout Layout { get; private set; }
         public Transform EffectsRoot => generated;
         public Vector3 PortalPosition { get; private set; }
+        public bool IsBuilding { get; private set; }
+        public int ReadyRevision { get; private set; }
+        public float BuildProgress { get; private set; }
+        public string BuildLabel { get; private set; }
+        Coroutine construction;
         Transform generated;
         Transform portal, distantSky;
         readonly Dictionary<Color,Material> materials=new Dictionary<Color,Material>();
@@ -22,7 +29,80 @@ namespace Astral
         public void Generate(int seed) => Generate(new RunFloorState{RunSeed=seed,LocalFloor=1,Biome=TowerRoute.StartBiome(seed),Revision=1});
         public void Generate(RunFloorState state)
         {
+            CancelBuild();
+            PlanFloor(state);
+            foreach(var progress in BuildFloor(state)) BuildProgress=progress;
+            ReadyRevision=state.Revision;
+        }
+
+        internal void StreamFloor(RunFloorState state,Action<RunFloorState> ready)
+        {
+            CancelBuild();
+            IsBuilding=true;
+            BuildProgress=0;
+            BuildLabel="Прокладываем маршрут";
+            PlanFloor(state);
+            var menu=AstralSession.Instance.GetComponent<AstralMenu>();
+            if(menu && menu.enabled) menu.BeginTravel(state);
+            construction=StartCoroutine(Stream(state,ready));
+        }
+
+        internal void CancelBuild()
+        {
+            if(construction!=null) StopCoroutine(construction);
+            construction=null;
+            IsBuilding=false;
+            ReadyRevision=0;
+        }
+
+        IEnumerator Stream(RunFloorState state,Action<RunFloorState> ready)
+        {
+            var menu=AstralSession.Instance.GetComponent<AstralMenu>();
+            while(menu && menu.enabled && menu.TravelVisible && !menu.TravelCovered) yield return null;
+            using(var steps=BuildFloor(state).GetEnumerator())
+            {
+                // Yield between bounded batches so transport and the curtain keep advancing.
+                double frameStart=Time.realtimeSinceStartupAsDouble;
+                bool first=true;
+                while(true)
+                {
+                    bool more;
+                    try { more=steps.MoveNext(); }
+                    catch(Exception error)
+                    {
+                        Debug.LogException(error);
+                        construction=null; IsBuilding=false;
+                        AstralSession.Instance.LeaveWithStatus("Не удалось загрузить локацию. Попробуйте начать экспедицию ещё раз.");
+                        yield break;
+                    }
+                    if(!more) break;
+                    BuildProgress=steps.Current;
+                    if(first || Time.realtimeSinceStartupAsDouble-frameStart>=.008)
+                    {
+                        first=false;
+                        yield return null;
+                        frameStart=Time.realtimeSinceStartupAsDouble;
+                    }
+                }
+            }
+            ReadyRevision=state.Revision;
+            IsBuilding=false;
+            construction=null;
+            ready(state);
+        }
+
+        // Replicated actors can arrive before the first rendered frame. Publish the
+        // inexpensive height and route data now, and keep the old scenery until covered.
+        void PlanFloor(RunFloorState state)
+        {
             floorState=state;biome=AstralSession.Instance.Catalog.Biome(state.Biome);
+            Layout=FloorLayout.GenerateOpen(state.TopologySeed,AstralSession.Instance.Catalog.RoomCount,state.EndBoss);
+            AssignZones();fogInitialized=false;
+            PrepareLandscape(state.TopologySeed);
+        }
+
+        IEnumerable<float> BuildFloor(RunFloorState state)
+        {
             int seed=state.TopologySeed;
             modules.Clear();navigation.Clear();
             if(generated)
@@ -38,11 +118,12 @@ namespace Astral
             shelfCap=null; shelfMaterials=null;
             modelMaterials.Clear();routePaint.Clear();
             generated=new GameObject("Generated floor / "+seed).transform; generated.SetParent(transform,false);
-            Layout=FloorLayout.GenerateOpen(seed,AstralSession.Instance.Catalog.RoomCount,state.EndBoss);
-            AssignZones();fogInitialized=false;
-            PrepareLandscape(seed);
-            BuildLandscape();
+            BuildLabel="Формируем рельеф";
+            yield return .03f;
+            foreach(float terrain in BuildLandscape()) yield return .03f+.55f*terrain;
+            BuildLabel="Наполняем локацию";
             BuildLiquids();
+            yield return .6f;
             var rng=new System.Random(state.DressingSeed);
             for(int i=0;i<Layout.Rooms.Count;i++)
             {
@@ -52,9 +133,12 @@ namespace Astral
                 biome=RoomBiomeAsset(i);
                 BuildLandmark(i,rng);DressRoom(i,rng);CombineDecoration();generated=root;
                 biome=primaryBiome;
+                yield return .6f+.28f*(i+1)/Layout.Rooms.Count;
             }
+            BuildLabel="Соединяем переходы";
             BuildZoneThresholds();
             BuildActivityRooms();
+            yield return .9f;
             PortalPosition=Position(Layout.End)+Vector3.up*.2f;
             portal=new GameObject("Floor exit").transform; portal.SetParent(generated,false);
             biome=RoomBiomeAsset(Layout.End); // the exit belongs to its own site's zone
@@ -65,7 +149,9 @@ namespace Astral
             ExitPortalVfx.Create(portal,PortalPosition,Color.Lerp(RoomBiomeAsset(Layout.End).Accent,new Color(.48f,.85f,.9f),.45f),floorState.LocalFloor!=1);
             portal.gameObject.SetActive(false);
             biome=primaryBiome;
-            BuildSky(rng);BuildTower(rng);BuildBoundaryWalls();
+            BuildSky(rng);BuildTower(rng);
+            yield return .94f;
+            BuildBoundaryWalls();
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;RenderSettings.ambientLight=new Color(.43f,.4f,.48f);RenderSettings.reflectionIntensity=.15f;
             if(Camera.main) Camera.main.backgroundColor=biome.Fog*.65f;
             foreach(var light in FindObjectsByType<Light>(FindObjectsSortMode.None)) if(light.type==LightType.Directional)
@@ -78,6 +164,7 @@ namespace Astral
             }
             PerformanceDirector.ApplyQuality();
             Physics.SyncTransforms();
+            yield return 1f;
         }
         void BuildLandmark(int index,System.Random rng)
         {
@@ -165,6 +252,7 @@ namespace Astral
         }
         void Update()
         {
+            if(Layout==null || IsBuilding) return;
             var run=RunDirector.Instance;
             bool playing=run && run.IsSpawned;
             bool pending=playing && run.RewardsPending;

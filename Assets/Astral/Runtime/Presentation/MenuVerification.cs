@@ -102,8 +102,9 @@ namespace Astral
             Check(menu && menu.Page == "Main" && !AstralSession.Instance.Connected, "Cancel shuts down pending client and returns to menu");
             AstralSession.Instance.Port = 7831;
             Click("Coop"); Click("Host"); float deadline = Time.realtimeSinceStartup + 30;
-            while (!AstralPlayer.Local) { if (Time.realtimeSinceStartup > deadline) { Check(false, "Host startup timed out"); yield break; } yield return null; }
-            yield return new WaitForSecondsRealtime(2);
+            while (!AstralPlayer.Local || RunDirector.WaitingForFloor || menu.TravelVisible) { if (Time.realtimeSinceStartup > deadline) { Check(false, "Host startup timed out"); yield break; } yield return null; }
+            AstralPlayer.Local.ChooseStartingWeapon(Astral.Core.WeaponForm.Sword);
+            yield return null;
             Check(!menu.IsOpen && !AstralHUD.CapturesInput, "Successful host enters gameplay and releases combat input");
             var hiddenFlow=menu.GetComponentsInChildren<Image>(true).First(i=>i.name=="Rim").material;
             float hiddenClock=hiddenFlow.GetFloat("_Clock");yield return new WaitForSecondsRealtime(.25f);
@@ -157,6 +158,8 @@ namespace Astral
             Click("Start");
             yield return WaitFor(() => AstralPlayer.Local && !menu.IsOpen && RunDirector.Instance.Phase.Value == RunPhase.Sanctuary, "Solo startup");
             var player = AstralPlayer.Local;
+            player.ChooseStartingWeapon(Astral.Core.WeaponForm.Sword);
+            yield return WaitFor(() => !menu.TravelVisible && !AstralHUD.CapturesInput, "Solo gameplay after choosing a weapon");
             var world = SectorWorld.Instance;
             int room = Enumerable.Range(0, world.Layout.Rooms.Count).First(i => world.Layout.Rooms[i].Kind == Core.RoomKind.Combat);
             player.TeleportOwnerClientRpc(world.FindOpenPoint(room, world.Position(room), .6f) + Vector3.up * .15f);
@@ -203,7 +206,8 @@ namespace Astral
             Check(Time.timeScale == 1, "Time scale is restored after leaving a paused expedition");
 
             Click("Coop"); Click("Host");
-            yield return WaitFor(() => AstralPlayer.Local && !menu.IsOpen, "Co-op host startup");
+            yield return WaitFor(() => AstralPlayer.Local && !menu.IsOpen && !menu.TravelVisible && !RunDirector.WaitingForFloor, "Co-op host startup");
+            AstralPlayer.Local.ChooseStartingWeapon(Astral.Core.WeaponForm.Sword);
             session.GetComponent<AstralHUD>().HandleEscape();
             combatTime = AstralPlayer.Local.CombatTime;
             yield return new WaitForSecondsRealtime(.25f);
@@ -220,6 +224,7 @@ namespace Astral
         IEnumerator VerifyNebulaMotion()
         {
             bool originalReduced=AstralSession.Instance.ReducedEffects;
+            Click("Coop");yield return new WaitForSecondsRealtime(.25f);
             AstralSession.Instance.SetReducedEffects(false);yield return null;
             var images=menu.GetComponentsInChildren<Image>();
             var rim=images.First(i=>i.name=="Rim"); var body=images.First(i=>i.name=="Body");
@@ -281,6 +286,7 @@ namespace Astral
             bool reduced=AstralSession.Instance.ReducedEffects;AstralSession.Instance.SetReducedEffects(true);yield return null;
             Check(rim.material.GetFloat("_Motion")==0,"Live reduced-effects preference stops menu advection");
             AstralSession.Instance.SetReducedEffects(reduced);yield return null;
+            menu.Escape();yield return null;
             Click("Settings");yield return null;
             var wideRim=menu.GetComponentsInChildren<Image>().First(i=>i.name=="Rim");
             clock=wideRim.material.GetFloat("_Clock");

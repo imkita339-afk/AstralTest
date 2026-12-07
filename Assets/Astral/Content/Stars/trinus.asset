@@ -18,7 +18,7 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 3
-    Radius: 0.29
+    Radius: 0.261
     FieldExpansion: 0
     Planet:
       GravisRequired: 0
@@ -43,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.93, g: 0.77, b: 0.45, a: 1}
-  Description: "Две соседки через разные звёзды. Попадание одной ускоряет идущее восстановление второй от {Reson}."
+  Description: "Нужны две планеты с таймером, каждая через свою общую звезду с Trinus. Подходят Земля, Луна, Венера, Фобос, Janssen, Velum, Catena и Accretio. Попадание одной ускоряет восстановление другой на величину от {Reson}."

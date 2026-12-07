@@ -190,7 +190,7 @@ namespace Astral
                     if(Player && !paintingTooltip && iconRect.Contains(PointerInGuiScope))
                     {
                         var kind=(AttributeKind)run.Attribute;
-                        float points=Player.Stats[kind];
+                        float points=new CombatStats(VisualBuild)[kind];
                         OfferAttributeTooltip(iconRect,"inline-attribute-"+kind,kind,points,points.ToString("0.####"));
                     }
                     x+=icon+4;textWidth-=icon+4;
@@ -260,21 +260,42 @@ namespace Astral
 
         string ItemHover(InventoryItem item)
         {
-            if(item.IsPlanet) return TooltipSummary(ItemDescription(item))+(item.OnField ? drawnBuild.ActivePlanets.Contains(item.InstanceId) ? "\nПланета активна." : "\nНужны подключённые звёзды." : "\nВ Хранилище — неактивна.");
+            if(item.IsPlanet) return PlanetStatus(item)+"\n"+TooltipSummary(ItemDescription(item));
             drawnBuild.StarContributions.TryGetValue(item.InstanceId,out var contribution);
             string text=item.Spec.Attribute+" +"+contribution.Points.ToString("0.########");
             text+=item.OnField ? "\n"+StarLinkState(contribution) : " · в Хранилище (неактивна).";
             if(fusionPartners.TryGetValue(item.InstanceId,out _)) text+="\nГотова к слиянию на следующем этаже: "+item.Spec.Attribute+" +"+item.Spec.Power+".";
             return text;
         }
-        static string StarLinkState(StarContribution contribution) => contribution.PlanetLinks==0 ? "Полный вклад." :
-            $"Связей с планетами — {contribution.PlanetLinks}. Осталось {contribution.RetainedFraction:0.##########%}.";
+        static string StarLinkState(StarContribution contribution)
+        {
+            if(contribution.PlanetLinks==0) return "Полный вклад.";
+            if(contribution.GeminiProtected) return "Две планеты в связке Gemini · вклад 100%.";
+            var rank=contribution.StrongestNeighborRank;
+            string neighbor=rank switch {1=>"Сосед I",2=>"Сосед II",3=>"Сосед III",4=>"Сосед IV",_=>"Без звезды-соседа"};
+            return $"{neighbor} · {StarProgression.RetainedPercentPerPlanet(rank)}% за каждую планету.\n"+
+                $"Связей с планетами — {contribution.PlanetLinks}. Осталось {contribution.RetainedFraction:0.##########%}.";
+        }
+        string PlanetStatus(InventoryItem item)
+        {
+            if(!item.OnField) return "В Хранилище · неактивна";
+            bool powered=drawnBuild.PlanetRecipes.ContainsKey(item.InstanceId);
+            if(!PlanetRules.NeedsNeighbors(PlanetRules.Kind(item.Spec.Id))) return powered ? "Активна" : "Нужны звёзды";
+            if(!powered) return "Нужно питание · связка неактивна";
+            if(!drawnBuild.ActivePlanets.Contains(item.InstanceId)) return "Питание есть · связка неактивна";
+            if(drawnBuild.PlanetNeighbors.TryGetValue(item.InstanceId,out int id))
+                return "Связка активна · "+drawnById[id].Spec.Name;
+            if(drawnBuild.PlanetPairs.TryGetValue(item.InstanceId,out var pair))
+                return "Связка активна · "+drawnById[pair.First].Spec.Name+" и "+drawnById[pair.Second].Spec.Name;
+            return "Мост активен";
+        }
         string ItemDescription(InventoryItem item)
         {
-            if(!item.IsPlanet) return "Базовый вклад — "+item.Spec.Attribute+" +"+item.Spec.Power+".";
+            if(!item.IsPlanet) return "Базовый вклад — "+item.Spec.Attribute+" +"+item.Spec.Power+
+                ". За каждую питаемую планету остаётся 60%. Лучшая напрямую связанная звезда I / II / III / IV повышает эту долю до 70 / 80 / 90 / 100%.";
             string description=Session.Catalog.Star(item.Spec.Id)?.Description ?? "";
             if(Player && CombatDamage.TryPlanet(item.Spec,out var formula))
-                description+="\n· Сейчас: "+formula.Evaluate(Player.Stats).ToString(CombatDamage.DisplayFormat)+" HP за попадание (до защиты цели)";
+                description+="\n· Сейчас: "+formula.Evaluate(new CombatStats(VisualBuild)).ToString(CombatDamage.DisplayFormat)+" HP за попадание (до защиты цели)";
             return description;
         }
         static string TooltipSummary(string copy)
@@ -291,7 +312,7 @@ namespace Astral
             if(item.IsPlanet)
             {
                 var stars=drawnBuild.Links.Where(l=>l.B==item.InstanceId && drawnById.ContainsKey(l.A)).Select(l=>drawnById[l.A]).ToArray();
-                return (drawnBuild.ActivePlanets.Contains(item.InstanceId) ? "Активна" : "Нужны звёзды")+"\n"+PlanetRequirements(item.Spec,stars);
+                return PlanetStatus(item)+"\n"+PlanetRequirements(item.Spec,stars);
             }
             int used=drawnBuild.Links.Count(l=>l.A==item.InstanceId || l.B==item.InstanceId);
             var contribution=drawnBuild.StarContributions[item.InstanceId];
@@ -304,6 +325,7 @@ namespace Astral
         internal static string PlanetNeeds(ItemSpec spec)
         {
             var p=spec.Planet;if(spec.FieldExpansion>0 || p==null) return "Подключения не нужны";
+            if(p.DistinctAttributes) return "Для питания нужны звёзды разных атрибутов — "+p.TotalRequired;
             int[] required={p.GravisRequired,p.LuxRequired,p.ResonRequired,p.TotumRequired};
             var parts=new List<string>();int named=0;
             for(int i=0;i<4;i++) if(required[i]>0) { parts.Add("{"+(AttributeKind)i+"} "+required[i]);named+=required[i]; }

@@ -68,7 +68,9 @@ namespace Astral.Editor
             foreach(var item in board.Where(i=>i.OnField))
             {
                 var point=Point(item);float r=item.Radius*radius;Color before=GUI.color;GUI.color=catalog.Star(item.Spec.Id).Tint;
-                GUI.Box(new Rect(point.x-r,point.y-r,r*2,r*2),item.Spec.Name+(item.IsPlanet ? graph.ActivePlanets.Contains(item.InstanceId) ? "\nАктивна" : "\nНеактивна" : ""));GUI.color=before;
+                string state=!item.IsPlanet ? "" : graph.ActivePlanets.Contains(item.InstanceId) ? "\nАктивна" :
+                    graph.PlanetRecipes.ContainsKey(item.InstanceId) ? "\nНужна связка" : "\nНужно питание";
+                GUI.Box(new Rect(point.x-r,point.y-r,r*2,r*2),item.Spec.Name+state);GUI.color=before;
                 if(Event.current.type==EventType.MouseDown && Vector2.Distance(Event.current.mousePosition,point)<r) { selectedSlot=item.InstanceId;Event.current.Use(); }
             }
             if(Event.current.type==EventType.MouseDrag && selectedSlot>=0 && area.Contains(Event.current.mousePosition))

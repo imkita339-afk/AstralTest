@@ -24,14 +24,11 @@ namespace Astral
             (HammerSpec.Windup+HammerSpec.Recovery)/HammerLightMotion.CycleLength(HammerSpec.Windup,HammerSpec.Recovery);
         internal float AxeSweepRadius => HammerSpec.AxeRadius+MeleeReachPadding;
         public float HammerSpecialCost => GravihammerRules.Cost(HammerSpecialization.Value!=HammerBranch.Universal);
-        public CombatStats HammerStats
+        public CombatStats HammerStats => HammerStatsFor(Stats);
+        internal CombatStats HammerStatsFor(CombatStats stats)
         {
-            get
-            {
-                var stats=Stats;
-                if(RunDirector.Instance && RunDirector.Instance.AdminTraining.Value) stats.Gravis+=AdminHammerGravis.Value;
-                return stats;
-            }
+            if(RunDirector.Instance && RunDirector.Instance.AdminTraining.Value) stats.Gravis+=AdminHammerGravis.Value;
+            return stats;
         }
         public DamageFormula HammerSpecialFormula => HammerSpecialization.Value==HammerBranch.ChargedThrow ? CombatDamage.Boomerang : CombatDamage.HammerSpecial(HammerIsAxe);
         public DamageFormula HammerPassFormula => HammerSpecialFormula.Scaled(HammerTechnique.Value==HammerMastery.Ricochet ? 1 : .5f);

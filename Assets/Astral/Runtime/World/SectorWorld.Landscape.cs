@@ -149,7 +149,7 @@ namespace Astral
         // The red vertex channel controls shrub litter on the ground and the chance of a woody plant above it.
         internal static float ShrubDensity(Vector3 point) => Mathf.PerlinNoise(point.x*.04f+19,point.z*.04f+23);
 
-        void BuildLandscape()
+        IEnumerable<float> BuildLandscape()
         {
             landscapeEdges.Clear();
             float margin=siteRadii.Max()+4*RoomWidthScale;
@@ -197,11 +197,16 @@ namespace Astral
                 for(int i=1;i<points.Count-1;i++) triangles.AddRange(new[]{start,start+i,start+i+1});
             }
             var distanceField=new float[nx+1,nz+1];
-            for(int gx=0;gx<=nx;gx++) for(int gz=0;gz<=nz;gz++) distanceField[gx,gz]=LandscapeDistance(new Vector3(minX+gx*step,0,minZ+gz*step));
+            for(int gx=0;gx<=nx;gx++)
+            {
+                for(int gz=0;gz<=nz;gz++) distanceField[gx,gz]=LandscapeDistance(new Vector3(minX+gx*step,0,minZ+gz*step));
+                if(gx%4==0) yield return .18f*gx/nx;
+            }
             surfVertices.Clear();surfDistance.Clear();surfLight.Clear();surfTriangles.Clear();
             // Clip the surface to the continuous field so cliffs and shader veils share a smooth edge.
             for(int x=0;x<nx;x++) for(int z=0;z<nz;z++)
             {
+                if(z==0) yield return .18f+.65f*x/nx;
                 Vector3 a=new Vector3(minX+x*step,0,minZ+z*step);
                 var corners=new[]{a,a+Vector3.forward*step,a+new Vector3(step,0,step),a+Vector3.right*step};
                 var distances=new[]{distanceField[x,z],distanceField[x,z+1],distanceField[x+1,z+1],distanceField[x+1,z]};
@@ -228,6 +233,7 @@ namespace Astral
             mesh.SetVertices(vertices);mesh.SetTriangles(triangles,0);mesh.SetNormals(normals);mesh.SetTangents(tangents);mesh.SetUVs(0,uvs);mesh.SetColors(colors);mesh.RecalculateBounds();
             var go=new GameObject("Open biome terrain");go.transform.SetParent(generated,false);
             BuildSurf();
+            yield return .85f;
             var material=TerrainMaterialFor(primaryBiome ? primaryBiome : biome);
             terrainLive=material;
             if(!MixedBiomes)
@@ -236,7 +242,7 @@ namespace Astral
                 var single=go.AddComponent<MeshCollider>();single.sharedMesh=mesh;landscapeCollider=single;
                 go.AddComponent<FootstepSurface>().SetTerrain(primaryBiome ? primaryBiome.Id : biome.Id, triangles, colors);
                 zoneTerrain=new[]{material};SyncTerrainEffects();
-                return;
+                yield break;
             }
             // One physical surface; one visual subset per zone, overlapping only in the band.
             var collider=go.AddComponent<MeshCollider>();collider.sharedMesh=mesh;landscapeCollider=collider;
@@ -244,6 +250,7 @@ namespace Astral
             zoneTerrain=new Material[zoneBiomes.Length];
             for(int zone=0;zone<zoneBiomes.Length;zone++)
             {
+                yield return .88f+.12f*zone/zoneBiomes.Length;
                 var zoneMaterial=zone==0 ? material : TerrainMaterialFor(zoneBiomes[zone]);
                 if(zone!=0) TrackWorldMaterial(zoneMaterial);
                 if(zoneMaterial.HasProperty("_ZoneBlend")) { zoneMaterial.SetFloat("_ZoneBlend",1);zoneMaterial.SetColor("_ZoneSeam",Color.Lerp(zoneBiomes[zone].Accent,Color.white,.2f)); }

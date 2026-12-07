@@ -15,7 +15,8 @@ namespace Astral
         public Material ParticleMaterial;
         public string Address="127.0.0.1";
         public ushort Port=7777;
-        public string Status="Создайте экспедицию или подключитесь по IP.";
+        public string Status="";
+        static string returnStatus;
         public bool ReducedEffects { get; private set; }
         public int? RequestedSeed;
         public int ForcedBiome=-1;
@@ -27,10 +28,13 @@ namespace Astral
         public int Attempts => PlayerPrefs.GetInt("Astral.Attempts",0);
         public bool Connected => Manager && Manager.IsListening;
         internal static bool SimulationPaused => Instance && Instance.simulationPaused;
+        internal bool SoloRun => soloStarted;
 
         void Awake()
         {
             Instance=this;
+            Status=returnStatus ?? "";
+            returnStatus=null;
             var args=System.Environment.GetCommandLineArgs();
             for(int i=0;i+1<args.Length;i++)
             {
@@ -52,6 +56,8 @@ namespace Astral
             Manager.OnClientConnectedCallback+=OnConnect;
             Manager.OnClientDisconnectCallback+=OnDisconnect;
             gameObject.AddComponent<GameplayAudio>();
+            ExpeditionMusic.Ensure();
+            gameObject.AddComponent<AstralDiscordPresence>();
             if (!GetComponent<AstralHUD>()) gameObject.AddComponent<AstralHUD>();
         }
         void RegisterPrefab(GameObject prefab)
@@ -59,10 +65,6 @@ namespace Astral
             var prefabs=Manager.NetworkConfig.Prefabs;
             if(prefabs.Contains(prefab) || prefabs.NetworkPrefabsLists.Any(list=>list && list.Contains(prefab))) return;
             Manager.AddNetworkPrefab(prefab);
-        }
-        void Start()
-        {
-            if(SectorWorld.Instance && !Connected) SectorWorld.Instance.Generate(71334);
         }
         public void SetReducedEffects(bool value)
         {
@@ -74,7 +76,7 @@ namespace Astral
             response.CreatePlayerObject=response.Approved;
             var run=RunDirector.Instance;
             // Publish a grounded position even before the joining owner sends its first movement tick.
-            response.Position=run && run.IsSpawned && SectorWorld.Instance && SectorWorld.Instance.Layout!=null
+            response.Position=run && run.IsSpawned && !RunDirector.WaitingForFloor && SectorWorld.Instance && SectorWorld.Instance.Layout!=null
                 ? run.PlayerSpawnPosition(request.ClientNetworkId,1.5f)
                 : new Vector3((request.ClientNetworkId%4)*2,3,0);
             response.Rotation=Quaternion.identity;
@@ -154,6 +156,11 @@ namespace Astral
             Destroy(gameObject);
             await System.Threading.Tasks.Task.Yield();
             UnityEngine.SceneManagement.SceneManager.LoadScene(scene);
+        }
+        internal void LeaveWithStatus(string message)
+        {
+            returnStatus=message;
+            Leave();
         }
         void OnConnect(ulong id) => RefreshSimulationPause();
         void OnDisconnect(ulong id)

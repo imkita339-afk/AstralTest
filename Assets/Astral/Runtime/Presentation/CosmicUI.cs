@@ -10,9 +10,11 @@ namespace Astral
         public readonly Texture2D Fragment, ResourceShell, MapShell, Star, Disc, Planet, Shard, ShardOutline,FieldShell,Flow,ResourceCloud,DashedRing,Ring;
         // Item VFX: a ray-free soft halo, thin diffraction spikes and a feathered light ring.
         public readonly Texture2D Halo, Spikes, SoftRing;
+        public readonly Texture2D LinkedPlanets,OpenPlanetLink;
         Material livingMaterial,panelMaterial,connectionMaterial;
         readonly Dictionary<(Color,Color),Texture2D> connectionTextures=new Dictionary<(Color,Color),Texture2D>();
         readonly Texture2D artistField,artistAtlas,artistPlanet;
+        public readonly Texture2D RoomGlyphs;
         readonly Texture2D[] resourceFull=new Texture2D[2],resourceEmpty=new Texture2D[2],resourceMask=new Texture2D[2];
         readonly RenderTexture[] living=new RenderTexture[6];
         readonly float[,] fillHeights=new float[3,101];
@@ -32,6 +34,7 @@ namespace Astral
             kind==Core.AttributeKind.Totum ? new Rect(0,0,.5f,.5f) : new Rect(.5f,0,.5f,.5f);
         public CosmicUI()
         {
+            RoomGlyphs=Resources.Load<Texture2D>("Map/RoomGlyphs");
             artistField=Resources.Load<Texture2D>("UI/nebula-field-v2");artistAtlas=Resources.Load<Texture2D>("UI/nebula-atlas-v2");
             artistPlanet=Resources.Load<Texture2D>("UI/nebula-planet-v2");
             for(int i=0;i<2;i++)
@@ -43,6 +46,7 @@ namespace Astral
             }
             Fragment=artistField ? artistField : Cloud(768,640,false); ResourceShell=Cloud(512,192,false); MapShell=Cloud(320,320,true);
             Disc=Make(96,96,(x,y)=>new Color(1,1,1,1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.83f,1,Mathf.Sqrt(x*x+y*y)))));
+            LinkedPlanets=PlanetLinkMark(true);OpenPlanetLink=PlanetLinkMark(false);
             DashedRing=Make(256,256,(x,y)=>
             {
                 float radius=Mathf.Sqrt(x*x+y*y),phase=Mathf.Repeat(Mathf.Atan2(y,x)/(2*Mathf.PI)*24,1);
@@ -149,6 +153,26 @@ namespace Astral
             }
             RenderTexture.active=old;
         }
+        static Texture2D PlanetLinkMark(bool linked)
+        {
+            var shade=new Color(.055f,.04f,.10f);
+            var line=linked ? CosmicVisuals.Mint : new Color(.83f,.79f,.91f);
+            return Make(112,64,(x,y)=>
+            {
+                // Mirror one chevron into both halves. Closing its inner stroke joins the diamonds.
+                var p=new Vector2(Mathf.Abs(x)*2.8f,Mathf.Abs(y)*1.6f);
+                var corner=new Vector2(1,1);
+                var outerEdge=new Vector2(1,-1);
+                float t=Mathf.Clamp01(Vector2.Dot(p-corner,outerEdge)*.5f);
+                float distance=Vector2.Distance(p,corner+t*outerEdge);
+                if(linked) distance=Mathf.Min(distance,Vector2.Distance(p,corner*Mathf.Clamp01(Vector2.Dot(p,corner)*.5f)));
+                float stroke=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.14f,.22f,distance));
+                float backing=.83f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.78f,1,x*x+y*y)));
+                var color=Color.Lerp(shade,line,stroke);
+                color.a=Mathf.Lerp(backing,1,stroke);
+                return color;
+            });
+        }
         static Texture2D Make(int w,int h,Func<float,float,Color> pixel)
         {
             var texture=new Texture2D(w,h,TextureFormat.RGBA32,false){hideFlags=HideFlags.HideAndDontSave,wrapMode=TextureWrapMode.Clamp};
@@ -238,7 +262,7 @@ namespace Astral
         public void Dispose()
         {
             foreach(var texture in connectionTextures.Values) UnityEngine.Object.Destroy(texture);
-            foreach(var texture in new[]{Fragment,ResourceShell,MapShell,Star,Disc,Planet,Shard,ShardOutline,FieldShell,Flow,ResourceCloud,DashedRing,Ring,Halo,Spikes,SoftRing}) if(texture && texture!=artistField && texture!=artistAtlas && texture!=artistPlanet) UnityEngine.Object.Destroy(texture);
+            foreach(var texture in new[]{Fragment,ResourceShell,MapShell,Star,Disc,Planet,Shard,ShardOutline,FieldShell,Flow,ResourceCloud,DashedRing,Ring,Halo,Spikes,SoftRing,LinkedPlanets,OpenPlanetLink}) if(texture && texture!=artistField && texture!=artistAtlas && texture!=artistPlanet) UnityEngine.Object.Destroy(texture);
             foreach(var texture in living) if(texture) { texture.Release();UnityEngine.Object.Destroy(texture); }
             if(livingMaterial) UnityEngine.Object.Destroy(livingMaterial);
             if(panelMaterial) UnityEngine.Object.Destroy(panelMaterial);

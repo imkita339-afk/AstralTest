@@ -18,7 +18,7 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 1
-    Radius: 0.21
+    Radius: 0.189
     FieldExpansion: 0
     Planet:
       GravisRequired: 0
@@ -43,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.43, g: 0.77, b: 1, a: 1}
-  Description: "Попадание соседки готовит возврат Потока за следующую особую атаку. До 3 Потока, масштаб от {Lux}."
+  Description: "Общая питающая звезда с планетой, которая сама наносит урон, либо мост Pons. После её попадания есть 3 с на особую атаку, чтобы вернуть часть затрат Потока. До 3 Потока, масштаб от {Lux}."

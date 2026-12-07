@@ -18,7 +18,7 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 2
-    Radius: 0.22
+    Radius: 0.198
     FieldExpansion: 0
     Planet:
       GravisRequired: 0
@@ -43,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.52, g: 0.89, b: 0.98, a: 1}
-  Description: "Замедление соседки сильнее на 1,2 процентного пункта за {Reson}, максимум +10 п.п."
+  Description: "Общая питающая звезда с Луной, Марсом или Tylos, либо мост Pons. Замедление соседки сильнее на 1,2 процентного пункта за {Reson}, до +10 п.п. Итоговое замедление — до 30%."

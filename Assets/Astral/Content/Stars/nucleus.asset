@@ -18,7 +18,7 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 5
-    Radius: 0.35
+    Radius: 0.315
     FieldExpansion: 0
     Planet:
       GravisRequired: 0
@@ -43,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 1, g: 0.67, b: 0.26, a: 1}
-  Description: "Смертельный удар оставляет 50% максимума HP. Nucleus сразу превращается в случайную планету R1."
+  Description: "При смертельном ударе Nucleus расходуется и возвращает 50% максимума HP. На её месте появляется новая планета R1, если такие ещё остались."

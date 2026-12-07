@@ -14,11 +14,11 @@ static class FieldCases
         var items=new List<InventoryItem>{Mars(0),Star(1,.54f,0),Star(2,-.54f,0),Star(3,0,.54f,AttributeKind.Reson)};
         var build=FreeField.Evaluate(items);
         check(build.ActivePlanets.SequenceEqual(new[]{0}) && build.Links.Count==3,"Mars activates with two distinct Gravis and a third star");
-        check(Math.Abs(build[AttributeKind.Gravis]-8)<.001 && Math.Abs(build[AttributeKind.Reson]-4)<.001,"Each directly linked base-quality star retains forty percent of its power");
+        check(Math.Abs(build[AttributeKind.Gravis]-12)<.001 && Math.Abs(build[AttributeKind.Reson]-6)<.001,"Each unassisted feeder retains sixty percent of its power");
         check(Math.Abs(build.Fill-(float)Math.PI/4*(.36f*.36f+3*.18f*.18f)/FreeField.BaseArea)<.0001,"Fill uses physical area and includes large planets");
         items[3].OnField=false;build=FreeField.Evaluate(items,build);
         check(build.ActivePlanets.Count==0 && build[AttributeKind.Reson]==0 && build.Links.Count==2,"Storage immediately breaks contacts and extinguishes Mars");
-        check(Math.Abs(build[AttributeKind.Gravis]-8)<.001,"Incomplete planets still dim their connected stars");
+        check(Math.Abs(build[AttributeKind.Gravis]-12)<.001,"Incomplete planets still dim their connected stars");
         items[3].OnField=true;items[2].Spec.Attribute=AttributeKind.Lux;
         check(FreeField.Evaluate(items).ActivePlanets.Count==0,"Three contacts cannot replace the two-Gravis requirement");
         items[2].Spec.Attribute=AttributeKind.Gravis;items[3].Spec.Attribute=AttributeKind.Gravis;
@@ -27,7 +27,7 @@ static class FieldCases
         build=FreeField.Evaluate(shared);
         check(build.Links.Count==1 && build.Links[0].B==10,"Stable IDs break equal-distance ties within star capacity");
         shared[2].Spec.Ports=2;build=FreeField.Evaluate(shared);
-        check(build.Links.Count==2 && Math.Abs(build[AttributeKind.Gravis]-1.6f)<.001,"Two allocated planet links leave sixteen percent of a base-quality star's power");
+        check(build.Links.Count==2 && Math.Abs(build[AttributeKind.Gravis]-3.6f)<.001,"Two allocated planet links leave thirty-six percent without a stellar neighbor");
         shared[2].Spec.Ports=0;check(FreeField.Evaluate(shared).Links.Count==0,"Zero-capacity stars do not link");
         var loyal=new List<InventoryItem>{Mars(40,-.54f),Mars(41,.5f),Star(42,0,0,ports:1)};loyal[2].BoundPlanets.Add(40);
         check(FreeField.Evaluate(loyal).Links.Single().B==40,"An existing contact keeps its slot when another planet gets slightly closer");

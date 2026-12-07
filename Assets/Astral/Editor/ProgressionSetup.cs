@@ -27,7 +27,7 @@ namespace Astral.Editor
             void Planet(string id,string name,int rarity,Color tint,int gravis,int lux,int reson,int totum,int total,string description,float expansion=0)
             {
                 var asset=Asset<StarAsset>(Root+"/Stars/"+id+".asset");
-                asset.Spec=new ItemSpec{Id=id,Name=name,Kind=ItemKind.Planet,Rarity=rarity,Radius=expansion>0 ? .3f : .28f,Power=0,Ports=0,FieldExpansion=expansion,
+                asset.Spec=new ItemSpec{Id=id,Name=name,Kind=ItemKind.Planet,Rarity=rarity,Radius=expansion>0 ? .27f : .252f,Power=0,Ports=0,FieldExpansion=expansion,
                     Planet=new PlanetSpec{GravisRequired=gravis,LuxRequired=lux,ResonRequired=reson,TotumRequired=totum,TotalRequired=total}};
                 asset.Tint=tint;asset.Description=description;EditorUtility.SetDirty(asset);definitions.Add(asset);
             }

@@ -18,7 +18,7 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 2
-    Radius: 0.24
+    Radius: 0.216
     FieldExpansion: 0
     Planet:
       GravisRequired: 0
@@ -43,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.76, g: 0.59, b: 1, a: 1}
-  Description: "Две звезды разных атрибутов. Соединяет усилитель и получателя через разные звёзды."
+  Description: "Нужны две звезды разных атрибутов. Одна входит в рецепт усилителя с одной целью, другая — в рецепт подходящего получателя. Мост активен, когда усилитель выбрал этот путь."

@@ -75,9 +75,7 @@ namespace Astral
             foreach(var item in snapshot)
             {
                 var asset=Catalog.Star(item.Definition.ToString());if(!asset) continue;
-                var copy=new InventoryItem(item.Id,asset.Spec,new Cell(-1,-1)){X=item.X,Y=item.Y,OnField=item.OnField,Detached=item.Detached};
-                for(int i=0;i<System.Math.Min(6,(int)item.BondCount);i++) copy.BoundItems.Add(item.Bond(i));
-                board.Add(copy);
+                board.Add(item.Restore(asset.Spec));
             }
             inventoryPrediction.Acknowledge(sequence,revision,board,new InventoryDragState(id,(InventoryDragMode)mode,entered,overflowed));
         }

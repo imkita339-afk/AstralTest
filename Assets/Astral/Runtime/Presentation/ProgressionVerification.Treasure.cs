@@ -180,6 +180,105 @@ namespace Astral
             if(!solo) Signal(mode+"PlanetTaken");
             hud.SetBoardOpen(false);Screen.SetResolution(1440,900,FullScreenMode.Windowed);
         }
+        IEnumerator LootRules()
+        {
+            var world=SectorWorld.Instance;
+            player.ChooseStartingWeapon(WeaponForm.Twin);
+            yield return Until(()=>player.Evolution.Value==1);
+            player.ChooseTechnique(WeaponTechnique.Focus);
+            Check(!player.EvolutionPending && player.Evolution.Value==1,"the first upgrade waits for the floor boss");
+
+            var peer=RunDirector.Players.FirstOrDefault(p=>p!=player);
+            Position(player.gameObject,world.PlanetariumPosition+Vector3.right*2);
+            yield return Until(()=>run.IsCleared(world.RoomOfKind(RoomKind.Planetarium)));
+            player.Interact();yield return Until(()=>player.PendingReward.Value==1);
+            int first=player.RewardIndices[0];player.TakeReward(first);player.TakeReward(first);
+            Check(player.Inventory.Count==1 && player.PlanetariumClaimed.Value,"the orrery grants one planet for a double click");
+            hud.SetBoardOpen(false);
+
+            int end=world.Layout.End;
+            Position(player.gameObject,world.FindOpenPoint(end,world.Position(end),.55f));
+            yield return Until(()=>run.Phase.Value==RunPhase.Combat && run.ActiveRoom.Value==end);
+            var pack=AstralEnemy.Snapshot.Where(e=>e.IsSpawned && e.HomeZone.Value==end).ToArray();
+            Check(pack.Count(e=>e.Boss.Value)==1,"the final room of floor one spawns a real boss");
+            if(peer) peer.Health.Value=0;
+            foreach(var enemy in pack) enemy.TakeDamage(100000,player);
+            yield return Until(()=>run.BossDropReady.Value && run.FloorCleared && run.Phase.Value==RunPhase.Sanctuary);
+            Check(player.EvolutionPending && run.Sector.Value==1,"defeating the first boss opens evolution on floor one");
+            player.ChooseTechnique(WeaponTechnique.Focus);player.MasterWeapon();
+            Check(player.Evolution.Value==2 && !player.EvolutionPending,"the first choice advances exactly one tier");
+            void CheckBranch(WeaponForm form,Action advance)
+            {
+                player.Evolution.Value=0;player.ChooseStartingWeapon(form);advance();
+                Check(player.Evolution.Value==2 && !player.EvolutionPending,form+" can take its first branch after the floor-one boss");
+            }
+            CheckBranch(WeaponForm.Heavy,()=>player.ChooseHammerBranch(HammerBranch.Axe));
+            CheckBranch(WeaponForm.Imprint,()=>player.ChooseImprint(ImprintKind.Guardian));
+            CheckBranch(WeaponForm.Sword,player.AdvanceSword);
+            CheckBranch(WeaponForm.Bow,()=>player.ChooseBowStage(BowStage.Volley));
+            CheckBranch(WeaponForm.Bow,player.ChooseCarbine);
+            if(peer) Check(!peer.EvolutionPending && peer.Health.Value==0 && peer.Inventory.Count==0,
+                "a downed ally keeps a separate weapon choice and planet collection");
+
+            Position(player.gameObject,run.BossDropPosition.Value);yield return Until(()=>player.PendingReward.Value==1);
+            Check(player.RewardIndices.Length==5 && !player.RewardIndices.Contains(first),"the boss draft excludes the stored orrery planet");
+            var planets=Enumerable.Range(0,session.Catalog.Stars.Length).Where(i=>session.Catalog.Stars[i].Spec.Kind==ItemKind.Planet).ToArray();
+            var last=planets.Where(i=>i!=first).Take(2).ToArray();
+            foreach(int index in planets.Except(last).Where(i=>i!=first)) player.TryAdminGiveStar(index,1,-1,out _);
+            Check(player.RewardIndices.OrderBy(i=>i).SequenceEqual(last.OrderBy(i=>i)),"a changing collection leaves only two fresh offers in the open draft");
+            player.TakeReward(last[0]);player.TakeReward(last[0]);
+            int count=player.Inventory.Count;
+            player.ResetFloorEconomy();
+            Position(player.gameObject,world.PlanetariumPosition+Vector3.right*2);
+            player.Interact();yield return Until(()=>player.PendingReward.Value==1);
+            Check(player.RewardIndices.SequenceEqual(new[]{last[1]}),"the final missing planet is a one-card draft");
+            player.TakeReward(last[1]);player.TakeReward(last[1]);
+            Check(player.Inventory.Count==count+1 && player.PendingReward.Value==0 && player.BossRewardClaimed.Value && player.PlanetariumClaimed.Value,
+                "collecting the final planet retires both reward sources and releases their exit gate");
+
+            run.enabled=false;
+            foreach(var kind in new[]{RoomKind.Elite,RoomKind.Traps,RoomKind.Trial})
+            {
+                int room=-1;
+                int seed=Enumerable.Range(1,2000).First(candidate=>
+                {
+                    int floorSeed=TowerRoute.Seed(candidate,0,1,0);
+                    room=FloorLayout.GenerateOpen(floorSeed,session.Catalog.RoomCount).FirstOfKind(kind);
+                    return room>0 && StarProgression.ActivityStarCount(floorSeed,room)==1;
+                });
+                run.BeginRun(seed,0);run.Phase.Value=RunPhase.Sanctuary;
+                var party=RunDirector.Players;var before=party.Select(p=>p.Inventory.Count).ToArray();
+                if(kind==RoomKind.Traps)
+                {
+                    Position(player.gameObject,world.Traps.Chest);
+                    Check(run.OpenTrapChest(player) && !run.OpenTrapChest(player),"the trap chest can pay out once");
+                }
+                else if(kind==RoomKind.Elite)
+                {
+                    Position(player.gameObject,world.Position(room));
+                    Call(run,"StartElite",room,player,party);
+                    var elite=AstralEnemy.Snapshot.First(e=>e.NetworkObjectId==run.EliteEnemy.Value);
+                    elite.TakeDamage(100000,player);
+                    Call(run,"TrackKills",(object)party);Call(run,"TrackKills",(object)party);
+                }
+                else
+                {
+                    Position(player.gameObject,world.TrialPosition+Vector3.right*2);
+                    Check(run.BeginTrial(player),"the trial opens through the room station");
+                    Call(run,"OnRoomCleared",room,party);Call(run,"OnRoomCleared",room,party);
+                    var expired=run.Trial.Value;expired.Active=true;expired.Deadline=0;run.Trial.Value=expired;
+                    Call(run,"OnRoomCleared",room,party);
+                }
+                Check(party.Select((p,i)=>p.Inventory.Count==before[i]+1 && !p.Inventory.Last().IsPlanet).All(x=>x),
+                    kind+" on a seed without a bonus grants one personal star, including to a downed ally, without repeat payout");
+                yield return null;
+            }
+            var survivor=peer ? peer : player;
+            if(!peer) { survivor.Evolution.Value=1;survivor.Health.Value=0; }
+            run.Sector.Value=2;run.ClearedRooms.Value=1;run.Phase.Value=RunPhase.Sanctuary;survivor.Recover(.5f);
+            Check(survivor.EvolutionPending,"a revived ally can take the missed first upgrade before the next floor boss");
+        }
+
         IEnumerator TreasureNextFloor()
         {
             var world=SectorWorld.Instance;int revision=run.Floor.Value.Revision;
@@ -189,13 +288,17 @@ namespace Astral
                 if(enemy.IsSpawned) enemy.TakeDamage(100000,player);
             yield return Until(()=>run.Phase.Value==RunPhase.Sanctuary && run.BossDropReady.Value);
             int stars=player.Inventory.Count;
+            Check(player.EvolutionPending && run.Sector.Value==1,"the first boss opens the first weapon evolution");
             Position(player.gameObject,run.BossDropPosition.Value);
             yield return Until(()=>player.PendingReward.Value==1);
             var offers=player.RewardIndices;
-            Check(offers.Length==5 && offers.Distinct().Count()==5 && offers.All(i=>session.Catalog.Stars[i].Spec.Kind==ItemKind.Planet),"boss cube opens its five-planet draft");
+            Check(offers.Length==5 && offers.Distinct().Count()==5 && offers.All(i=>session.Catalog.Stars[i].Spec.Kind==ItemKind.Planet &&
+                player.Inventory.All(item=>item.Spec.Id!=session.Catalog.Stars[i].Spec.Id)),"boss cube offers five planets the player has not collected");
             player.TakeReward(offers[0]);player.TakeReward(offers[0]);
             yield return Until(()=>player.Inventory.Count==stars+1 && player.PendingReward.Value==0);
             hud.SetBoardOpen(false);
+            player.ChooseTechnique(WeaponTechnique.Focus);
+            yield return Until(()=>player.Evolution.Value==2 && !player.EvolutionPending);
             Position(player.gameObject,world.PortalPosition);player.Interact();
             yield return Until(()=>run.Floor.Value.Revision!=revision && run.Phase.Value==RunPhase.Sanctuary);
             Check(player.TreasureStars.Count==0 && !player.PlanetariumClaimed.Value && world.RoomOfKind(RoomKind.Planetarium)>=0,"the lift resets personal rewards and supplies a new planetarium");

@@ -48,6 +48,10 @@ namespace Astral
         public bool Chained => Chain>0;
         public int Dashes => KaraxCombos.Dashes(Phase,Series);
         public bool Window => Mode==KaraxMode.Rally || Mode==KaraxMode.Swing || Mode==KaraxMode.Dash || Mode==KaraxMode.Exposed || Mode==KaraxMode.Recover;
+
+        public float HealthAboveFloor(float health,float capacity) => health-Mathf.Max(1,capacity)*KaraxRules.Floor(Phase);
+        public bool CanTakeDamage(double now,float health,float capacity) =>
+            Phase>0 && Mode==KaraxMode.Exposed && now>=ModeAt && now<ExposedUntil && HealthAboveFloor(health,capacity)>0;
     }
 
     // A particle on the floor, flying to it, being drawn into a crystal, or held inside one.

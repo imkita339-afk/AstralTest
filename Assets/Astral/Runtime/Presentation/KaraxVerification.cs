@@ -69,6 +69,69 @@ namespace Astral
             cam.transform.position=SectorWorld.Instance.SurfacePoint(from+d*distance)+Vector3.up*height;cam.transform.LookAt(at+Vector3.up*1.6f);
         }
         KaraxMote[] Motes() { var list=new System.Collections.Generic.List<KaraxMote>();foreach(var m in boss.KaraxMotes) list.Add(m);return list.ToArray(); }
+        static bool InCamera(Renderer renderer,Camera cam,Plane[] frustum) =>
+            renderer && cam && cam.isActiveAndEnabled && renderer.gameObject.activeInHierarchy && renderer.enabled &&
+            !renderer.forceRenderingOff && renderer.isVisible && (cam.cullingMask & (1<<renderer.gameObject.layer))!=0 &&
+            GeometryUtility.TestPlanesAABB(frustum,renderer.bounds);
+        static string RenderState(Renderer renderer) => renderer ?
+            $"active={renderer.gameObject.activeInHierarchy}, enabled={renderer.enabled}, forceOff={renderer.forceRenderingOff}, visible={renderer.isVisible}, bounds={renderer.bounds}" : "missing";
+
+        IEnumerator CheckShell(bool closed)
+        {
+            if(!boss || !boss.IsSpawned) { Check(false,"Karax despawned before the shell check");yield break; }
+            var expected=S;
+            string when=" in act "+expected.Phase+" / "+expected.Mode;
+            if(player && Vector3.Distance(player.transform.position,boss.transform.position)>60)
+                Stand((expected.Center+boss.transform.position)*.5f);
+            var shader=Resources.Load<Shader>("Karax/KaraxCarapace");
+            var frustum=new Plane[6];
+            float deadline=Time.realtimeSinceStartup+5;
+            Camera framed=null;
+            SkinnedMeshRenderer body,shield;
+            while(true)
+            {
+                var cam=Camera.main;
+                if(cam && cam!=framed && boss)
+                {
+                    // The review disables OrbitCamera before teleporting the hero to the boss floor.
+                    Vector3 inward=expected.Center-boss.transform.position;inward.y=0;
+                    if(inward.sqrMagnitude<.01f) inward=-boss.transform.forward;
+                    FrameLow(boss.transform.position+inward.normalized*10,boss.transform.position,3,5);
+                    framed=cam;
+                }
+                yield return null;
+                bool live=boss && boss.IsSpawned;
+                var visual=live ? boss.GetComponent<KaraxVisual>() : null;
+                body=visual ? visual.ShellRenderer as SkinnedMeshRenderer : null;
+                shield=visual ? visual.ShieldRenderer : null;
+                var boundShader=shield && shield.sharedMaterial ? shield.sharedMaterial.shader : null;
+                bool sameMode=live && S.Phase==expected.Phase && S.Mode==expected.Mode;
+                if(cam) GeometryUtility.CalculateFrustumPlanes(cam,frustum);
+                float heroDistance=live && player ? Vector3.Distance(player.transform.position,boss.transform.position) : -1;
+                if(sameMode && boss.KaraxDamageOpen!=closed && heroDistance>=0 && heroDistance<=60 &&
+                    InCamera(body,cam,frustum) && shield && shader && shader.isSupported && boundShader==shader &&
+                    (closed ? InCamera(shield,cam,frustum) : !shield.enabled)) break;
+                if(!sameMode || Time.realtimeSinceStartup>=deadline)
+                {
+                    string state=live ? $"act {S.Phase} / {S.Mode}, client={boss.IsClient}, spawning={boss.Spawning}, damageOpen={boss.KaraxDamageOpen}" : "boss despawned";
+                    float cameraDistance=live && cam ? Vector3.Distance(cam.transform.position,boss.transform.position) : -1;
+                    string shaderState=shader ? $"{shader.name}, supported={shader.isSupported}" : "missing resource Karax/KaraxCarapace";
+                    string reason=sameMode ? "5 s timeout" : "encounter state changed before a visible frame";
+                    Check(false,$"{reason} waiting for visible body and shield {(closed ? "on" : "off")}{when} | {state} | hero={heroDistance:F1} m, camera={cameraDistance:F1} m | body [{RenderState(body)}] | shield [{RenderState(shield)}] | shader [{shaderState}], bound={(boundShader ? boundShader.name : "none")}");
+                    yield break;
+                }
+                Refill();
+            }
+            Check(shield.sharedMesh==body.sharedMesh,"protection follows the visible authored mesh"+when);
+            if(closed) Check(shield.sharedMaterial.GetFloat("_Motion")==(AstralSession.Instance.ReducedEffects ? 0 : 1),"shield motion follows the effects setting"+when);
+            for(int i=0;i<KaraxRules.Planets;i++)
+            {
+                Check((GameObject.Find("Karax projection "+i)!=null)==closed && (GameObject.Find("Karax light column "+i)!=null)==closed,
+                    "floor projection "+i+when);
+                Check(GameObject.Find("Karax planet "+KaraxArena.PlanetNames[i]),"airborne planet "+i+when);
+            }
+            Check((GameObject.Find("Karax orbit 0")!=null)==closed && (GameObject.Find("Karax orbit 1")!=null)==closed,"floor orbits"+when);
+        }
         AstralEnemy[] Summons(bool crystals=false) => AstralEnemy.Live.Where(e=>e && e.IsSpawned && e.Health.Value>0 && e.IsKaraxSummon && (crystals || e.Spec.Archetype!=EnemyArchetype.KaraxCrystal)).ToArray();
         void Give(KaraxRune rune,bool activator,int count=5) => player.KaraxLoad.Value=new KaraxCarry{Rune=rune,Count=activator ? 5 : count,Activator=activator}.Pack();
 
@@ -100,9 +163,13 @@ namespace Astral
             if(coop) { yield return Coop();yield break; }
             var session=AstralSession.Instance;
             session.Port=7853;session.Address="127.0.0.1:7853";session.RequestedSeed=5151;session.ForcedBiome=(int)BiomeId.StarCemetery;
+            int attempts=session.Attempts;
             session.StartSession(true);
+            PlayerPrefs.SetInt("Astral.Attempts",attempts);
             yield return Until(()=>AstralPlayer.Local && RunDirector.Instance && RunDirector.Instance.IsSpawned,"network startup");
             player=AstralPlayer.Local;player.enabled=false;
+            player.ChooseStartingWeapon(WeaponForm.Heavy);
+            yield return Until(()=>player.Evolution.Value>=1,"starting weapon equipped");
             var run=RunDirector.Instance;Camera.main.GetComponent<OrbitCamera>().enabled=false;
             var world=SectorWorld.Instance;
             yield return new WaitForSeconds(1);
@@ -129,8 +196,8 @@ namespace Astral
             Check(GameObject.Find("Karax arena") && GameObject.Find("Karax projection 0") && GameObject.Find("Karax planet "+KaraxArena.PlanetNames[4]),"planets and projections are drawn");
             float cap=boss.HealthCap.Value;
             Check(boss.TakeWeaponDamage(500,player)==0 && boss.Health.Value==cap,"the closed shell takes no damage");
+            yield return CheckShell(true);
             Overview();yield return Capture("01-arena.png");
-            FrameLow(boss.transform.position+boss.transform.forward*9,boss.transform.position,4,3);yield return Capture("01b-karax.png");
             Vector3 start=boss.transform.position;
 
             // Minions come; the first kill shows the melody and drops three particles.
@@ -188,6 +255,8 @@ namespace Astral
             // Scattering.
             boss.KaraxScatter(player);yield return Hold(.1f);
             Check(player.KaraxHeld.Empty,"G scatters the activator");
+            FrameLow(boss.transform.position+boss.transform.forward*9,boss.transform.position,4,3);
+            yield return Capture("01b-karax.png");
 
             if(!Environment.GetCommandLineArgs().Contains("-karax-short")) { yield return Acts();yield return Duel(); }
             boss.ReviewKaraxPhase(1);yield return Hold(.2f);
@@ -197,6 +266,7 @@ namespace Astral
             // Light the melody.
             yield return LightAll("06-lit.png");
             yield return Until(()=>S.Mode==KaraxMode.Rally,"the last planet opens the window",4);
+            yield return CheckShell(true);
             boss.ReviewQuiet(false);
             yield return Hold(.2f);
             Check(Summons(true).Length==0 && boss.KaraxMotes.Count==0,"the window sends the minions away");
@@ -205,11 +275,14 @@ namespace Astral
             for(int i=0;i<8;i++) if(S.IsLit(i)) { float d=Vector3.Distance(KaraxArena.Projection(S,i,Now),boss.transform.position);if(d<best) { best=d;bait=i; } }
             Stand(KaraxArena.Projection(S,bait,Now+KaraxArena.RallyTime));
             yield return Until(()=>S.Mode==KaraxMode.Swing,"the swing");
+            yield return CheckShell(true);
             yield return Hold(.6f);
             FrameLow(player.transform.position+(player.transform.position-boss.transform.position).normalized*2,boss.transform.position,6,4);yield return Capture("07-swing.png");
             Stand(player.transform.position+Vector3.Cross(Vector3.up,(S.DashTo-S.DashFrom).normalized)*(KaraxArena.DashHalfWidth+2));
             yield return Until(()=>S.Mode==KaraxMode.Dash,"the dash");
+            yield return CheckShell(true);
             yield return Until(()=>S.Mode==KaraxMode.Exposed,"the opening");
+            yield return CheckShell(false);
             Log("dash bait: planet "+bait+" at "+best.ToString("0.0")+" m, pulse "+S.Pulse);
             if(S.Pulse==2) Check(S.ExposedUntil-S.ModeAt>KaraxCombos.Open(1)+1,"a pulse makes the opening longer");
             yield return Hold(.6f);
@@ -220,6 +293,9 @@ namespace Astral
             Check(boss.TakeWeaponDamage(10,player)>0 && boss.Health.Value<before,"the open core takes damage");
             boss.TakeDamage(cap);
             Check(Mathf.Abs(boss.Health.Value-cap*.75f)<1,"phase 1 damage stops at 75%");
+            Check(!boss.KaraxDamageOpen && boss.TakeDamage(1)==0,"the phase floor closes the window on the same hit");
+            yield return Until(()=>S.Mode==KaraxMode.Closing,"closing after the phase floor",5);
+            yield return CheckShell(true);
             yield return Until(()=>S.Phase==2 && S.Mode==KaraxMode.Gather,"phase 2 begins",15);
             Check(S.Song.Count==2 && S.Song.Lit==0 && S.Revealed==0 && player.KaraxHeld.Empty,"phase 2: two planets, a new melody, carries reset");
 
@@ -230,6 +306,8 @@ namespace Astral
             yield return LightAll();
             yield return Until(()=>S.Mode==KaraxMode.Swing,"phase 2 window");
             Stand(boss.transform.position+boss.transform.right*14);
+            yield return Until(()=>S.Mode==KaraxMode.Recover,"recovery after the first timed opening",20);
+            yield return CheckShell(true);
             yield return Until(()=>S.Series==2 && S.Chain==1,"two dashes in a row in the last attack",60);
             yield return Until(()=>S.Mode==KaraxMode.Closing,"three attacks run out",60);
             yield return Until(()=>S.Mode==KaraxMode.Gather,"back to gathering",15);
@@ -237,6 +315,7 @@ namespace Astral
             Check(Mathf.Abs(boss.Health.Value-cap*.75f)<1,"damage dealt stays (none was dealt)");
             yield return LightAll();
             yield return Until(()=>S.Mode==KaraxMode.Exposed,"phase 2 opening",20);
+            yield return CheckShell(false);
             boss.TakeDamage(cap);
             Check(Mathf.Abs(boss.Health.Value-cap*.5f)<1,"phase 2 damage stops at 50%");
             yield return Until(()=>S.Phase==3 && S.Mode==KaraxMode.Gather,"phase 3 begins",15);
@@ -246,6 +325,7 @@ namespace Astral
             Overview();yield return Capture("09-phase3.png");
             yield return LightAll();
             yield return Until(()=>S.Mode==KaraxMode.Exposed,"phase 3 opening",20);
+            yield return CheckShell(false);
             boss.TakeDamage(cap);
             yield return Until(()=>S.Phase==4 && S.Mode==KaraxMode.Gather,"phase 4 begins",15);
             Check(S.Song.Count==4,"the last phase asks one hero for four planets");
@@ -259,6 +339,7 @@ namespace Astral
             yield return Until(()=>Now>beams[0].At+.1,"beams go live",5);
             Overview();yield return Capture("10-beams.png");
             yield return Until(()=>S.Mode==KaraxMode.Exposed,"phase 4 opening",12);
+            yield return CheckShell(false);
             Check(Beams().All(k=>Now>k.Until-.05),"beams are gone when the shell opens");
             yield return Until(()=>boss.KaraxStrikeList.Count>0,"open, he still strikes",4);
 
@@ -267,7 +348,11 @@ namespace Astral
             boss.TakeDamage(1e7f);
             yield return Until(()=>!boss || !boss.IsSpawned,"Karax dies");
             yield return null;
-            Check(GameObject.Find("Karax remains"),"his remains play out after despawn");
+            var remains=GameObject.Find("Karax remains");
+            Check(remains,"his remains play out after despawn");
+            var deathView=remains.GetComponent<KaraxVisual>();
+            var carapace=deathView ? deathView.ShieldRenderer : null;
+            Check(carapace && !carapace.enabled && !GameObject.Find("Karax planet marks"),"the death scene has no shield or floor projections / "+RenderState(carapace));
             Check(run.BossDropReady.Value,"boss reward appears");
             Vector3 inward=center-at;inward.y=0;inward=inward.sqrMagnitude>1 ? inward.normalized : Vector3.back;
             Vector3 eye=at+inward*13;

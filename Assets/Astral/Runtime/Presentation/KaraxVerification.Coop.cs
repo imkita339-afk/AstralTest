@@ -51,9 +51,13 @@ namespace Astral
         {
             var session=AstralSession.Instance;session.Port=7857;session.Address="127.0.0.1:7857";session.RequestedSeed=5151;session.ForcedBiome=(int)BiomeId.StarCemetery;
             if(client) yield return Until(()=>File.Exists(FileAt("ready.txt")),"host readiness");
+            int attempts=session.Attempts;
             session.StartSession(!client);
+            PlayerPrefs.SetInt("Astral.Attempts",attempts);
             yield return Until(()=>AstralPlayer.Local && RunDirector.Instance && RunDirector.Instance.IsSpawned,"network startup");
             player=AstralPlayer.Local;player.enabled=false;Camera.main.GetComponent<OrbitCamera>().enabled=false;
+            player.ChooseStartingWeapon(WeaponForm.Heavy);
+            yield return Until(()=>player.Evolution.Value>=1,"starting weapon equipped");
             if(client) { yield return Guest();yield break; }
             File.WriteAllText(FileAt("ready.txt"),"");
             yield return Until(()=>RunDirector.Players.Length==2,"the second hero joins");

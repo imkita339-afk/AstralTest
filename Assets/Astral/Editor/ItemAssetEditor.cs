@@ -1,4 +1,3 @@
-using Astral.Core;
 using UnityEditor;
 using UnityEngine;
 
@@ -16,9 +15,8 @@ namespace Astral.Editor
             else foreach(string name in new[]{"Attribute","Power","Ports","FieldExpansion"}) EditorGUILayout.PropertyField(spec.FindPropertyRelative(name));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("Tint"));EditorGUILayout.PropertyField(serializedObject.FindProperty("Description"));
             serializedObject.ApplyModifiedProperties();
-            var item=(StarAsset)target;
-            EditorGUILayout.HelpBox(planet ? "Планета работает только при выполненных требованиях текущими связями." :
-                $"Каждая прямая связь с планетой оставляет {StarProgression.RetainedPercentPerPlanet(item.Spec)}% от оставшегося вклада звезды.",MessageType.Info);
+            EditorGUILayout.HelpBox(planet ? "Для питания нужны звёзды из рецепта. Планетам-связкам также нужен подходящий сосед." :
+                "За каждую питаемую планету остаётся 60% вклада. Лучшая напрямую связанная звезда I / II / III / IV повышает эту долю до 70 / 80 / 90 / 100%.",MessageType.Info);
         }
     }
 }

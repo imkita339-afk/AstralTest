@@ -9,6 +9,7 @@
     <Compile Include="../Assets/Astral/Core/*.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="FieldCases.cs" />
+    <Compile Include="PlanetLinkCases.cs" />
     <Compile Include="ProgressionCases.cs" />
     <Compile Include="InventoryPolishCases.cs" />
     <Compile Include="BiomeZoneCases.cs" />

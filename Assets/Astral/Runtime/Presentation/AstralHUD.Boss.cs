@@ -63,7 +63,7 @@ namespace Astral
             var inner=new Rect(Mathf.Round(width*.5f-w*.5f),Mathf.Round(height-74),w,h);
             DrawIrritationStacks(boss,inner.center.x,inner.yMax+8,a);
             bool raging=!karaxBoss && s.Rage!=0;
-            bool stunned=karaxBoss ? k.Mode==KaraxMode.Exposed : s.Mode==CibariusMode.Sag || s.Mode==CibariusMode.Window;
+            bool stunned=karaxBoss ? boss.KaraxDamageOpen : s.Mode==CibariusMode.Sag || s.Mode==CibariusMode.Window;
             float pulse=Gentle ? .5f : .5f+.5f*Mathf.Sin(now*7);
             var old=GUI.color;
 

@@ -23,13 +23,15 @@ namespace Astral.Core
 
     public readonly struct StarContribution
     {
-        public readonly int PlanetLinks;
+        public readonly int PlanetLinks,StrongestNeighborRank;
+        public readonly bool GeminiProtected;
         public readonly double RetainedFraction,Points;
+        public bool Connected => PlanetLinks>0 || StrongestNeighborRank>0;
 
-        internal StarContribution(ItemSpec star,int planetLinks,bool full=false)
+        internal StarContribution(ItemSpec star,int planetLinks,int neighborRank,bool geminiProtected)
         {
-            PlanetLinks=planetLinks;
-            RetainedFraction=full ? 1 : Math.Pow(StarProgression.RetainedPercentPerPlanet(star)/100.0,planetLinks);
+            PlanetLinks=planetLinks;StrongestNeighborRank=neighborRank;GeminiProtected=geminiProtected;
+            RetainedFraction=geminiProtected ? 1 : Math.Pow(StarProgression.RetainedPercentPerPlanet(neighborRank)/100.0,planetLinks);
             Points=Math.Max(0,star.Power)*RetainedFraction;
         }
     }
@@ -208,29 +210,41 @@ namespace Astral.Core
             var stars=active.Where(i=>!i.IsPlanet).ToArray();
             var items=active.ToDictionary(i=>i.InstanceId);
             Connect(stars,planets,result.Links);
-            var planetIds=planets.Select(p=>p.InstanceId).ToHashSet();
-            var directPlanetLinks=result.Links.Where(link=>planetIds.Contains(link.B)).ToLookup(link=>link.A);
+            var directPlanetLinks=result.Links.Where(link=>items[link.B].IsPlanet).ToLookup(link=>link.A);
+            var neighborRanks=new Dictionary<int,int>();
+            foreach(var link in result.Links)
+            {
+                if(items[link.B].IsPlanet) continue;
+                RecordNeighbor(link.A,items[link.B]);RecordNeighbor(link.B,items[link.A]);
+            }
+            void RecordNeighbor(int star,InventoryItem neighbor)
+            {
+                neighborRanks.TryGetValue(star,out int previousRank);
+                int rank=StarProgression.Rank(neighbor.Spec);
+                neighborRanks[star]=Math.Max(previousRank,rank);
+            }
             float area=BaseArea+active.Sum(item=>Math.Max(0,item.Spec.FieldExpansion));
             foreach(var planet in planets)
             {
                 result.PlanetCharges[planet.InstanceId]=result.Links.Count(link=>link.B==planet.InstanceId);
                 var recipe=FindRecipe(planet,result.Links,items);
                 if(recipe==null && planet.Spec.FieldExpansion<=0) continue;
-                result.ActivePlanets.Add(planet.InstanceId);
                 result.PlanetRecipes.Add(planet.InstanceId,recipe ?? Array.Empty<int>());
                 area+=planet.Spec.Planet?.AreaExpansion ?? 0;
             }
+            PlanetRules.ResolveNeighbors(planets,items,result);
             var unpenalized=new HashSet<int>();
-            foreach(var planet in planets)
+            foreach(var entry in result.PlanetPairs)
             {
-                if(planet.Spec.Id!="gemini" || !PlanetRules.TryPair(planet,planets,result,items,_=>true,true,out var pair)) continue;
-                result.GeminiPairs.Add(planet.InstanceId,pair);
+                if(PlanetRules.Kind(items[entry.Key].Spec.Id)!=PlanetKind.Gemini) continue;
+                var pair=entry.Value;
                 if(directPlanetLinks[pair.FirstStar].Count()==2) unpenalized.Add(pair.FirstStar);
                 if(directPlanetLinks[pair.SecondStar].Count()==2) unpenalized.Add(pair.SecondStar);
             }
             foreach(var star in stars)
             {
-                var contribution=new StarContribution(star.Spec,directPlanetLinks[star.InstanceId].Count(),unpenalized.Contains(star.InstanceId));
+                neighborRanks.TryGetValue(star.InstanceId,out int neighborRank);
+                var contribution=new StarContribution(star.Spec,directPlanetLinks[star.InstanceId].Count(),neighborRank,unpenalized.Contains(star.InstanceId));
                 result.StarContributions.Add(star.InstanceId,contribution);
                 result.Attributes[(int)star.Spec.Attribute]+=(float)contribution.Points;
             }

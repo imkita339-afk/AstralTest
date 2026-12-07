@@ -32,9 +32,9 @@ static class ProgressionCases
         var planet=new ItemSpec{Id="earth",Kind=ItemKind.Planet,Power=0,Radius=.28f,Planet=new PlanetSpec{GravisRequired=1,LuxRequired=1,ResonRequired=1,TotumRequired=1,TotalRequired=4}};
         var linkedPowers=new[]
         {
-            (Star:one,Single:.4,Double:.16,Triple:.064),
-            (Star:two,Single:1.16,Double:.6728,Triple:.390224),
-            (Star:three,Single:1.89,Double:1.1907,Triple:.750141)
+            (Star:one,Single:.6,Double:.36,Triple:.216),
+            (Star:two,Single:1.2,Double:.72,Triple:.432),
+            (Star:three,Single:1.8,Double:1.08,Triple:.648)
         };
         foreach(var sample in linkedPowers)
         {
@@ -68,6 +68,10 @@ static class ProgressionCases
         var space=new ItemSpec{Id="spatium",Kind=ItemKind.Planet,Rarity=5,Radius=.3f,Power=0,FieldExpansion=.25f,Planet=new PlanetSpec{GravisRequired=0,TotalRequired=0}};
         var sp=new List<InventoryItem>{Item(0,space,0,0),Item(1,one,.42f,0)};var b=FreeField.Evaluate(sp);
         check(b.ActivePlanets.Contains(0) && b.Links.Count==0 && Math.Abs(b.SpaceBonus-.25f)<.0001f && b[AttributeKind.Gravis]==1,"Spatium is an autonomous planet that expands area without discounting stars");
+        RewardRules(check);
+    }
+    public static void RewardRules(Action<bool,string> check)
+    {
         var pool=new List<ItemSpec>();
         for(int a=0;a<4;a++) for(int tier=1;tier<=3;tier++) pool.Add(Spec((AttributeKind)a,tier));
         for(int i=0;i<9;i++) pool.Add(new ItemSpec{Id="planet"+i,Kind=ItemKind.Planet,Rarity=1+i%5});
@@ -77,6 +81,19 @@ static class ProgressionCases
             if(draft.Length!=5 || draft.Distinct().Count()!=5 || draft.Any(i=>pool[i].Kind!=kind)) throw new Exception("Invalid reward draft at seed "+seed);
         }
         check(true,"Six hundred reward drafts each contain five unique choices from the correct pool");
+        var owned=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var planets=pool.Where(p=>p.Kind==ItemKind.Planet).ToArray();
+        var catalog=pool.Concat(new[]{planets[0]}).ToArray();
+        for(int remaining=planets.Length;remaining>=0;remaining--)
+        {
+            var fresh=StarProgression.Draft(catalog,ItemKind.Planet,new Random(42),ownedPlanets:owned);
+            var ids=fresh.Select(i=>catalog[i].Id).ToArray();
+            if(ids.Length!=Math.Min(5,remaining) || ids.Distinct().Count()!=ids.Length || ids.Any(owned.Contains))
+                throw new Exception("Planet draft repeated a collection entry or did not shrink");
+            if(ids.Length>0) owned.Add(ids[0]);
+        }
+        check(owned.Count==planets.Length && StarProgression.Draft(catalog,ItemKind.Planet,new Random(42)).Length==5,
+            "Planet drafts exhaust one player's collection without starving another player's pool");
         var treasurePool=pool.Concat(new[]{new ItemSpec{Kind=ItemKind.Star,Power=1,Rarity=4},new ItemSpec{Kind=ItemKind.Star,Power=1,Rarity=0},
             new ItemSpec{Kind=ItemKind.Star,Power=4,Rarity=1},null}).ToArray();
         var treasureCounts=new int[4];var treasureQualities=new int[4];
@@ -95,8 +112,10 @@ static class ProgressionCases
         }
         check(treasureCounts[2]>=225 && treasureCounts[2]<=275 && treasureQualities[1]>treasureQualities[2] && treasureQualities[2]>treasureQualities[3] && treasureQualities[3]>0,
             "Personal treasure rolls give one star plus a 25% chance of a second, weighted across qualities I–III");
-        int bonus=Enumerable.Range(1,10000).Count(seed=>StarProgression.RoomBonusStar(seed,4));
-        check(bonus>4800 && bonus<5200,"Half of the seeded activity rewards give a bonus star");
+        var activityCounts=Enumerable.Range(1,10000).Select(seed=>StarProgression.ActivityStarCount(seed,4)).ToArray();
+        int bonus=activityCounts.Count(n=>n==2);
+        check(activityCounts.All(n=>n>=1 && n<=2) && bonus>4800 && bonus<5200,
+            "Every successful star activity awards at least one star and half the seeded rewards award two");
         var weighted=Enumerable.Range(1,5).Select(r=>new ItemSpec{Rarity=r}).ToArray();var counts=new int[5];
         for(int seed=0;seed<10000;seed++) counts[StarProgression.Draft(weighted,ItemKind.Star,new Random(seed),1)[0]]++;
         check(counts[0]>counts[1] && counts[1]>counts[2] && counts[2]>counts[3] && counts[3]>counts[4],"Increasing rarity lowers the measured drop chance across ten thousand seeded draws");

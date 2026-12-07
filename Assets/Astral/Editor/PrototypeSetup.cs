@@ -68,7 +68,7 @@ namespace Astral.Editor
             var scenes=EditorBuildSettings.scenes.ToList();
             if(!scenes.Any(s=>s.path==ScenePath)) { scenes.Insert(0,new EditorBuildSettingsScene(ScenePath,true)); EditorBuildSettings.scenes=scenes.ToArray(); }
             PlayerSettings.productName="Astral"; PlayerSettings.companyName="Astral Studio";
-            PlayerSettings.defaultScreenWidth=1440; PlayerSettings.defaultScreenHeight=900;
+            PlayerSettings.defaultScreenWidth=1920; PlayerSettings.defaultScreenHeight=1080;
             PlayerSettings.runInBackground=true;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone,ScriptingImplementation.Mono2x);
             AssetDatabase.SaveAssets();
@@ -123,7 +123,7 @@ namespace Astral.Editor
             if(!catalog.Star("mars"))
             {
                 var mars=Asset<StarAsset>(Root+"/Stars/mars.asset");
-                mars.Spec=new ItemSpec{Id="mars",Name="Марс",Kind=ItemKind.Planet,Rarity=2,Radius=.36f,Power=0,Ports=0,Planet=new PlanetSpec()};
+                mars.Spec=new ItemSpec{Id="mars",Name="Марс",Kind=ItemKind.Planet,Rarity=2,Radius=.324f,Power=0,Ports=0,Planet=new PlanetSpec()};
                 mars.Tint=new Color(1,.38f,.18f);mars.Description="2 Gravis + 1 любая звезда. Через 1 с после рывка копья бьют у точки старта и замедляют врагов. Gravis усиливает удар.";
                 catalog.Stars=catalog.Stars.Concat(new[]{mars}).ToArray();EditorUtility.SetDirty(mars);EditorUtility.SetDirty(catalog);
             }

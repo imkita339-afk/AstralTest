@@ -23,12 +23,19 @@ namespace Astral
         public bool AltarOfferUsed(AltarOffer offer) => (AltarUsed.Value&(1<<(int)offer))!=0;
         public bool CanAffordBlood => Health.Value>MaxHealth*DustEconomy.AltarBloodShare+1;
 
-        internal void ResetRunEconomy() { if(IsServer) Dust.Value=0; }
+        internal void ResetRunEconomy()
+        {
+            if(!IsServer) return;
+            Dust.Value=0;rewardSerial=0;
+            acquiredPlanets.Clear();
+            foreach(var item in Inventory) if(item.IsPlanet) acquiredPlanets.Add(item.Spec.Id);
+        }
         internal void ResetFloorEconomy()
         {
             if(!IsServer) return;
             MerchantBought.Value=0;AltarUsed.Value=0;Blessed.Value=false;blessingBank=0;
             PlanetariumClaimed.Value=false;PendingReward.Value=0;Offers.Value=default;
+            RefreshPlanetRewardAvailability();
         }
         internal void AddDust(int amount) { if(IsServer && amount>0) Dust.Value+=amount; }
 
@@ -39,6 +46,12 @@ namespace Astral
             var rng=new System.Random(TowerRoute.Seed(RunDirector.Instance.Floor.Value.TopologySeed,salt,(int)OwnerClientId,22+rewardSerial++));
             int index=DustEconomy.RollRewardStar(StarSpecs,rng,maxRank);
             if(index>=0) StoreReward(index);
+        }
+
+        internal void GrantActivityStars(int room,int maxRank,int salt)
+        {
+            int count=StarProgression.ActivityStarCount(RunDirector.Instance.Floor.Value.TopologySeed,room);
+            for(int i=0;i<count;i++) GrantRewardStar(maxRank,salt);
         }
 
         internal void TickBlessing(float dt)

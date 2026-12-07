@@ -43,9 +43,8 @@ namespace Astral
             InlineText(new Rect(0,y+26,238,textHeight),detail,small);
             y+=textHeight+36;
             if(tier>=3) return;
-            var run=RunDirector.Instance;
-            if(run.Phase.Value!=RunPhase.Sanctuary || !run.FloorCleared || run.Sector.Value<tier+1)
-            { Text(0,y,238,60,"Ступень "+Roman(tier+1)+" откроется после зачистки следующего этажа.",small);return; }
+            if(!Player.EvolutionPending)
+            { Text(0,y,238,60,tier==1 ? "Ступень II откроется после победы над боссом первого этажа." : "Ступень III откроется после зачистки третьего этажа.",small);return; }
             foreach(BowStage next in System.Enum.GetValues(typeof(BowStage)))
             {
                 if(BowRules.Tier(next)!=tier+1 || BowRules.Parent(next)!=stage) continue;

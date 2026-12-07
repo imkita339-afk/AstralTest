@@ -53,7 +53,7 @@ namespace Astral.Core
         public List<int> BoundItems => BoundPlanets;
         public bool Equipped => OnField;
         public bool IsPlanet => Spec.Kind==ItemKind.Planet;
-        public float Radius => Spec.Radius>0 ? Spec.Radius : IsPlanet ? .36f : .18f;
+        public float Radius => Spec.Radius>0 ? Spec.Radius : IsPlanet ? .324f : .18f;
         public InventoryItem Clone() => new InventoryItem(InstanceId,Spec,Cell){X=X,Y=Y,OnField=OnField,Detached=Detached,BoundPlanets=new List<int>(BoundPlanets)};
         public InventoryItem(int id, ItemSpec spec, Cell cell) { InstanceId = id; Spec = spec; Cell = cell; OnField=cell.X>=0 && cell.Y>=0; X=(cell.X-3)*.38f;Y=(cell.Y-3)*.38f; }
     }
@@ -79,7 +79,9 @@ namespace Astral.Core
     public sealed class GraphResult
     {
         public readonly Dictionary<int,int[]> PlanetRecipes=new Dictionary<int,int[]>();
-        public readonly Dictionary<int,PlanetPair> GeminiPairs=new Dictionary<int,PlanetPair>();
+        // Recipes describe power. A neighbour ability becomes active only when it has a usable route.
+        public readonly Dictionary<int,PlanetPair> PlanetPairs=new Dictionary<int,PlanetPair>();
+        public readonly Dictionary<int,int> PlanetNeighbors=new Dictionary<int,int>();
         public readonly List<StarLink> Links = new List<StarLink>();
         public readonly List<string> Harmonies = new List<string>();
         public readonly float[] Attributes = new float[4];

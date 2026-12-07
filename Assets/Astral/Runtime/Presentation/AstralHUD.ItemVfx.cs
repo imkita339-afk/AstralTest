@@ -43,7 +43,7 @@ namespace Astral
         }
 
         // Behind the item: a ray-free halo that breathes with the item's own phase.
-        void DrawItemAura(Vector2 p,InventoryItem item,float radius,bool onBoard,float corona)
+        void DrawItemAura(Vector2 p,InventoryItem item,float radius,bool onBoard,float corona,float linkPulse)
         {
             if(Event.current.type!=EventType.Repaint) return;
             Color tint=StarColor(item);
@@ -69,8 +69,20 @@ namespace Astral
             }
             int quality=Mathf.Clamp(Mathf.RoundToInt(item.Spec.Power),1,3);
             Color glow=Color.Lerp(tint,Color.white,.15f);
-            glow.a=(onBoard ? .16f : .22f)+.04f*quality+.04f*breath;
-            HaloAt(p,radius*(onBoard ? 2.7f : 3.4f)*corona,glow);
+            glow.a=(onBoard ? .16f : .22f)+.04f*quality+.14f*linkPulse;
+            HaloAt(p,radius*(onBoard ? 2.7f+.55f*linkPulse : 3.4f)*corona,glow);
+        }
+
+        void DrawNeighborMark(Vector2 center,float radius,bool active,float opacity)
+        {
+            if(Event.current.type!=EventType.Repaint || opacity<=0) return;
+            float unit=Mathf.Clamp(radius*.18f,4,9);
+            var p=new Vector2(center.x,center.y+radius*.59f);
+            var before=GUI.color;
+            GUI.color*=new Color(1,1,1,opacity);
+            var rect=new Rect(p.x-2.8f*unit,p.y-1.6f*unit,5.6f*unit,3.2f*unit);
+            GUI.DrawTexture(rect,active ? art.LinkedPlanets : art.OpenPlanetLink);
+            GUI.color=before;
         }
 
         // In front: diffraction spikes with rare twinkles for stars, a lit rim for planets.

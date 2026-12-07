@@ -27,7 +27,7 @@ namespace Astral
         sealed class Ripple { public LineRenderer Line;public Vector3 At;public float Born,Radius,Life;public Color Color; }
 
         readonly KaraxVisual owner;
-        readonly GameObject root;
+        readonly GameObject root,planetMarks;
         readonly PlanetView[] planets=new PlanetView[8];
         readonly LineRenderer[] orbits=new LineRenderer[2];
         readonly Material orbitMaterial;
@@ -45,11 +45,13 @@ namespace Astral
             LoadShaders();
             root=new GameObject("Karax arena");
             if(SectorWorld.Instance && SectorWorld.Instance.EffectsRoot) root.transform.SetParent(SectorWorld.Instance.EffectsRoot,false);
+            planetMarks=new GameObject("Karax planet marks");
+            planetMarks.transform.SetParent(root.transform,false);
             for(int i=0;i<8;i++) planets[i]=MakePlanet(i);
             orbitMaterial=Star(8,new Color(1f,.76f,.38f,.5f));orbitMaterial.SetFloat(LengthId,1000);
             for(int i=0;i<2;i++)
             {
-                var l=new GameObject("Karax orbit "+i).AddComponent<LineRenderer>();l.transform.SetParent(root.transform,false);
+                var l=new GameObject("Karax orbit "+i).AddComponent<LineRenderer>();l.transform.SetParent(planetMarks.transform,false);
                 l.useWorldSpace=true;l.loop=true;l.sharedMaterial=orbitMaterial;l.textureMode=LineTextureMode.Tile;l.positionCount=0;
                 l.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;l.receiveShadows=false;
                 orbits[i]=l;
@@ -159,11 +161,11 @@ namespace Astral
                 view.Ring=go.transform;
             }
             view.ProjectionMaterial=GroundMaterial(KaraxArena.PlanetColors[i],Color.white,0,.6f);view.ProjectionMaterial.SetFloat("_Body",.8f);
-            view.Projection=Quad("Karax projection "+i,root.transform,view.ProjectionMaterial).transform;
+            view.Projection=Quad("Karax projection "+i,planetMarks.transform,view.ProjectionMaterial).transform;
             view.Projection.localScale=Vector3.one*KaraxArena.ProjectionRadius;
             view.ColumnMaterial=Star(8,KaraxArena.PlanetColors[i]);view.ColumnMaterial.SetFloat(LengthId,1000);
             view.Column=new GameObject("Karax light column "+i).AddComponent<LineRenderer>();
-            view.Column.transform.SetParent(root.transform,false);view.Column.useWorldSpace=true;view.Column.sharedMaterial=view.ColumnMaterial;
+            view.Column.transform.SetParent(planetMarks.transform,false);view.Column.useWorldSpace=true;view.Column.sharedMaterial=view.ColumnMaterial;
             view.Column.positionCount=2;view.Column.textureMode=LineTextureMode.Tile;view.Column.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;view.Column.enabled=false;
             return view;
         }
@@ -246,13 +248,21 @@ namespace Astral
         public Vector3 PlanetPosition(int i) => planets[i]!=null && planets[i].Body ? planets[i].Body.position : root.transform.position;
 
         // ------------------------------------------------------------------ per frame
+        internal void SetVisible(bool visible)
+        {
+            if(root && root.activeSelf!=visible) root.SetActive(visible);
+        }
+
         public void Draw(AstralEnemy enemy,in KaraxState s,double now,float dt,AudioSource melody)
         {
             if(!root || s.Phase==0) return;
+            SetVisible(true);
+            bool showPlanetMarks=!enemy || !enemy.KaraxDamageOpen;
+            if(planetMarks.activeSelf!=showPlanetMarks) planetMarks.SetActive(showPlanetMarks);
             var cam=Camera.main;
             Vector3 core=enemy ? enemy.transform.position+Vector3.up*KaraxArena.BodyHeight : s.Center;
             // Orbits on the floor.
-            for(int r=0;r<2;r++)
+            for(int r=0;showPlanetMarks && r<orbits.Length;r++)
             {
                 var l=orbits[r];
                 float radius=KaraxArena.OrbitRadius(s,r==0 ? 0 : 4)-.45f*Mathf.Sin((r==0 ? 0 : 4)*1.7f+s.Spin);
@@ -276,7 +286,7 @@ namespace Astral
                 {
                     p.NoteAt=noteAt;
                     if(melody) melody.PlayOneShot(KaraxAudio.Note(i),.85f);
-                    KaraxMusic.Duck=1;
+                    ExpeditionMusic.DuckKarax();
                 }
                 if(flash>.05f) melodyActive=true;
                 bool lit=s.IsLit(i);
@@ -284,6 +294,7 @@ namespace Astral
                 float glow=(lit ? .34f+.06f*Mathf.Sin(Time.time*2.2f+i) : 0)+flash*1.65f+p.LitFlash*.8f+p.Pulse*.9f;
                 p.Material.SetFloat(GlowId,glow);p.Material.SetVector(SunId,s.Center+Vector3.up*40+(core-s.Center)*.3f);p.Material.SetFloat(AlphaId,fade);
                 if(p.RingMaterial) { p.RingMaterial.SetFloat(GlowId,glow);p.RingMaterial.SetFloat(AlphaId,fade); }
+                if(!showPlanetMarks) continue;
                 // Projection: under the planet, on the floor, with its rune.
                 Vector3 floor=KaraxArena.Projection(s,i,now);
                 var normal=SectorWorld.Instance ? SectorWorld.Instance.SurfaceNormal(floor) : Vector3.up;
@@ -311,7 +322,7 @@ namespace Astral
                     c.a=Mathf.Clamp01(column)*fade;p.ColumnMaterial.SetColor(TintId,c);
                 }
             }
-            if(melodyActive) KaraxMusic.Duck=Mathf.Max(KaraxMusic.Duck,.7f);
+            if(melodyActive) ExpeditionMusic.DuckKarax(.7f);
             DrawStrikes(enemy,s,now,dt,core);
             DrawMotes(enemy,now,cam);
             DrawRipples();
@@ -387,24 +398,24 @@ namespace Astral
         }
 
         // ------------------------------------------------------------------ one-shots
-        public void LitFlash(int planet) { if(planet>=0 && planet<8) { planets[planet].LitFlash=1.4f;Ring(planets[planet].Projection.position,KaraxArena.ProjectionRadius*2.4f,KaraxArena.PlanetColors[planet],.8f); } }
+        public void LitFlash(int planet) { if(planet>=0 && planet<8) { planets[planet].LitFlash=1.4f;Ring(planets[planet].Projection.position,KaraxArena.ProjectionRadius*2.4f,KaraxArena.PlanetColors[planet],.8f,planetMarks.transform); } }
         public void PulseFlash(int planet)
         {
             if(planet<0 || planet>=8) return;
             planets[planet].Pulse=1.5f;
-            Ring(planets[planet].Projection.position,6,Color.Lerp(KaraxArena.PlanetColors[planet],Color.white,.5f),.9f);
+            Ring(planets[planet].Projection.position,6,Color.Lerp(KaraxArena.PlanetColors[planet],Color.white,.5f),.9f,planetMarks.transform);
             Sparks(planets[planet].Body.position,KaraxArena.PlanetColors[planet],40);
         }
         public void Wrong(int planet)
         {
             if(planet<0 || planet>=8) return;
             planets[planet].Wrong=1;
-            Ring(planets[planet].Projection.position,KaraxArena.WrongWaveRadius,new Color(1,.35f,.3f),.5f);
+            Ring(planets[planet].Projection.position,KaraxArena.WrongWaveRadius,new Color(1,.35f,.3f),.5f,planetMarks.transform);
         }
-        void Ring(Vector3 at,float radius,Color color,float life)
+        void Ring(Vector3 at,float radius,Color color,float life,Transform parent=null)
         {
             var l=new GameObject("Karax ripple").AddComponent<LineRenderer>();
-            l.transform.SetParent(root.transform,false);l.useWorldSpace=true;l.loop=true;l.sharedMaterial=rippleMaterial;l.positionCount=48;
+            l.transform.SetParent(parent ? parent : root.transform,false);l.useWorldSpace=true;l.loop=true;l.sharedMaterial=rippleMaterial;l.positionCount=48;
             l.startColor=l.endColor=color;l.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             ripples.Add(new Ripple{Line=l,At=at,Born=Time.time,Radius=radius,Life=life,Color=color});
         }
@@ -443,6 +454,8 @@ namespace Astral
         // His death: nobody carries anything any more and the floor marks stop.
         public void Freeze()
         {
+            SetVisible(true);
+            planetMarks.SetActive(false);
             foreach(var g in glyphs) if(g) g.gameObject.SetActive(false);
             if(motes) motes.SetParticles(buffer,0);
             ClearStrikes();

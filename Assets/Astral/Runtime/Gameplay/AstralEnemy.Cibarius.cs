@@ -66,7 +66,6 @@ namespace Astral
             controller.height=7;controller.radius=1.1f;controller.center=Vector3.up*3.5f;controller.stepOffset=.3f;
             if(!cibariusVisual) cibariusVisual=gameObject.AddComponent<CibariusVisual>();
             cibariusVisual.Bind(this);
-            if(IsClient) CibariusMusic.Ensure();
             return true;
         }
 

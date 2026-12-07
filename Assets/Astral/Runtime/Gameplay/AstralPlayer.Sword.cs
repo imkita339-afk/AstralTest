@@ -44,7 +44,7 @@ namespace Astral
             {
                 var run=RunDirector.Instance;
                 if(!HasSword || Health.Value<=0 || !run || run.Phase.Value!=RunPhase.Sanctuary) return false;
-                if(Evolution.Value==1) return run.Sector.Value>1 || run.FloorCleared;
+                if(Evolution.Value==1) return FirstWeaponUpgradeReady(run);
                 if(Evolution.Value!=2 || run.Sector.Value<2) return false;
                 if(run.Sector.Value>2 || run.FloorCleared) return true;
                 var rooms=SectorWorld.Instance.Layout.Rooms;

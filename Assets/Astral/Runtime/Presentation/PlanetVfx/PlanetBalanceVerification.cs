@@ -239,15 +239,25 @@ namespace Astral
             Application.targetFrameRate=60;
             while(!Application.isBatchMode && !UnityEngine.Rendering.SplashScreen.isFinished) yield return null;
             session=AstralSession.Instance;
-            session.Port=7904;session.Address="127.0.0.1:7904";session.RequestedSeed=71334;session.ForcedBiome=0;
+            session.Port=7904;session.RequestedSeed=71334;session.ForcedBiome=0;
             bool peer=mode=="peer";
-            if(peer) yield return Until(()=>Signaled("host-listening"),70,"the host");
+            string portFile=Path.Combine(output,"host-port.txt");
+            if(peer)
+            {
+                yield return Until(()=>Signaled("host-listening"),70,"the host");
+                session.Address="127.0.0.1:"+File.ReadAllText(portFile).Trim();
+            }
             int attempts=session.Attempts;
             session.StartSession(!peer);
             PlayerPrefs.SetInt("Astral.Attempts",attempts);
-            if(!peer) Signal("host-listening");
-            yield return Until(()=>AstralPlayer.Local && RunDirector.Instance && RunDirector.Instance.Phase.Value==RunPhase.Sanctuary);
+            if(!peer)
+            {
+                File.WriteAllText(portFile,session.Port.ToString());
+                Signal("host-listening");
+            }
+            yield return Until(()=>AstralPlayer.Local && RunDirector.Instance && RunDirector.Instance.IsSpawned && RunDirector.Instance.Phase.Value==RunPhase.Sanctuary);
             run=RunDirector.Instance;hero=AstralPlayer.Local;
+            Check(session.Manager.IsHost==!peer,"Expected network role on UDP "+session.Port+", owner "+hero.OwnerClientId);
             if(peer) { Signal("peer-spawned");yield return Peer();yield break; }
             if(paired) yield return Until(()=>RunDirector.Players.Length==2 && Signaled("peer-spawned"),35,"the peer spawn");
             run.enabled=false;
@@ -259,6 +269,18 @@ namespace Astral
             CheckLinks();
 
             var near=Target(0,2.4f);var far=Target(0,4.1f);
+            if(paired)
+            {
+                var circuit=Recipe("celeria","pulse","lumen");
+                var feed=circuit[2];
+                var origin=new Vector2(feed.X,feed.Y);var outward=origin.normalized;
+                var receiver=Item("neptune",30,origin+outward*(feed.Radius+session.Catalog.Star("neptune").Spec.Radius));
+                var neighbor=Item("anchor_1",31,origin+new Vector2(-outward.y,outward.x)*(feed.Radius+session.Catalog.Star("anchor_1").Spec.Radius));
+                circuit.Add(receiver);circuit.Add(neighbor);Equip(circuit);
+                yield return Until(()=>Signaled("peer-link-active"),25,"the active remote link");
+                hero.MoveItem(receiver.InstanceId,0,0,false);hero.Items.SetDirty(true);
+                yield return Until(()=>Signaled("peer-link-stored"),25,"the stored remote receiver");
+            }
             Equip(Recipe("ferrum","anchor","lumen"));
             if(paired) yield return Until(()=>Signaled("peer-equipped"),20,"the peer inventory");
             yield return Wait(.18f);
@@ -310,7 +332,8 @@ namespace Astral
 
             RemoveTargets();
             var pieces=Recipe("methuselah","shell","shell","shell","lumen","lumen");
-            Vector2 link=new Vector2(pieces[1].X,pieces[1].Y).normalized*.79f;
+            Vector2 feeder=new Vector2(pieces[1].X,pieces[1].Y);
+            Vector2 link=feeder+feeder.normalized*(pieces[1].Radius+session.Catalog.Star("anchor_2").Spec.Radius);
             pieces.Add(Item("anchor_2",31,link));
             Equip(pieces);
             Target(0,4,true);
@@ -324,6 +347,19 @@ namespace Astral
         IEnumerator Peer()
         {
             AstralPlayer remote=null;
+            bool LinkSnapshot(bool active)
+            {
+                remote=RunDirector.Players.FirstOrDefault(player=>player!=hero);
+                if(!remote || !remote.Build.PlanetRecipes.ContainsKey(10) ||
+                    !remote.Build.StarContributions.TryGetValue(21,out var feed)) return false;
+                return remote.Inventory.Any(item=>item.Spec.Id=="neptune" && item.OnField==active) &&
+                    remote.Build.PlanetNeighbors.ContainsKey(10)==active && remote.Build.ActivePlanets.Contains(10)==active &&
+                    feed.StrongestNeighborRank==2 && Math.Abs(feed.Points-(active ? .64 : .8))<.000001;
+            }
+            yield return Until(()=>LinkSnapshot(true),60,"Celeria, Neptune and the shared Lux star on the host");
+            Check(LinkSnapshot(true),"Peer sees a working neighbor route and two 80% penalties");Signal("peer-link-active");
+            yield return Until(()=>LinkSnapshot(false),25,"host storage and a full inventory snapshot");
+            Check(LinkSnapshot(false),"Peer sees powered-only Celeria and a single 80% penalty after storage");Signal("peer-link-stored");
             yield return Until(()=> (remote=RunDirector.Players.FirstOrDefault(player=>player!=hero)) &&
                 remote.Inventory.Any(item=>item.Spec.Id=="ferrum" && remote.Build.ActivePlanets.Contains(item.InstanceId)),60,"Ferrum on the other player");
             Check(remote.Inventory.Any(item=>item.Spec.Id=="ferrum"),"Peer resolves the new catalog item and its activation from network inventory");
@@ -345,8 +381,10 @@ namespace Astral
                 for(int i=0;i<ids.Length;i++) for(int n=0;n<need[i];n++) stars.Add(ids[i]);
                 while(stars.Count<asset.Spec.Rarity) stars.Add(ids[spec.DistinctAttributes ? stars.Count : 0]);
                 var graph=FreeField.Evaluate(Recipe(asset.Spec.Id,stars.ToArray()));
-                Check(spec.TotalRequired==asset.Spec.Rarity && graph.ActivePlanets.Contains(10) &&
-                    graph.PlanetRecipes[10].Length==asset.Spec.Rarity,"Exact direct recipe enables "+asset.Spec.Id);
+                bool needsNeighbor=PlanetRules.NeedsNeighbors(PlanetRules.Kind(asset.Spec.Id));
+                Check(spec.TotalRequired==asset.Spec.Rarity && graph.PlanetRecipes.TryGetValue(10,out var recipe) &&
+                    recipe.Length==asset.Spec.Rarity && graph.ActivePlanets.Contains(10)==!needsNeighbor,
+                    "Exact direct recipe powers "+asset.Spec.Id+"; a neighbor ability also requires its route");
             }
             var spatial=Recipe("spatium","shell","shell","anchor","pulse","lumen");
             Check(Mathf.Abs(FreeField.HalfSize(spatial)-Mathf.Sqrt(FreeField.BaseArea+.25f))<.001f,"Spatium expands only with five powered contacts");
@@ -356,14 +394,19 @@ namespace Astral
 
         void CheckLinks()
         {
-            var board=new List<InventoryItem>{
-                Item("gemini",1,Vector2.zero),Item("umbra",2,new Vector2(.75f,0)),Item("velum",3,new Vector2(-.81f,0)),
-                Item("anchor",4,new Vector2(.43f,0)),Item("lumen",5,new Vector2(-.43f,0)),
-                Item("anchor",6,new Vector2(0,-.43f)),Item("pulse",7,new Vector2(0,.43f)),Item("shell",8,new Vector2(-.81f,.38f))
-            };
+            var board=Recipe("gemini","anchor","lumen","anchor","pulse");
+            InventoryItem Extend(InventoryItem from,string id,int instance)
+            {
+                var next=Item(id,instance,Vector2.zero);
+                var position=new Vector2(from.X,from.Y);
+                position+=position.normalized*(from.Radius+next.Radius);
+                next.X=position.x;next.Y=position.y;board.Add(next);return next;
+            }
+            Extend(board[1],"umbra",2);
+            Extend(Extend(board[2],"velum",3),"shell",8);
             var graph=FreeField.Evaluate(board);
-            Check(graph.GeminiPairs.TryGetValue(1,out var pair) && pair.First==2 && pair.Second==3 &&
-                graph.StarContributions[4].RetainedFraction==1 && graph.StarContributions[5].RetainedFraction==1,
+            Check(graph.PlanetPairs.TryGetValue(10,out var pair) && pair.First==2 && pair.Second==3 &&
+                graph.StarContributions[board[1].InstanceId].RetainedFraction==1 && graph.StarContributions[board[2].InstanceId].RetainedFraction==1,
                 "Gemini uses the two separate neighbors and restores only the two shared contributions");
             var pons=Recipe("pons","lumen","lumen");
             Check(!FreeField.Evaluate(pons).ActivePlanets.Contains(10),"Pons rejects two stars of the same attribute");

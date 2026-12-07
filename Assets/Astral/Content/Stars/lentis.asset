@@ -18,7 +18,7 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 3
-    Radius: 0.28
+    Radius: 0.252
     FieldExpansion: 0
     Planet:
       GravisRequired: 1
@@ -43,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 0.39, g: 0.65, b: 1, a: 1}
-  Description: "Попадание снаряда соседки выпускает осколок в другого врага: {Gravis} + 1,2 × {Lux}."
+  Description: "Общая питающая звезда с Землёй или Velum, либо мост Pons. Попадание снаряда соседки выпускает осколок в другого врага в пределах 5 м. Урон осколка — {Gravis} + 1,2 × {Lux}, раз в 4 с."

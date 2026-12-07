@@ -69,7 +69,7 @@ namespace Astral
             if(kind==RoomKind.Treasure)
             {
                 ClearedRooms.Value|=1<<site;
-                foreach(var p in players) p.Recover(.15f);
+                foreach(var p in players) p.HealLiving(.15f);
             }
             else if(FloorLayout.IsPeaceful(kind)) ClearedRooms.Value|=1<<site;
             // The trial is optional: the room stays open until a hero activates its sigil (BeginTrial).
@@ -180,11 +180,11 @@ namespace Astral
             trial.Active=false;trial.Finished=true;trial.FinishedAt=now;trial.InTime=now<=trial.Deadline;Trial.Value=trial;
             foreach(var p in players)
             {
+                if(trial.InTime) p.GrantActivityStars(site,trial.Flawless ? 3 : 2,site*31+1);
                 if(p.Health.Value<=0) continue;
                 int dust=DustEconomy.TrialDust+(trial.Flawless ? DustEconomy.TrialFlawlessDust : 0);
                 p.AddDust(dust);
-                if(trial.InTime && StarProgression.RoomBonusStar(Floor.Value.TopologySeed,site)) p.GrantRewardStar(trial.Flawless ? 3 : 2,site*31+1);
-                if(trial.Flawless) p.Recover(.3f);
+                if(trial.Flawless) p.HealLiving(.3f);
             }
         }
 
@@ -229,8 +229,7 @@ namespace Astral
                 {
                     EliteEnemy.Value=ulong.MaxValue;EliteDefeated.Value=true;
                     SpawnDust(fallen.position,DustEconomy.EliteDust,6);
-                    if(StarProgression.RoomBonusStar(Floor.Value.TopologySeed,fallen.room))
-                        foreach(var p in players) if(p.Health.Value>0) p.GrantRewardStar(2,fallen.room*31+2);
+                    foreach(var p in players) p.GrantActivityStars(fallen.room,2,fallen.room*31+2);
                 }
                 else SpawnDust(fallen.position,DustEconomy.EnemyDust(Floor.Value.EncounterSeed,killSerial++,Floor.Value.GlobalFloor),1);
             }
@@ -322,9 +321,8 @@ namespace Astral
             TrapChestOpened.Value=true;
             foreach(var p in Players)
             {
-                if(p.Health.Value<=0) continue;
-                p.AddDust(DustEconomy.TrapChestDust);
-                if(StarProgression.RoomBonusStar(Floor.Value.TopologySeed,world.Traps.Room)) p.GrantRewardStar(2,world.Traps.Room*31+3);
+                p.GrantActivityStars(world.Traps.Room,2,world.Traps.Room*31+3);
+                if(p.Health.Value>0) p.AddDust(DustEconomy.TrapChestDust);
             }
             return true;
         }

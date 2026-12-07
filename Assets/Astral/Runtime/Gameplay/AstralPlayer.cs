@@ -32,6 +32,7 @@ namespace Astral
         public readonly NetworkVariable<bool> PlanetariumClaimed=new NetworkVariable<bool>();
         public readonly NetworkVariable<RoomKind> RewardSource=new NetworkVariable<RoomKind>();
         public readonly NetworkVariable<int> RewardDraft=new NetworkVariable<int>();
+        readonly HashSet<string> acquiredPlanets=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public readonly NetworkVariable<WeaponForm> Form=new NetworkVariable<WeaponForm>();
         public readonly NetworkVariable<WeaponTechnique> Technique=new NetworkVariable<WeaponTechnique>();
         public WeaponTechnique ActiveTechnique => Evolution.Value>=2 ? Technique.Value : WeaponTechnique.Strike;
@@ -40,8 +41,10 @@ namespace Astral
         public readonly List<InventoryItem> Inventory=new List<InventoryItem>();
         public GraphResult Build { get; private set; }=new GraphResult();
         public CombatStats Stats => new CombatStats(Build);
-        public float MaxHealth => Catalog.BaseHealth+Stats[AttributeKind.Totum]*StarProgression.HealthPerPoint;
-        public float MaxFlow => Catalog.BaseFlow+Stats[AttributeKind.Lux]*StarProgression.FlowPerPoint;
+        public float MaxHealth => MaxHealthAt(Stats.Totum);
+        public float MaxFlow => MaxFlowAt(Stats.Lux);
+        internal float MaxHealthAt(float totum) => Catalog.BaseHealth+totum*StarProgression.HealthPerPoint;
+        internal float MaxFlowAt(float lux) => Catalog.BaseFlow+lux*StarProgression.FlowPerPoint;
         public float DashRemaining => Motor ? Motor.DashRemaining : 0;
         public CharacterMotor Motor { get; private set; }
         public WeaponAsset Weapon => Catalog.Weapon(Form.Value);
@@ -109,9 +112,7 @@ namespace Astral
             foreach(var item in Items)
             {
                 var asset=Catalog.Star(item.Definition.ToString());if(!asset) continue;
-                var instance=new InventoryItem(item.Id,asset.Spec,new Cell(-1,-1)){X=item.X,Y=item.Y,OnField=item.OnField,Detached=item.Detached};
-                for(int i=0;i<Math.Min(6,(int)item.BondCount);i++) instance.BoundPlanets.Add(item.Bond(i));
-                Inventory.Add(instance);
+                Inventory.Add(item.Restore(asset.Spec));
                 nextItemId=Mathf.Max(nextItemId,item.Id+1);
             }
             Build=FreeField.Evaluate(Inventory,Build);inventoryDirty=false;InventoryRevision++;
@@ -119,19 +120,20 @@ namespace Astral
         void PublishBoard()
         {
             FreeField.RememberLinks(Inventory);Build=FreeField.Evaluate(Inventory,Build);InventoryRevision++;publishing=true;
+            bool newPlanet=false;
             try
             {
                 for(int i=0;i<Inventory.Count;i++)
                 {
-                    var item=Inventory[i];var state=new InventoryItemState{Id=item.InstanceId,Definition=new FixedString64Bytes(item.Spec.Id),X=item.X,Y=item.Y,OnField=item.OnField,Detached=item.Detached};
-                    int Bond(int n) => n<item.BoundPlanets.Count ? item.BoundPlanets[n] : 0;
-                    state.BondCount=(byte)Math.Min(6,item.BoundPlanets.Count);state.Bond0=Bond(0);state.Bond1=Bond(1);state.Bond2=Bond(2);state.Bond3=Bond(3);state.Bond4=Bond(4);state.Bond5=Bond(5);
+                    var item=Inventory[i];var state=InventoryItemState.Capture(item);
+                    if(item.IsPlanet && acquiredPlanets.Add(item.Spec.Id)) newPlanet=true;
                     if(i<Items.Count) { if(!Items[i].Equals(state)) Items[i]=state; } else Items.Add(state);
                 }
                 while(Items.Count>Inventory.Count) Items.RemoveAt(Items.Count-1);
                 FieldRevision.Value++;
             }
             finally { publishing=false; }
+            if(newPlanet) RefreshPlanetRewardAvailability();
             Health.Value=Mathf.Min(Health.Value,MaxHealth);Flow.Value=Mathf.Min(Flow.Value,MaxFlow);
             if(methuselahBossSeen) UpdateMethuselah(false);
         }
@@ -152,16 +154,30 @@ namespace Astral
         {
             RewardDraft.Value++;
             var rng=new System.Random(RunDirector.Instance.Seed.Value^((int)OwnerClientId*397)^(RewardDraft.Value*31));
-            var indices=StarProgression.Draft(Catalog.Stars.Select(s=>s.Spec).ToArray(),RewardKind.Value,rng);
+            var indices=StarProgression.Draft(StarSpecs,RewardKind.Value,rng,ownedPlanets:acquiredPlanets);
             Offers.Value=new FixedString128Bytes(string.Join(",",indices));
+            if(indices.Length==0) CloseExhaustedPlanetRewards();
+        }
+        void RefreshPlanetRewardAvailability()
+        {
+            if(!Catalog.Stars.Any(asset=>asset && asset.Spec.Kind==ItemKind.Planet && !acquiredPlanets.Contains(asset.Spec.Id)))
+                CloseExhaustedPlanetRewards();
+            else if(PendingReward.Value>0 && RewardIndices.Any(i=>acquiredPlanets.Contains(Catalog.Stars[i].Spec.Id)))
+                GenerateOffers();
+        }
+        void CloseExhaustedPlanetRewards()
+        {
+            BossRewardClaimed.Value=true;PlanetariumClaimed.Value=true;PendingReward.Value=0;Offers.Value=default;
         }
         public int[] RewardIndices => Offers.Value.ToString().Split(',').Where(s=>int.TryParse(s,out _)).Select(int.Parse).ToArray();
         public void TakeReward(int index) => TakeRewardServerRpc(index,RewardDraft.Value);
         [ServerRpc] void TakeRewardServerRpc(int index,int draft)
         {
-            if(RunDirector.Instance.Phase.Value!=RunPhase.Sanctuary || draft!=RewardDraft.Value || PendingReward.Value==0 || !RewardIndices.Contains(index) || index<0 || index>=Catalog.Stars.Length) return;
+            if(Health.Value<=0 || RunDirector.Instance.Phase.Value!=RunPhase.Sanctuary || draft!=RewardDraft.Value || PendingReward.Value==0 ||
+                index<0 || index>=Catalog.Stars.Length || !RewardIndices.Contains(index) || acquiredPlanets.Contains(Catalog.Stars[index].Spec.Id)) return;
             if(RewardSource.Value==RoomKind.Planetarium) PlanetariumClaimed.Value=true;
-            CompleteReward();StoreReward(index);
+            PendingReward.Value=0;Offers.Value=default;
+            StoreReward(index);
         }
         void StoreReward(int index)
         {
@@ -169,11 +185,6 @@ namespace Astral
             PublishBoard();
         }
         public void ReplaceReward(int index,int slot) => TakeReward(index);
-        void CompleteReward()
-        {
-            PendingReward.Value--;
-            if(PendingReward.Value>0) GenerateOffers(); else Offers.Value=default;
-        }
         public bool TryAdminGiveStar(int index,int amount,int replaceSlot,out string message)
         {
             if(!CanUseAdminPanel) { message="Выдача доступна только хозяину экспедиции.";return false; }
@@ -188,7 +199,7 @@ namespace Astral
         public void ChooseStartingWeapon(WeaponForm form) => EvolveServerRpc(StartingWeaponCode,(int)form);
         const int StartingWeaponCode=-6;
         public bool CanChooseWeaponAtStart => Evolution.Value==0 && Health.Value>0 && RunDirector.Instance && RunDirector.Instance.IsSpawned &&
-            RunDirector.Instance.Floor.Value.Stage==0 && RunDirector.Instance.Floor.Value.LocalFloor==1 && !RunDirector.Ended(RunDirector.Instance.Phase.Value);
+            !RunDirector.Ended(RunDirector.Instance.Phase.Value);
         public bool WeaponUnlocked(WeaponAsset weapon) => weapon && weapon.Form!=WeaponForm.Core && weapon.UnlockVictories<=(IsServer ? reportedVictories : AstralSession.Instance.Victories);
         // The carbine is not a start: it grows out of the bow at stage II.
         public static bool StartingForm(WeaponForm form) => form!=WeaponForm.Core && form!=WeaponForm.Firearm;
@@ -225,7 +236,7 @@ namespace Astral
                 { ResetSwordCombat();Evolution.Value=choice; }
                 return;
             }
-            if(run.Phase.Value!=RunPhase.Sanctuary || !run.FloorCleared) return;
+            if(run.Phase.Value!=RunPhase.Sanctuary || (Evolution.Value==0 ? !run.FloorCleared : !EvolutionPending)) return;
             if(Evolution.Value==0 && form>0 && Enum.IsDefined(typeof(WeaponForm),form) && StartingForm((WeaponForm)form))
             {
                 var weapon=Catalog.Weapon((WeaponForm)form);
@@ -235,29 +246,30 @@ namespace Astral
                 GunTuning.Value=FirearmTuning.None;ResetBow();
                 Form.Value=(WeaponForm)form; Evolution.Value=1;
             }
-            else if(Evolution.Value==1 && run.Sector.Value>=2 && Form.Value==WeaponForm.Heavy && form==-4 &&
+            else if(Evolution.Value==1 && Form.Value==WeaponForm.Heavy && form==-4 &&
                 (choice==(int)HammerBranch.ChargedThrow || choice==(int)HammerBranch.Axe || choice==(int)HammerBranch.Vibration))
             { CancelHammerCombat();HammerSpecialization.Value=(HammerBranch)choice;Evolution.Value=2; }
-            else if(HasImprint && form==ImprintBranchCode && CanEvolveImprint(choice,run.Sector.Value))
+            else if(HasImprint && form==ImprintBranchCode && CanEvolveImprint(choice))
             { ResetImprint();ImprintNode.Value=(ImprintKind)choice;Evolution.Value=ImprintForms.Tier(ImprintNode.Value); }
             else if(HasBow && form==BowStageCode && choice>=0 && choice<=(int)BowStage.Glade && BowRules.Tier((BowStage)choice)==Evolution.Value+1 &&
-                BowRules.Parent((BowStage)choice)==BowNode.Value && run.Sector.Value>=Evolution.Value+1)
+                BowRules.Parent((BowStage)choice)==BowNode.Value)
             { ResetBow();BowNode.Value=(BowStage)choice;Evolution.Value++; }
-            else if(HasBow && form==CarbineCode && Evolution.Value==1 && run.Sector.Value>=2)
+            else if(HasBow && form==CarbineCode && Evolution.Value==1)
             { ResetBow();GunTuning.Value=FirearmTuning.None;Form.Value=WeaponForm.Firearm;Evolution.Value=2; }
-            else if(HasFirearm && form==FirearmTuningCode && Evolution.Value==2 && run.Sector.Value>=3 &&
+            else if(HasFirearm && form==FirearmTuningCode && Evolution.Value==2 &&
                 choice>=(int)FirearmTuning.Brace && choice<=(int)FirearmTuning.Close)
             { gunServerCharge=-1;ResetBow();GunTuning.Value=(FirearmTuning)choice;Evolution.Value=3; }
-            else if(Evolution.Value==1 && run.Sector.Value>=2 && Form.Value!=WeaponForm.Heavy && Form.Value!=WeaponForm.Imprint && !UsesMagazine && form==-1 && Enum.IsDefined(typeof(WeaponTechnique),choice))
+            else if(Evolution.Value==1 && Form.Value!=WeaponForm.Heavy && Form.Value!=WeaponForm.Imprint && !UsesMagazine && form==-1 && Enum.IsDefined(typeof(WeaponTechnique),choice))
             { Technique.Value=(WeaponTechnique)choice;Evolution.Value=2; }
-            else if(Evolution.Value==2 && Form.Value!=WeaponForm.Heavy && !HasImprint && !UsesMagazine && run.Sector.Value>=3 && form==-2) { ResetImprint();Evolution.Value=3; }
-            else if(Evolution.Value==2 && Form.Value==WeaponForm.Heavy && run.Sector.Value>=3 && form==-3 && ValidHammerMastery((HammerMastery)choice,HammerSpecialization.Value))
+            else if(Evolution.Value==2 && Form.Value!=WeaponForm.Heavy && !HasImprint && !UsesMagazine && form==-2) { ResetImprint();Evolution.Value=3; }
+            else if(Evolution.Value==2 && Form.Value==WeaponForm.Heavy && form==-3 && ValidHammerMastery((HammerMastery)choice,HammerSpecialization.Value))
             { CancelHammerCombat();HammerTechnique.Value=(HammerMastery)choice;Evolution.Value=3; }
         }
         bool wasSimulationPaused;
         void Update()
         {
-            if(!IsSpawned) return;
+            if(!IsSpawned || !RunDirector.Instance || !RunDirector.Instance.IsSpawned || RunDirector.WaitingForFloor) return;
+            if(IsOwner) CheckReviveInput();
             if(AstralSession.SimulationPaused) { wasSimulationPaused=true;return; }
             if(wasSimulationPaused)
             {
@@ -271,6 +283,7 @@ namespace Astral
             if(inventoryDirty) ReadItems();
             if(IsServer)
             {
+                TickRevival();
                 Flow.Value=Mathf.Min(MaxFlow,Flow.Value+Catalog.FlowRegen*Time.deltaTime);
                 if(transform.position.y<-22 && Health.Value>0)
                 {
@@ -456,8 +469,6 @@ namespace Astral
         {
             if(Health.Value<=0 || Time.time<nextInteract) return;
             nextInteract=Time.time+1;
-            var downed=RunDirector.Players.FirstOrDefault(p=>p!=this && p.Health.Value<=0 && Vector3.Distance(p.transform.position,transform.position)<3);
-            if(downed) { downed.Recover(.35f); return; }
             if(Vector3.Distance(transform.position,SectorWorld.Instance.PortalPosition)<4) RunDirector.Instance.NextSector(this);
         }
         [ServerRpc] void RecallServerRpc()
@@ -491,6 +502,8 @@ namespace Astral
         }
         public override void OnNetworkDespawn()
         {
+            holdingRevive=false;
+            reviveTarget=null;
             if(heroVisual) heroVisual.DismissSummonViews();
             ClearTreasureVisuals();
             Motor.Landed-=OnLocalLanding;

@@ -7,101 +7,347 @@ namespace Astral
 {
     public sealed partial class AstralHUD
     {
-        const float MapStrokeWidth = 1.4f;
-        const float MapFitPadding = 6f;
-        readonly Dictionary<int,float> roomRevealedAt=new Dictionary<int,float>();
-        readonly List<(int room,Vector3 a,Vector3 b)> mapEdges=new List<(int,Vector3,Vector3)>();
+        const float MapStrokeWidth = 1.4f, MapFitPadding = 7f;
+        readonly List<(int room, Vector3 a, Vector3 b)> mapEdges = new List<(int, Vector3, Vector3)>();
+        readonly List<int> knownMapRooms = new List<int>();
+        float[] roomRevealedAt;
         FloorLayout mappedLayout;
-        Vector2 mapPan;
-        float mapStep=1;
-        int mapFrame=-1;
-        Vector2 MapPoint(Vector3 p,Vector2 center) => center+new Vector2(p.x-mapPan.x,mapPan.y-p.z)*mapStep;
+        Bounds mapBounds;
+        Vector2 mapPan, mapSpan, keyboardMapPointer;
+        int previousVisits = -1, knownMapMask, mapFrame = -1, mapRevision = -1;
+        int focusedMapRoom = -1, pressedMapRoom = -1, pendingMapRoom = -1;
+        float mapStep = 1, mapProgress, mapRefusedUntil;
+        bool mapOpen, keyboardMapFocus;
+        GUIStyle mapHeading;
+        bool FloorMapLayerVisible => mapOpen || mapProgress > 0;
+        bool CanShowFloorMap => Player && Session && Session.Connected && RunDirector.Instance && RunDirector.Instance.IsSpawned &&
+            !RunDirector.Ended(RunDirector.Instance.Phase.Value) && !boardOpen && InventoryDepth <= 0 && !adminOpen &&
+            !pauseOpen && (!menu || !menu.IsOpen) && !WeaponChoiceOpen && !EvolutionModalVisible && !EconomyOpen &&
+            requestedStation == ActivityStation.None;
+
+        internal void SetFloorMapOpen(bool open)
+        {
+            if (open && !CanShowFloorMap) return;
+            mapOpen = open;
+            if (Gentle) mapProgress = open ? 1 : 0;
+            focusedMapRoom = pressedMapRoom = pendingMapRoom = -1;
+            keyboardMapFocus = false;
+            mapRefusedUntil = 0;
+            RefreshInput();
+        }
+
+        void TickFloorMap()
+        {
+            var run = RunDirector.Instance;
+            bool available = CanShowFloorMap;
+            if (!available || mapRevision != run.Floor.Value.Revision)
+            {
+                mapOpen = false;
+                mapProgress = 0;
+                pendingMapRoom = -1;
+                mapRevision = run && run.IsSpawned ? run.Floor.Value.Revision : -1;
+                if (!available) return;
+            }
+            if (Input.GetKeyDown(KeyCode.M)) SetFloorMapOpen(!mapOpen);
+            float target = mapOpen ? 1 : 0;
+            mapProgress = Gentle ? target : Mathf.MoveTowards(mapProgress, target, Time.unscaledDeltaTime / .3f);
+        }
+
+        internal void FinishMapTravel(int room, int revision, bool accepted)
+        {
+            if (!mapOpen || pendingMapRoom != room || mapRevision != revision) return;
+            pendingMapRoom = -1;
+            if (accepted) SetFloorMapOpen(false);
+            else mapRefusedUntil = Time.unscaledTime + 1.5f;
+        }
+
+        Vector2 MapPoint(Vector3 p, Vector2 center) => center + new Vector2(p.x - mapPan.x, mapPan.y - p.z) * mapStep;
 
         void CacheMapGeometry(SectorWorld world)
         {
-            mappedLayout=world.Layout;mapEdges.Clear();roomRevealedAt.Clear();mapFrame=-1;
-            // Use the very same cliff edges as the terrain, including winding passages.
-            // Ownership is cached once per generated floor, never searched during drawing.
-            foreach(var edge in world.LandscapeEdges)
-                mapEdges.Add((world.NearestRoom((edge.a+edge.b)*.5f),edge.a,edge.b));
+            mappedLayout = world.Layout;
+            roomRevealedAt = new float[mappedLayout.Rooms.Count];
+            previousVisits = -1;
+            knownMapMask = 0;
+            mapEdges.Clear();
+            foreach (var edge in world.LandscapeEdges)
+                mapEdges.Add((world.NearestRoom((edge.a + edge.b) * .5f), edge.a, edge.b));
         }
+
+        void UpdateMapBounds(SectorWorld world, RunDirector run)
+        {
+            int visits = run.VisitedRooms.Value;
+            if (visits == previousVisits) return;
+            previousVisits = visits;
+            var rooms = world.Layout.Rooms;
+            knownMapRooms.Clear();
+            int mask = 0;
+            for (int i = 0; i < rooms.Count; i++)
+            {
+                if (!run.IsVisited(i) && !rooms[i].Neighbors.Any(run.IsVisited)) continue;
+                if ((knownMapMask & (1 << i)) == 0) roomRevealedAt[i] = Time.unscaledTime;
+                if (knownMapRooms.Count == 0) mapBounds = new Bounds(world.Position(i), Vector3.zero);
+                else mapBounds.Encapsulate(world.Position(i));
+                mask |= 1 << i;
+                knownMapRooms.Add(i);
+            }
+            knownMapMask = mask;
+            foreach (var edge in mapEdges)
+            {
+                if ((mask & (1 << edge.room)) == 0) continue;
+                mapBounds.Encapsulate(edge.a);
+                mapBounds.Encapsulate(edge.b);
+            }
+        }
+
+        float MapReveal(int room) => Gentle ? 1 : Mathf.SmoothStep(0, 1, (Time.unscaledTime - roomRevealedAt[room]) / .35f);
 
         void DrawLivingFloorMap()
         {
-            var world=SectorWorld.Instance;var run=RunDirector.Instance;float x=width-314,time=Time.unscaledTime;
-            var frame = new Rect(x, 6, 308, 308);
-            GUI.DrawTexture(frame,art.LivingMap);
-            // The atlas cell includes transparent margins and a rounded, animated rim.
-            var viewport = new Rect(frame.x + 44, frame.y + 56, 196, 136);
-            var floor=run.Floor.Value;
-            string floorNumber=floor.Mode==RunMode.Endless ? "этаж "+floor.GlobalFloor : floor.LocalFloor+"/"+TowerRoute.FloorsPerStage;
-            Text(x+13,208,285,45,run.BiomeName+" · "+floorNumber,body);
-            string objective=run.Phase.Value==RunPhase.Combat ? "Врагов поблизости: "+run.Remaining.Value : run.Phase.Value==RunPhase.Arrival ? "Прибытие" : run.RewardsPending ? "Tab · выбери награду" : run.FloorCleared ? "E · "+run.ExitName : "Ищи путь наверх · Астра";
-            Text(x+33,255,247,27,objective,small);
-            if(!world || world.Layout==null) return;
-            bool fresh=mappedLayout!=world.Layout;
-            if(fresh) CacheMapGeometry(world);
-            var rooms=world.Layout.Rooms;
-            bool Known(int i) => run.IsVisited(i) || rooms[i].Neighbors.Any(run.IsVisited);
-            var indices=Enumerable.Range(0,rooms.Count).Where(Known).ToArray();if(indices.Length==0) return;
-            foreach(int i in indices) if(!roomRevealedAt.ContainsKey(i)) roomRevealedAt[i]=time;
-            float Reveal(int i) => Gentle ? 1 : Mathf.SmoothStep(0,1,Mathf.Clamp01((time-roomRevealedAt[i])/.35f));
-            var edges=mapEdges.Where(e=>Known(e.room)).ToArray();
-            float minX=edges.Length>0 ? edges.Min(e=>Mathf.Min(e.a.x,e.b.x))-2 : indices.Min(i=>world.Position(i).x)-30;
-            float maxX=edges.Length>0 ? edges.Max(e=>Mathf.Max(e.a.x,e.b.x))+2 : indices.Max(i=>world.Position(i).x)+30;
-            float minZ=edges.Length>0 ? edges.Min(e=>Mathf.Min(e.a.z,e.b.z))-2 : indices.Min(i=>world.Position(i).z)-30;
-            float maxZ=edges.Length>0 ? edges.Max(e=>Mathf.Max(e.a.z,e.b.z))+2 : indices.Max(i=>world.Position(i).z)+30;
-            var targetPan=new Vector2((minX+maxX)*.5f,(minZ+maxZ)*.5f);
-            float targetStep = Mathf.Min((viewport.width - 2 * MapFitPadding) / (maxX - minX),
-                (viewport.height - 2 * MapFitPadding) / (maxZ - minZ));
-            if(fresh) { mapPan=targetPan;mapStep=targetStep; }
-            if(mapFrame!=Time.frameCount)
+            var evt = InventoryEventInGuiScope();
+            if (evt.type == EventType.Layout || evt.type == EventType.Used) return;
+            var run = RunDirector.Instance;
+            var world = SectorWorld.Instance;
+            if (!world || world.Layout == null) return;
+            float t = Mathf.SmoothStep(0, 1, mapProgress);
+            var compact = new Rect(width - 307, 14, 293, 251);
+            float wide = Mathf.Min(width - 100, 1030), tall = Mathf.Min(height - 96, 720);
+            var full = new Rect((width - wide) * .5f, (height - tall) * .5f, wide, tall);
+            var frame = new Rect(Vector2.Lerp(compact.position, full.position, t), Vector2.Lerp(compact.size, full.size, t));
+            float inset = Mathf.Lerp(18, 38, t);
+            var viewport = Rect.MinMaxRect(frame.x + inset, frame.y + Mathf.Lerp(43, 76, t),
+                frame.xMax - inset, frame.yMax - Mathf.Lerp(47, 74, t));
+            var mapKey = new Rect(frame.xMax - inset - Mathf.Lerp(32, 99, t), frame.y + Mathf.Lerp(9, 17, t), Mathf.Lerp(32, 99, t), 28);
+            bool fresh = mappedLayout != world.Layout;
+            if (fresh) CacheMapGeometry(world);
+            UpdateMapBounds(world, run);
+            var boundsCenter = new Vector2(mapBounds.center.x, mapBounds.center.z);
+            var span = new Vector2(Mathf.Max(40, mapBounds.size.x + 4), Mathf.Max(40, mapBounds.size.z + 4));
+            if (fresh) { mapPan = boundsCenter; mapSpan = span; }
+            if (mapFrame != Time.frameCount)
             {
-                mapFrame=Time.frameCount;float blend=Gentle ? 1 : 1-Mathf.Exp(-8*Time.unscaledDeltaTime);
-                mapPan=Vector2.Lerp(mapPan,targetPan,blend);mapStep=Mathf.Lerp(mapStep,targetStep,blend);
+                mapFrame = Time.frameCount;
+                float blend = Gentle ? 1 : 1 - Mathf.Exp(-8 * Time.unscaledDeltaTime);
+                mapPan = Vector2.Lerp(mapPan, boundsCenter, blend);
+                mapSpan = Vector2.Lerp(mapSpan, span, blend);
             }
-            // Fixed north keeps terrain and replicated character headings in one coordinate system.
-            Text(x+268,18,24,22,"С",centered);
-            Segment(new Vector2(x+280,52),new Vector2(x+280,42),muted,1);
-            Segment(new Vector2(x+280,42),new Vector2(x+277,46),muted,1);
-            Segment(new Vector2(x+280,42),new Vector2(x+283,46),muted,1);
-            // Segment rotates GUI.matrix, which must remain in root HUD coordinates:
-            // an IMGUI group would clip those rotated lines in the wrong coordinate space.
-            var center=viewport.center;
-            int current=world.NearestRoom(Player.transform.position);
-            foreach(int i in indices)
+            mapStep = Mathf.Min((viewport.width - 2 * MapFitPadding) / mapSpan.x, (viewport.height - 2 * MapFitPadding) / mapSpan.y);
+            int current = world.EncounterRoomAt(Player.transform.position);
+            bool canLeave = Player.CanLeaveForMapTravel(run, current);
+            float glyphSize = Mathf.Clamp(mapStep * 31, 8, Mathf.Lerp(21, 37, t));
+            Vector2 pointer = PointerInGuiScope;
+            int hover = mapOpen && viewport.Contains(pointer) ? MapRoomAt(world, viewport, glyphSize, pointer) : -1;
+            HandleFloorMapInput(evt, world, run, current, canLeave, mapKey, hover);
+            if (Event.current.type != EventType.Repaint) return;
+
+            if (t > 0) Fill(new Rect(0, 0, width, height), new Color(.015f, .013f, .043f, .66f * t));
+            art.DrawPanel(frame, Color.white);
+            var clip = Rect.MinMaxRect(viewport.x + 1, viewport.y + 1, viewport.xMax - 1, viewport.yMax - 1);
+            foreach (var edge in mapEdges)
             {
-                Vector2 p=MapPoint(world.Position(i),center);
-                Color tint=rooms[i].Kind==RoomKind.Boss ? CosmicVisuals.Danger : rooms[i].Kind==RoomKind.Treasure || rooms[i].Kind==RoomKind.Merchant ? new Color(1,.74f,.35f) : new Color(.65f,.5f,.85f);
-                // Mixed endless floors: ordinary sites glow in their own zone's accent.
-                if(rooms[i].Kind==RoomKind.Planetarium) tint=new Color(.45f,.85f,.88f);
-                else if(world.MixedBiomes && rooms[i].Kind!=RoomKind.Boss && rooms[i].Kind!=RoomKind.Treasure && rooms[i].Kind!=RoomKind.Merchant)
-                    tint=Color.Lerp(Session.Catalog.Biome(world.RoomBiome(i)).Accent,Color.white,.25f);
-                tint.a=(run.IsVisited(i) ? .25f : .08f)*Reveal(i);
-                Glow(p,Mathf.Min(38,26*mapStep),tint);
-                string mark=rooms[i].Kind==RoomKind.Boss ? "Б" : rooms[i].Kind==RoomKind.Exit ? (run.Floor.Value.LocalFloor==1 ? "↑" : "П") : rooms[i].Kind==RoomKind.Treasure ? "+" : ActivityMark(rooms[i].Kind);
-                var before=GUI.color;GUI.color*=new Color(1,1,1,Reveal(i));
-                GUI.Label(new Rect(p.x-16,p.y-10,32,20),mark,centered);GUI.color=before;
+                if ((knownMapMask & (1 << edge.room)) == 0) continue;
+                bool visited = run.IsVisited(edge.room);
+                Color tint = edge.room == current ? new Color(.65f, .85f, .82f) : visited ? new Color(.63f, .55f, .77f) : new Color(.46f, .43f, .59f);
+                tint.a = MapReveal(edge.room) * (visited ? .84f : .52f);
+                MapSegment(MapPoint(edge.a, viewport.center), MapPoint(edge.b, viewport.center), clip, tint);
             }
-            if(Event.current.type==EventType.Repaint)
+            int focus = keyboardMapFocus ? focusedMapRoom : hover;
+            foreach (int i in knownMapRooms)
             {
-                float halfStroke = MapStrokeWidth * .5f;
-                var strokeClip = new Rect(viewport.x + halfStroke, viewport.y + halfStroke,
-                    viewport.width - MapStrokeWidth, viewport.height - MapStrokeWidth);
-                foreach(var edge in edges)
+                var point = MapPoint(world.Position(i), viewport.center);
+                if (!viewport.Contains(point)) continue;
+                DrawRoomMarker(world, run, i, point, glyphSize, Player.HasTravelDestination(run, i),
+                    canLeave && i != current && pendingMapRoom < 0, mapOpen && focus == i);
+            }
+            // Paint the local arrow last so it remains visible when allies overlap it.
+            foreach (var player in RunDirector.Players)
+                if (player != Player) DrawKnownMapPlayer(world, viewport, player);
+            DrawKnownMapPlayer(world, viewport, Player);
+            DrawMapLabels(run, world, viewport, mapKey, focus, current, canLeave, t);
+        }
+
+        void DrawKnownMapPlayer(SectorWorld world, Rect viewport, AstralPlayer player)
+        {
+            int room = world.NearestRoom(player.transform.position);
+            var point = MapPoint(player.transform.position, viewport.center);
+            if ((knownMapMask & (1 << room)) != 0 && viewport.Contains(point)) DrawMapPlayer(player, point);
+        }
+
+        static RoomKind MapKind(SectorWorld world, RunDirector run, int room) => room == world.Layout.End
+            ? (run.IsCleared(room) ? RoomKind.Exit : RoomKind.Boss) : world.Layout.Rooms[room].Kind;
+
+        static string MapRoomName(RoomKind kind, RunDirector run) => kind switch
+        {
+            RoomKind.Start => "Место прибытия",
+            RoomKind.Combat => "Боевая комната",
+            RoomKind.Treasure => "Звёздная комната",
+            RoomKind.Boss => "Страж этажа",
+            RoomKind.Exit => run.ExitName,
+            RoomKind.Merchant => "Торговец звёзд",
+            RoomKind.Trial => "Испытание",
+            RoomKind.Altar => "Алтарь",
+            RoomKind.Elite => "Элитный противник",
+            RoomKind.Traps => "Комната ловушек",
+            RoomKind.Planetarium => "Планетарий",
+            _ => ""
+        };
+
+        void DrawRoomMarker(SectorWorld world, RunDirector run, int room, Vector2 p, float size, bool earned, bool canTravel, bool focus)
+        {
+            var kind = MapKind(world, run, room);
+            Color tint = kind switch
+            {
+                RoomKind.Boss or RoomKind.Elite => new Color(1, .66f, .62f),
+                RoomKind.Merchant or RoomKind.Treasure => new Color(1, .86f, .61f),
+                RoomKind.Planetarium or RoomKind.Exit or RoomKind.Start => new Color(.69f, .96f, .90f),
+                _ => world.MixedBiomes ? Color.Lerp(Session.Catalog.Biome(world.RoomBiome(room)).Accent, ink, .72f) : new Color(.86f, .83f, .96f)
+            };
+            float radius = size * .61f;
+            float reveal = MapReveal(room);
+            var before = GUI.color;
+            GUI.color *= new Color(1, 1, 1, reveal);
+            var disc = new Rect(p.x - radius, p.y - radius, 2 * radius, 2 * radius);
+            GUI.color *= new Color(.055f, .041f, .097f, .98f);
+            GUI.DrawTexture(disc, art.Disc);
+            GUI.color = before * new Color(1, 1, 1, reveal);
+            var rim = earned && canTravel ? new Color(.54f, .92f, .81f, .88f) : new Color(.69f, .65f, .79f, .73f);
+            if (earned && canTravel) CircleLine(p, radius, rim, 1); else DashedCircle(p, radius, rim);
+            if (focus)
+            {
+                CircleLine(p, radius + 3, earned && canTravel ? CosmicVisuals.Mint : muted, 1);
+                Segment(p + Vector2.left * (radius + 7), p + Vector2.left * (radius + 3), ink, 2);
+                Segment(p + Vector2.right * (radius + 3), p + Vector2.right * (radius + 7), ink, 2);
+            }
+            if (!earned) tint = Color.Lerp(tint, new Color(.60f, .57f, .68f), .55f);
+            GUI.color *= tint;
+            if (art.RoomGlyphs)
+            {
+                int index = (int)kind;
+                var cell = new Rect((index % 4) * .25f, (2 - index / 4) / 3f, .25f, 1f / 3f);
+                GUI.DrawTextureWithTexCoords(new Rect(p.x - size / 2, p.y - size / 2, size, size), art.RoomGlyphs, cell);
+            }
+            GUI.color = before;
+        }
+
+        int MapRoomAt(SectorWorld world, Rect viewport, float size, Vector2 pointer)
+        {
+            float radius = Mathf.Max(13, size * .7f + 3);
+            float best = radius * radius;
+            int hit = -1;
+            foreach (int room in knownMapRooms)
+            {
+                Vector2 point = MapPoint(world.Position(room), viewport.center);
+                float distance = (point - pointer).sqrMagnitude;
+                if (viewport.Contains(point) && distance < best) { best = distance; hit = room; }
+            }
+            return hit;
+        }
+
+        void HandleFloorMapInput(Event evt, SectorWorld world, RunDirector run, int current, bool canLeave, Rect key, int hover)
+        {
+            if (key.Contains(evt.mousePosition) && CanShowFloorMap && (mapOpen || worldPointer))
+            {
+                if (evt.type == EventType.MouseDown && evt.button == 0) { pressedMapRoom = -2; evt.Use(); return; }
+                if (evt.type == EventType.MouseUp && evt.button == 0 && pressedMapRoom == -2)
+                { SetFloorMapOpen(!mapOpen); evt.Use(); return; }
+            }
+            if (!mapOpen) return;
+            if ((evt.mousePosition - keyboardMapPointer).sqrMagnitude > 4) keyboardMapFocus = false;
+            if (evt.type == EventType.MouseDown && evt.button == 0) { pressedMapRoom = hover; evt.Use(); return; }
+            int selected = -1;
+            if (evt.type == EventType.MouseUp && evt.button == 0)
+            {
+                if (pressedMapRoom == hover) selected = hover;
+                pressedMapRoom = -1;
+                evt.Use();
+            }
+            if (evt.type == EventType.KeyDown)
+            {
+                var direction = evt.keyCode switch
                 {
-                    bool visited=run.IsVisited(edge.room);
-                    Color tint=edge.room==current ? new Color(.7f,.91f,.86f) : visited ? new Color(.66f,.58f,.81f) : new Color(.42f,.39f,.54f);
-                    tint.a=Reveal(edge.room)*(visited ? .95f : .65f);
-                    MapSegment(MapPoint(edge.a,center),MapPoint(edge.b,center),strokeClip,tint);
-                }
-                // Local player is drawn last so an overlapping ally cannot hide your direction.
-                foreach(var player in RunDirector.Players.OrderBy(p=>p==Player ? 1 : 0))
+                    KeyCode.LeftArrow => Vector2.left, KeyCode.RightArrow => Vector2.right,
+                    KeyCode.UpArrow => Vector2.up, KeyCode.DownArrow => Vector2.down, _ => Vector2.zero
+                };
+                if (direction != Vector2.zero)
                 {
-                    int room=world.NearestRoom(player.transform.position);if(!Known(room)) continue;
-                    DrawMapPlayer(player,MapPoint(player.transform.position,center));
+                    int start = keyboardMapFocus ? focusedMapRoom : hover >= 0 ? hover : world.NearestRoom(Player.transform.position);
+                    focusedMapRoom = NextMapRoom(world, start, direction);
+                    keyboardMapFocus = true;
+                    keyboardMapPointer = evt.mousePosition;
+                    evt.Use();
                 }
+                else if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter)
+                { selected = keyboardMapFocus ? focusedMapRoom : hover; evt.Use(); }
             }
+            if (selected < 0 || selected == current || !canLeave || pendingMapRoom >= 0 || !Player.HasTravelDestination(run, selected)) return;
+            pendingMapRoom = selected;
+            Player.FastTravelServerRpc(selected, mapRevision);
+        }
+
+        int NextMapRoom(SectorWorld world, int start, Vector2 direction)
+        {
+            Vector3 from = world.Position(start);
+            float best = float.MaxValue;
+            int next = start;
+            foreach (int room in knownMapRooms)
+            {
+                Vector3 delta = world.Position(room) - from;
+                var offset = new Vector2(delta.x, delta.z);
+                float forward = Vector2.Dot(offset, direction);
+                if (forward < 1) continue;
+                float cost = offset.sqrMagnitude / forward;
+                if (cost < best) { best = cost; next = room; }
+            }
+            return next;
+        }
+
+        void DrawMapLabels(RunDirector run, SectorWorld world, Rect viewport, Rect key, int focus, int current, bool canLeave, float t)
+        {
+            var floor = run.Floor.Value;
+            string floorNumber = floor.Mode == RunMode.Endless ? "этаж " + floor.GlobalFloor : floor.LocalFloor + "/" + TowerRoute.FloorsPerStage;
+            mapHeading ??= new GUIStyle(heading) { wordWrap = false, clipping = TextClipping.Clip, alignment = TextAnchor.MiddleLeft };
+            mapHeading.fontSize = Mathf.RoundToInt(Mathf.Lerp(17, 29, t));
+            LabelShadow(new Rect(viewport.x, key.y - 3, key.x - viewport.x - 6, key.height + 5), run.BiomeName + " · " + floorNumber, mapHeading);
+            CircleLine(new Vector2(key.xMax - 14, key.center.y), 12, muted, 1);
+            LabelShadow(new Rect(key.xMax - 28, key.y, 28, key.height), "M", centered);
+            if (t > .6f) LabelShadow(new Rect(key.x - 8, key.y, key.width - 23, key.height), "Свернуть", centered);
+            var north = new Vector2(viewport.xMax - 7, viewport.y + 10);
+            var northTip = north + new Vector2(0, -5);
+            Segment(north + new Vector2(0, 4), northTip, muted, 1);
+            Segment(northTip, north + new Vector2(-3, -1), muted, 1);
+            Segment(northTip, north + new Vector2(3, -1), muted, 1);
+            LabelShadow(new Rect(north.x - 9, north.y + 4, 18, 20), "С", centered);
+
+            float footerY = viewport.yMax + Mathf.Lerp(6, 14, t);
+            Fill(new Rect(viewport.x, footerY - 5, viewport.width, 1), new Color(.54f, .48f, .66f, .34f));
+            var footer = new Rect(viewport.x, footerY, viewport.width, Mathf.Lerp(26, 34, t));
+            if (t < .5f)
+            {
+                string objective = run.Phase.Value == RunPhase.Combat ? "Врагов поблизости: " + run.Remaining.Value :
+                    run.Phase.Value == RunPhase.Arrival ? "Прибытие" : run.RewardsPending ? "Tab · выбери награду" :
+                    run.FloorCleared ? "E · " + run.ExitName : "Ищи путь наверх";
+                LabelShadow(footer, objective, small);
+                return;
+            }
+            string hint = TravelHint(run, focus, current, canLeave);
+            if (focus < 0) LabelShadow(footer, hint, small);
+            else
+            {
+                LabelShadow(footer, MapRoomName(MapKind(world, run, focus), run), body);
+                LabelShadow(footer, hint, numeric);
+            }
+        }
+
+        string TravelHint(RunDirector run, int focus, int current, bool canLeave)
+        {
+            if (Player.Health.Value <= 0) return "Перемещение доступно живому игроку";
+            if (!canLeave) return "Переходы откроются в передышке";
+            if (pendingMapRoom >= 0) return "Переход…";
+            if (Time.unscaledTime < mapRefusedUntil) return "Переход сейчас недоступен";
+            if (focus < 0) return "Выбери пройденную комнату";
+            if (focus == current) return "Вы здесь";
+            if (Player.HasTravelDestination(run, focus)) return keyboardMapFocus ? "Enter · перейти" : "ЛКМ · перейти";
+            return (Player.PersonalRoomVisits.Value & (1 << focus)) == 0 ? "Ещё не посещена" : "Комната не зачищена";
         }
 
         static void MapSegment(Vector2 a,Vector2 b,Rect clip,Color tint)
@@ -144,8 +390,9 @@ namespace Astral
                 Segment(tip,left,shadow,5);Segment(left,tail,shadow,5);Segment(tail,right,shadow,5);Segment(right,tip,shadow,5);
                 Segment(tip,left,tint,2);Segment(left,tail,tint,2);Segment(tail,right,tint,2);Segment(right,tip,tint,2);
             }
+            if(mapProgress<.55f) return;
             var before=GUI.color;GUI.color*=tint;
-            GUI.Label(new Rect(point.x-12,point.y+(local ? 6 : -26),26,22),local ? "Вы" : (player.OwnerClientId+1).ToString(),centered);GUI.color=before;
+            LabelShadow(new Rect(point.x-16,point.y+(local ? 8 : -28),32,22),local ? "Вы" : (player.OwnerClientId+1).ToString(),centered);GUI.color=before;
         }
     }
 }

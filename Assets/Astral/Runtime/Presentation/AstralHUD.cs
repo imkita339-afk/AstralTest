@@ -68,21 +68,25 @@ namespace Astral
         }
         void Update()
         {
+            if(RunDirector.WaitingForFloor || (menu && menu.TravelVisible)) { RefreshInput();return; }
             if(Player)
             {
                 if(Player.PendingReward.Value>0 && previousPendingReward==0 && (!menu || !menu.IsOpen)) SetBoardOpen(true);
                 previousPendingReward=Player.PendingReward.Value;
             }
             if(Input.GetKeyDown(KeyCode.F1) && Player && (!menu || !menu.IsOpen)) SetAdminOpen(!adminOpen);
-            if((Input.GetKeyDown(KeyCode.LeftAlt) || Input.GetKeyDown(KeyCode.RightAlt)) && Player && !boardOpen && InventoryDepth==0 && !adminOpen && !pauseOpen && (!menu || !menu.IsOpen)) worldPointer=!worldPointer;
+            if((Input.GetKeyDown(KeyCode.LeftAlt) || Input.GetKeyDown(KeyCode.RightAlt)) && Player && !FloorMapLayerVisible && !boardOpen && InventoryDepth==0 && !adminOpen && !pauseOpen && (!menu || !menu.IsOpen)) worldPointer=!worldPointer;
             TickCombatInventoryLock();TickEvolutionModal();
             if(Input.GetKeyDown(KeyCode.Tab) && Player && (!menu || !menu.IsOpen)) RequestBoardToggle();
             if(Input.GetKeyDown(KeyCode.Escape)) HandleEscape();
+            TickFloorMap();
             RunDamageLog.Sync();
             TickInterfaceMotion();TickGuidedDrag();RefreshInput();
         }
         internal void HandleEscape()
         {
+            if(RunDirector.WaitingForFloor || (menu && menu.TravelVisible)) return;
+            if(FloorMapLayerVisible) { SetFloorMapOpen(false);return; }
             if(CloseEvolutionModal()) return;
             if(EconomyOpen) CloseStation();
             else if(adminOpen) SetAdminOpen(false);
@@ -111,7 +115,7 @@ namespace Astral
         {
             bool ended=RunDirector.Instance && RunDirector.Instance.IsSpawned && RunDirector.Ended(RunDirector.Instance.Phase.Value);
             CapturesInput=!Session || !Session.Connected || !Player || boardOpen || InventoryDepth>0 || pauseOpen || adminOpen || ended ||
-                (menu && menu.IsOpen) || worldPointer || WeaponChoiceOpen || EvolutionModalVisible || EconomyOpen;
+                RunDirector.WaitingForFloor || (menu && (menu.IsOpen || menu.TravelVisible)) || FloorMapLayerVisible || worldPointer || WeaponChoiceOpen || EvolutionModalVisible || EconomyOpen;
             if(CapturesInput) { Cursor.lockState=CursorLockMode.None; Cursor.visible=true; }
         }
         void SetupStyles()
@@ -136,7 +140,7 @@ namespace Astral
         }
         void OnGUI()
         {
-            if(menu && menu.enabled && menu.IsOpen) return;
+            if(RunDirector.WaitingForFloor || (menu && menu.enabled && (menu.IsOpen || menu.TravelVisible))) return;
             SetupStyles();
             scale=Mathf.Min(Screen.width/1440f,Screen.height/900f);
             width=Screen.width/scale; height=Screen.height/scale;
@@ -189,6 +193,12 @@ namespace Astral
                 return;
             }
             var phase=RunDirector.Instance.Phase.Value;
+            if(FloorMapLayerVisible)
+            {
+                DrawCombatHUD();
+                DrawLivingFloorMap();
+                return;
+            }
             // Give the toggle a stable IMGUI control ID even as field controls appear in flight.
             if(!adminOpen && !pauseOpen && !RunDirector.Ended(phase) &&
                 GUI.Button(new Rect(28,40,264,75),GUIContent.none,GUIStyle.none)) RequestBoardToggle();
@@ -240,7 +250,7 @@ namespace Astral
             }
             LabelShadow(new Rect(126,49,170,30),"Инвентарь",body);
             LabelShadow(new Rect(126,82,205,25),InventoryHint,small);
-            DrawFloorMap();
+            if(!FloorMapLayerVisible) DrawFloorMap();
             float y=330;
             foreach(var p in RunDirector.Players.Where(p=>p!=Player))
             {
@@ -260,7 +270,7 @@ namespace Astral
                 float cx=width*.5f,cy=height*.5f;
                 Fill(new Rect(cx-7,cy-2,14,4),Color.black);Fill(new Rect(cx-2,cy-7,4,14),Color.black);
                 Fill(new Rect(cx-5,cy-1,10,2),ink); Fill(new Rect(cx-1,cy-5,2,10),ink);
-                if(Player.Health.Value<=0) Text(460,370,600,90,"Ты ранен. Союзник может поднять тебя клавишей E.",heading);
+                DrawRevivalPrompt();
             }
         }
         void ResourceRow(float y,string name,float value,float max,Color color,float trail)
@@ -275,6 +285,7 @@ namespace Astral
         void DrawSanctuaryPrompt()
         {
             var run=RunDirector.Instance;
+            if(Player.Health.Value<=0 || Player.NearbyDownedAlly()) return;
             int slot=Player.NearbyTreasureSlot();
             if(slot>=0)
             {
@@ -288,7 +299,7 @@ namespace Astral
             bool cube=run.BossDropReady.Value && !Player.BossRewardClaimed.Value;
             Text(454,185,535,42,cube ? "Награда босса" : run.RewardsPending ? "Выбор награды" : "Этаж пройден · выход открыт",heading);
             string exit=run.Floor.Value.LocalFloor==1 ? " на второй этаж." : run.HasNextStage ? " ведёт в следующий биом." : " завершит доступный участок.";
-            Text(454,236,535,56,cube ? "Подойди к кубу: выбери одну из пяти планет." : run.RewardsPending ? "Tab — выбрать один предмет. Остальные варианты исчезнут." : "Tab — поле и эволюция оружия. E · "+run.ExitName+exit,body);
+            Text(454,236,535,56,cube ? "Подойди к кубу и выбери новую планету." : run.RewardsPending ? "Tab — выбрать один предмет. Остальные варианты исчезнут." : "Tab — поле и эволюция оружия. E · "+run.ExitName+exit,body);
         }
         void DrawFloorMap() => DrawLivingFloorMap();
         Vector2 FieldCenter => ZoomedFieldCenter;
@@ -360,7 +371,7 @@ namespace Astral
             GUI.matrix=normalProjection;
             if(InventoryChromeOpacity<=0) { GUI.color=boardColor;return; }
             GUI.color=boardColor*new Color(1,1,1,InventoryChromeOpacity);
-            DrawAttributeOverview(build,items);
+            DrawAttributeOverview(build);
             LabelShadow(new Rect(MotionFieldCenter.x-215,153,430,40),"Твоё поле",centeredHeading);
             var fieldInfo=new Rect(MotionFieldCenter.x-235,196,470,27);
             LabelShadow(fieldInfo,(build.Fill*100).ToString("0")+"% поля · "+build.ActivePlanets.Count+" активных планет"+(build.SpaceBonus>0 ? " · площадь +"+(build.SpaceBonus/FreeField.BaseArea*100).ToString("0")+"%" : ""),centered);
@@ -432,6 +443,8 @@ namespace Astral
                 Glow(p,radius*2.5f,starlight);
             }
             DrawNode(p,item,radius);
+            if(!inBag && item.IsPlanet && PlanetRules.NeedsNeighbors(PlanetRules.Kind(item.Spec.Id)))
+                DrawNeighborMark(p,radius,drawnBuild.ActivePlanets.Contains(item.InstanceId),markings);
             float hitRadius=inBag ? 20 : radius;
             bool inViewport=inBag ? BagRect.Contains(inventoryPointer) : BoardRect.Contains(inventoryPointer);
             // The board item and cursor share the same root HUD projection.
@@ -549,7 +562,7 @@ namespace Astral
             Text(0,410,242,36,"Характеристики",body);
             string[] names={"Gravis · сила ударов","Lux · Поток и техники","Reson · темп и движение","Totum · здоровье"};
             for(int i=0;i<4;i++) InlineText(new Rect(0,454+i*29,242,29),names[i]+"   "+Player.Stats[(AttributeKind)i].ToString("0.0"),small);
-            Text(0,585,242,44,"Поле: "+(Player.Build.Fill*100).ToString("0")+"% · планет: "+Player.Build.ActivePlanets.Count,small);
+            Text(0,585,242,44,"Поле: "+(VisualBuild.Fill*100).ToString("0")+"% · планет: "+VisualBuild.ActivePlanets.Count,small);
         }
         void DrawRewardsAndWeapon()
         {
@@ -580,9 +593,9 @@ namespace Astral
             }
             if(Player.HasFirearm) { DrawFirearmDevelopment(y);return; }
             if(Player.HasBow) { DrawBowDevelopment(y);return; }
-            if(Player.HasImprint) { DrawImprintDevelopment(y,sanctuary && RunDirector.Instance.FloorCleared);return; }
-            if(Player.Form.Value==WeaponForm.Heavy && Player.Evolution.Value>=1) { DrawHammerDevelopment(y,sanctuary && RunDirector.Instance.FloorCleared);return; }
-            if(!sanctuary || !RunDirector.Instance.FloorCleared) { Text(0,y,231,120,"Развитие откроется после зачистки этажа.",body);return; }
+            if(Player.HasImprint) { DrawImprintDevelopment(y,Player.EvolutionPending);return; }
+            if(Player.Form.Value==WeaponForm.Heavy && Player.Evolution.Value>=1) { DrawHammerDevelopment(y,Player.EvolutionPending);return; }
+            if(!sanctuary || !RunDirector.Instance.FloorCleared && !Player.EvolutionPending) { Text(0,y,231,120,"Развитие откроется после зачистки этажа.",body);return; }
             if(Player.Evolution.Value==0)
             {
                 foreach(var w in Session.Catalog.Weapons.Where(w=>AstralPlayer.StartingForm(w.Form)))
@@ -592,19 +605,19 @@ namespace Astral
                     y+=57;
                 }
             }
-            else if(Player.Evolution.Value==1 && RunDirector.Instance.Sector.Value>=2)
+            else if(Player.Evolution.Value==1 && Player.EvolutionPending)
             {
                 if(Click(new Rect(0,y,242,48),"Прямой удар · Gravis")) Player.ChooseTechnique(WeaponTechnique.Strike);
                 if(Click(new Rect(0,y+57,242,48),"Фокусировка · Lux")) Player.ChooseTechnique(WeaponTechnique.Focus);
                 if(Click(new Rect(0,y+114,242,48),"Распад · Lux, урон со временем")) Player.ChooseTechnique(WeaponTechnique.Decay);
             }
-            else if(Player.Evolution.Value==2 && RunDirector.Instance.Sector.Value>=3)
+            else if(Player.Evolution.Value==2 && Player.EvolutionPending)
             { if(Click(new Rect(0,y,242,52),"Пробудить технику",true)) Player.MasterWeapon(); }
             else Text(0,y,242,120,Player.Evolution.Value>=3 ? "ПКМ · усиленная атака за 24 Потока." : "Следующий этап откроется после следующего этажа.",body);
         }
         void DrawHammerDevelopment(float y,bool canEvolve)
         {
-            var spec=Player.HammerSpec;int tier=Player.Evolution.Value;int sector=RunDirector.Instance.Sector.Value;
+            var spec=Player.HammerSpec;int tier=Player.Evolution.Value;
             var branch=Player.HammerSpecialization.Value;var mastery=Player.HammerTechnique.Value;
             y=WeaponShowcase(y,WeaponPortraits.Hammer(spec,branch,mastery),Roman(tier),Player.HammerBranchName,
                 "Удар "+Player.HammerOrdinaryDamage.ToString(CombatDamage.DisplayFormat)+" · "+HammerSpecialSummary,HammerHue);
@@ -613,7 +626,7 @@ namespace Astral
             float h=InlineHeight(controls,238,small);
             InlineText(new Rect(0,y,238,h),controls,small);y+=h+12;
             if(!canEvolve) { Text(0,y,238,60,"Развитие откроется после зачистки этажа.",small);return; }
-            if(tier==1 && sector>=2)
+            if(tier==1)
             {
                 if(WeaponOption(new Rect(0,y,WeaponArtWidth,96),WeaponPortraits.Hammer(spec,HammerBranch.ChargedThrow,HammerMastery.None),"II · бросок","Бумеранг",
                     "Заряженный бросок с возвратом",HammerHue,"hammer-boomerang","Ведёт к «Взрыву в полёте» или «Рикошету»."))
@@ -625,7 +638,7 @@ namespace Astral
                     "Прямой удар задевает соседей",HammerHue,"hammer-vibration",VibrationDetail(HammerMastery.None)))
                     Player.ChooseHammerBranch(HammerBranch.Vibration);
             }
-            else if(tier==2 && sector>=3)
+            else if(tier==2)
             {
                 if(branch==HammerBranch.Vibration)
                 {

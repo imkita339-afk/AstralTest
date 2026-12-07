@@ -8,17 +8,14 @@ namespace Astral.Core
     {
         public const float DamagePerPoint=.12f,AttackPerPoint=.06f,MovePerPoint=.04f,HealthPerPoint=12,FlowPerPoint=8;
         public static string Name(AttributeKind attribute,int tier) => attribute+(tier<=1 ? "" : " +"+(tier-1));
-        // Floor fusion advances Power through 1, 2 and 3. Rarity controls the draft.
-        public static int RetainedPercentPerPlanet(ItemSpec star) => star.Power switch
-        {
-            2 => 58,
-            3 => 63,
-            4 => 68,
-            _ => 40
-        };
+        // Power encodes the star rank. Only the strongest allocated star neighbour counts.
+        public static int Rank(ItemSpec star) => star.Power switch {2=>2,3=>3,4=>4,_=>1};
+        public static int RetainedPercentPerPlanet(int neighborRank) => 60+10*Math.Min(4,Math.Max(0,neighborRank));
         public static float DropWeight(int rarity) => rarity<=1 ? 100 : rarity==2 ? 35 : rarity==3 ? 12 : rarity==4 ? 4 : 1;
         public const int MaxTreasureStars=2;
-        public static bool RoomBonusStar(int floorSeed,int room) => new Random(TowerRoute.Seed(floorSeed,room,0,81)).Next(2)==0;
+        public static bool RoomBonusStar(int floorSeed,int room) =>
+            new Random(TowerRoute.Seed(floorSeed,room,0,81)).Next(2)==0;
+        public static int ActivityStarCount(int floorSeed,int room) => RoomBonusStar(floorSeed,room) ? 2 : 1;
         public static int[] RollTreasureStars(IReadOnlyList<ItemSpec> specs,Random rng)
         {
             var pool=Enumerable.Range(0,specs.Count)
@@ -38,9 +35,17 @@ namespace Astral.Core
             }
             return pool[pool.Count-1];
         }
-        public static int[] Draft(IReadOnlyList<ItemSpec> specs,ItemKind kind,Random rng,int count=5)
+        public static int[] Draft(IReadOnlyList<ItemSpec> specs,ItemKind kind,Random rng,int count=5,IEnumerable<string> ownedPlanets=null)
         {
-            var pool=Enumerable.Range(0,specs.Count).Where(i=>specs[i]!=null && specs[i].Kind==kind).ToList();
+            var planetIds=kind==ItemKind.Planet
+                ? new HashSet<string>(ownedPlanets ?? Array.Empty<string>(),StringComparer.OrdinalIgnoreCase)
+                : null;
+            var pool=new List<int>();
+            for(int i=0;i<specs.Count;i++)
+            {
+                var spec=specs[i];
+                if(spec!=null && spec.Kind==kind && (planetIds==null || planetIds.Add(spec.Id))) pool.Add(i);
+            }
             var result=new List<int>();
             while(pool.Count>0 && result.Count<count)
             {

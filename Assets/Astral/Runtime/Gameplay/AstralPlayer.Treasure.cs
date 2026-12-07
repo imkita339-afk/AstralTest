@@ -75,6 +75,7 @@ namespace Astral
         public void Interact()
         {
             if(!IsSpawned || !IsOwner) return;
+            if(TryStartNearbyRevival()) return;
             if(TryKaraxDeposit()) return;
             if(TryStationInteract()) return;
             int slot=NearbyTreasureSlot();

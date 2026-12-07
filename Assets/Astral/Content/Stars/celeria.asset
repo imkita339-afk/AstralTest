@@ -18,7 +18,7 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 2
-    Radius: 0.25
+    Radius: 0.225
     FieldExpansion: 0
     Planet:
       GravisRequired: 0
@@ -43,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 1, g: 0.41, b: 0.3, a: 1}
-  Description: "Снаряд или волна соседки быстрее на 2% за {Reson}, максимум +30%."
+  Description: "Общая питающая звезда с Землёй, Velum или Нептуном, либо мост Pons. Снаряд или волна выбранной планеты летит быстрее на 2% за {Reson}, до +30%."

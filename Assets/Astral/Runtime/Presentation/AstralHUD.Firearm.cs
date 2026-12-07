@@ -129,11 +129,9 @@ namespace Astral
             y+=hintHeight+32;
             float controls=InlineHeight(FirearmControls,238,small);
             InlineText(new Rect(0,y,238,controls),FirearmControls,small);
-            var run=RunDirector.Instance;
-            bool open=run.Phase.Value==RunPhase.Sanctuary && run.FloorCleared;
             y+=controls+8;
             if(Player.Evolution.Value!=2) return;
-            if(!open || run.Sector.Value<3) { Text(0,y,238,60,"Ступень III откроется после зачистки следующего этажа.",small);return; }
+            if(!Player.EvolutionPending) { Text(0,y,238,60,"Ступень III откроется после зачистки третьего этажа.",small);return; }
             foreach(var tuning in new[]{FirearmTuning.Brace,FirearmTuning.Maneuver,FirearmTuning.Close})
             {
                 var next=FirearmRules.ModelFor(3,tuning);

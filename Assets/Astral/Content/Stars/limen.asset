@@ -18,7 +18,7 @@ MonoBehaviour:
     Attribute: 0
     Kind: 1
     Rarity: 3
-    Radius: 0.28
+    Radius: 0.252
     FieldExpansion: 0
     Planet:
       GravisRequired: 2
@@ -43,4 +43,4 @@ MonoBehaviour:
     SupportPower: 0.18
     IsSupport: 0
   Tint: {r: 1, g: 0.64, b: 0.41, a: 1}
-  Description: "Пересечение края области соседки обжигает: 1,25 × {Gravis} + 0,65 × {Lux}."
+  Description: "Общая питающая звезда с Венерой, Луной, Плутоном или Janssen, либо мост Pons. Вход врага в область соседки обжигает на 1,25 × {Gravis} + 0,65 × {Lux}."
