@@ -19,6 +19,15 @@ namespace Astral
         AstralMenu menu;
         string Result(string name) => Path.Combine(folder, name);
 
+        // The other player polls for the file and reads it immediately. Expose only closed files.
+        void PublishReady(string name, string value)
+        {
+            string path = Result(name), pending = path + ".tmp";
+            File.WriteAllText(pending, value);
+            if (File.Exists(path)) File.Replace(pending, path, null);
+            else File.Move(pending, path);
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
         {
@@ -134,8 +143,8 @@ namespace Astral
                 Check(world.RoomAt(AstralPlayer.Local.transform.position, 1) == 0, "owner arrives at the entrance");
                 if (!solo)
                 {
-                    if (!peer && floor == 1) File.WriteAllText(Result("host-ready"), "127.0.0.1:" + session.Port);
-                    File.WriteAllText(Result(role + "-ready-" + floor), run.Seed.Value.ToString());
+                    if (!peer && floor == 1) PublishReady("host-ready", "127.0.0.1:" + session.Port);
+                    PublishReady(role + "-ready-" + floor, run.Seed.Value.ToString());
                     yield return Until(() => File.Exists(Result((peer ? "host" : "peer") + "-ready-" + floor)), "other peer ready");
                     Check(File.ReadAllText(Result((peer ? "host" : "peer") + "-ready-" + floor)) == run.Seed.Value.ToString(), "same floor on both peers");
                 }
